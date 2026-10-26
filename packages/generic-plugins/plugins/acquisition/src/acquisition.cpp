@@ -21,8 +21,9 @@
 
 #include "acquisition.h"
 
-#include "acqinstrument.h"
-#include "acqinstrumentcontroller.h"
+#include <core/acq_ui/acqinstrument.h>
+#include <core/acq_ui/acqinstrumentcontroller.h>
+#include <core/acq_ui/acqplotmanager.h>
 #include "acquisition_api.h"
 #include "acquisitioninfopage.h"
 #include "scopy-acquisition_config.h"
@@ -136,6 +137,8 @@ void AcquisitionPlugin::newInstrument()
 
 	// Only construct sub-widgets after setting a parent, to avoid widget repolishing.
 	ctrl->init(m_context.get());
+	// Plots are only added from the rail, after init()
+	ctrl->plots()->setAxisPositionPreference("acquisition");
 }
 
 void AcquisitionPlugin::deleteInstrument(ToolMenuEntry *tool)
