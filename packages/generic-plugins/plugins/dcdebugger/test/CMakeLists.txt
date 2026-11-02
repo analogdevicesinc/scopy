@@ -20,8 +20,10 @@
 
 cmake_minimum_required(VERSION 3.16)
 include(ScopyTest)
-setup_scopy_tests(componenttree)
-target_include_directories(
-	${PROJECT_NAME}_test_componenttree PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src
-						   ${CMAKE_CURRENT_SOURCE_DIR}/../include/dcdebugger
-)
+setup_scopy_tests(componenttree streamacquisition)
+foreach(t componenttree streamacquisition)
+	target_include_directories(
+		${PROJECT_NAME}_test_${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src
+						  ${CMAKE_CURRENT_SOURCE_DIR}/../include/dcdebugger
+	)
+endforeach()
