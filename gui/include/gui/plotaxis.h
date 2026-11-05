@@ -60,6 +60,9 @@ public:
 
 	QwtPlotZoomer *zoomer() const;
 	OscScaleEngine *scaleEngine() const;
+	// Takes ownership; the previous engine is deleted. setPosition() installs a plain
+	// OscScaleEngine on the new axis, so set it again after moving the axis.
+	void setScaleEngine(OscScaleEngine *engine);
 
 	BasicScaleDraw *scaleDraw() const;
 
