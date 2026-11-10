@@ -22,6 +22,7 @@
 #include "nodepanel.h"
 
 #include "attributessection.h"
+#include "ping/pingview.h"
 #include "registers/registerview.h"
 
 #include <QHeaderView>
@@ -33,6 +34,7 @@
 #include <QVBoxLayout>
 
 #include <component/attribute.h>
+#include <component/ping.h>
 #include <menusectionwidget.h>
 #include <style.h>
 #include <widgets/animatedrefreshbtn.h>
@@ -322,6 +324,11 @@ NodePanel *scopy::dcdebugger::createNodePanel(QObject *node, NodeKind kind, cons
 	QObject::connect(panel, &NodePanel::refreshRequested, props, &PropertiesSection::refresh);
 	panel->addSection(props);
 
+	if(auto *ping = qobject_cast<component::Ping *>(node)) {
+		auto *view = new PingView(ping, panel);
+		QObject::connect(panel, &NodePanel::refreshRequested, view, &PingView::refresh);
+		panel->setMainView("Ping", view);
+	}
 	if((kind == NodeKind::Context || kind == NodeKind::Device) && !RegisterView::targetsOf(node).isEmpty()) {
 		panel->setMainView("Registers", new RegisterView(node, panel));
 	}
