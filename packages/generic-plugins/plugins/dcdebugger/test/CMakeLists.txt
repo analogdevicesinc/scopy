@@ -28,6 +28,7 @@ set(DCDEBUGGER_TESTS
     attributemonitor
     commandlog
     pingview
+    nodepanel
     bottompanes
     codegenerator
     logscreenshots
