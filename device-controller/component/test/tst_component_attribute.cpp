@@ -43,6 +43,7 @@ private Q_SLOTS:
 	void writeThenReadBackSettles();
 	void readOnlyHasNoWriter();
 	void tagsRoundTrip();
+	void constantTagFindsOnlyTaggedAttributes();
 	void readAsyncCarriesCommandId();
 };
 
@@ -105,6 +106,24 @@ void TstComponentAttribute::tagsRoundTrip()
 	QVERIFY(hasTag(attr, tags::SampleRate));
 
 	QCOMPARE(findByTag<Attribute>(&root, tags::SampleRate).size(), 1);
+}
+
+void TstComponentAttribute::constantTagFindsOnlyTaggedAttributes()
+{
+	QObject root;
+	auto *dev = new QObject(&root);
+	auto *serial = new Attribute(&root);
+	serial->setName("serial");
+	addTag(serial, tags::Constant);
+	auto *pinLabel = new Attribute(dev);
+	pinLabel->setName("pin0_label");
+	addTag(pinLabel, tags::Constant);
+	auto *value = new Attribute(dev);
+	value->setName("value");
+
+	QCOMPARE(findByTag<Attribute>(&root, tags::Constant).size(), 2);
+	QCOMPARE(findByTag<Attribute>(&root, tags::Constant, false), QList<Attribute *>{serial});
+	QVERIFY(!hasTag(value, tags::Constant));
 }
 
 void TstComponentAttribute::readAsyncCarriesCommandId()

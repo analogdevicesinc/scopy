@@ -38,6 +38,10 @@ inline constexpr auto Direction = "direction";
 // Attribute of a device's debug plane (libiio debug attributes).
 inline constexpr auto DebugAttribute = "debug-attribute";
 
+// An attribute whose value does not change while the connection is open (identity, descriptor and layout data).
+// It is read once, needs no refresh or polling, and its reader answers from memory without a command.
+inline constexpr auto Constant = "constant";
+
 // Capability nodes carry "capability:<kind>" so a consumer that does not link the concrete type
 // can still find them (hasTag / findByTag) and drive them through the metaobject.
 inline constexpr auto CapabilityPrefix = "capability:";
