@@ -39,28 +39,6 @@ class DigitalCurveItem;
 }
 
 namespace adc {
-
-// A fixed-height 0/1 track on the plot's shared digital axis.
-//
-// Differs from AcqCurveChannel in three ways that the base exists to absorb:
-//
-//   - the visual is a QwtPlotItem, not a PlotChannel, so nothing here goes
-//     through PlotWidget::addPlotChannel and the autoscaler/curve-style controls
-//     do not apply;
-//   - the band is 24 canvas pixels tall regardless of Y zoom, positioned off a
-//     draggable PlotAxisHandle rather than by a Y value, so it needs a vertical
-//     slot from the plot rather than an axis range — which is why it declines the
-//     pooled Y axis and wraps AcqPlot::digitalAxis() instead;
-//   - it reads bits, not floats. toBits() maps any non-zero to 1, which is what
-//     makes a UInt8 logic stream and an Int32 comparator output look the same
-//     here.
-//
-// X alignment with the analog curves is not a coincidence and not free: the item
-// is told the plot's sample count and lays its samples out proportionally across
-// the *shared* X axis interval, which is the same convention AnnotationCurve
-// uses. Without setSampleCount() the sample indices would be read as X scale
-// values and a 1024-sample track would be crammed into the first 1024 units of
-// whatever the axis happens to span.
 class SCOPY_CORE_EXPORT AcqDigitalChannel : public AcqChannel
 {
 	Q_OBJECT
@@ -72,6 +50,15 @@ public:
 
 	void reset() override;
 
+	void setTriggerHeadroom(bool on);
+
+	PlotAxisHandle *handle() const;
+
+	void setTraceHeight(int px);
+	int traceHeight() const { return m_heightPx; }
+
+	void setShowSamples(bool on);
+
 protected:
 	void attachTo(AcqPlot *plot) override;
 	void detachFrom() override;
@@ -80,23 +67,22 @@ protected:
 
 	void onEnabledChanged(bool en) override;
 	void onColorChanged(const QColor &c) override;
+	void onXTransformChanged() override;
+	void onNameChanged(const QString &n) override;
 
-	// Declines the pooled Y axis: the band hangs off a PlotAxisHandle on the plot's
-	// shared digital axis, so a private Y scale would be an axis nothing draws against.
 	bool wantsPooledYAxis() const override { return false; }
 	scopy::PlotAxis *ownYAxis(AcqPlot *plot) override;
 
 private:
-	// No plot pointer of our own: the base holds it and plotOwner() returns it.
 	QPointer<PlotWidget> m_plot;
 
-	// Not a QPointer: DigitalCurveItem is a QwtPlotItem, not a QObject.
 	scopy::acq::DigitalCurveItem *m_item{nullptr};
-	// Is a QPointer: AxisHandle parents itself to the canvas, so a canvas teardown
-	// takes it with no notice to us.
 	QPointer<PlotAxisHandle> m_handle;
-};
 
+	bool m_triggerHeadroom{true};
+	int m_heightPx{24};
+	bool m_showSamples{false};
+};
 } // namespace adc
 } // namespace scopy
 
