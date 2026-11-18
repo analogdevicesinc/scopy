@@ -425,32 +425,71 @@ void InstrumentTemplate::setTargetFps(int fps)
 	m_targetFps->setText(fps > 0 ? QString::number(fps) : QString());
 }
 
-MenuSectionCollapseWidget *InstrumentTemplate::addChannelGroup(const QString &title)
+MenuSectionCollapseWidget *InstrumentTemplate::addChannelGroup(const QString &title, bool allSwitch)
 {
-	if(m_groups.contains(title)) {
-		return m_groups.value(title);
+	MenuSectionCollapseWidget *group = m_groups.value(title);
+	if(!group) {
+		group = new MenuSectionCollapseWidget(title, MenuCollapseSection::MHCW_ARROW,
+						      MenuCollapseSection::MHW_BASEWIDGET, m_vcm);
+
+		// Each group keeps MenuSectionWidget's own fill and border rather than being flattened
+		// to transparent: the rail panel *is* transparent now, so the gap the
+		// VerticalChannelManager leaves between groups reads as empty space between three
+		// separate sections instead of three headings sharing one surface.
+		//
+		// The gap is the group's own bottom margin rather than the rail's layout spacing:
+		// VerticalChannelManager is shared with the older instruments, which put bare rows in
+		// it and would come out loose if the spacing there grew.
+		if(QLayout *outer = group->layout()) {
+			QMargins m = outer->contentsMargins();
+			m.setBottom(m.bottom() + Style::getDimension(json::global::unit_1));
+			outer->setContentsMargins(m);
+		}
+
+		m_vcm->add(group);
+		m_groups.insert(title, group);
 	}
-
-	MenuSectionCollapseWidget *group = new MenuSectionCollapseWidget(title, MenuCollapseSection::MHCW_ARROW,
-									 MenuCollapseSection::MHW_BASEWIDGET, m_vcm);
-
-	// Each group keeps MenuSectionWidget's own fill and border rather than being flattened
-	// to transparent: the rail panel *is* transparent now, so the gap the
-	// VerticalChannelManager leaves between groups reads as empty space between three
-	// separate sections instead of three headings sharing one surface.
-	//
-	// The gap is the group's own bottom margin rather than the rail's layout spacing:
-	// VerticalChannelManager is shared with the older instruments, which put bare rows in
-	// it and would come out loose if the spacing there grew.
-	if(QLayout *outer = group->layout()) {
-		QMargins m = outer->contentsMargins();
-		m.setBottom(m.bottom() + Style::getDimension(json::global::unit_1));
-		outer->setContentsMargins(m);
+	if(allSwitch && !m_groupSwitches.contains(group)) {
+		auto *header = qobject_cast<QBoxLayout *>(group->collapseSection()->header()->layout());
+		auto *all = new SmallOnOffSwitch(group);
+		header->insertWidget(header->count() - 1, all);
+		header->insertSpacing(header->count() - 1, Style::getDimension(json::global::unit_1));
+		m_groupSwitches.insert(group, all);
+		connect(all, &QAbstractButton::toggled, this, [this, group](bool on) {
+			for(MenuControlButton *row : checkableRows(group)) {
+				row->checkBox()->setChecked(on);
+			}
+		});
+		syncGroupSwitch(group);
 	}
-
-	m_vcm->add(group);
-	m_groups.insert(title, group);
 	return group;
+}
+
+QList<MenuControlButton *> InstrumentTemplate::checkableRows(CompositeWidget *group) const
+{
+	QList<MenuControlButton *> rows;
+	auto *w = dynamic_cast<QWidget *>(group);
+	if(!w) {
+		return rows;
+	}
+	for(MenuControlButton *row : w->findChildren<MenuControlButton *>()) {
+		if(!row->isHidden() && !row->checkBox()->isHidden()) {
+			rows.append(row);
+		}
+	}
+	return rows;
+}
+
+void InstrumentTemplate::syncGroupSwitch(CompositeWidget *group)
+{
+	SmallOnOffSwitch *all = m_groupSwitches.value(group);
+	if(!all) {
+		return;
+	}
+	const QList<MenuControlButton *> rows = checkableRows(group);
+	QSignalBlocker b(all);
+	all->setChecked(std::all_of(rows.cbegin(), rows.cend(),
+				    [](MenuControlButton *r) { return r->checkBox()->isChecked(); }));
 }
 
 void InstrumentTemplate::configureChannelRow(MenuControlButton *row, QWidget *insert, CompositeWidget *group,
@@ -469,7 +508,9 @@ void InstrumentTemplate::configureChannelRow(MenuControlButton *row, QWidget *in
 	// The gear glyph replaces the real gear button: the whole row opens the page, which
 	// is a larger and more forgiving target.
 	row->button()->setVisible(false);
-	row->setIconEnabled(true);
+	const bool hasPage = !menuId.isEmpty();
+	row->setIconEnabled(hasPage);
+	row->setCheckable(hasPage);
 	row->setOpenMenuChecksThis(true);
 	row->setDoubleClickToOpenMenu(false);
 	// MenuControlButton defaults to Maximum, which sizes it to its label and leaves the
@@ -485,12 +526,14 @@ void InstrumentTemplate::configureChannelRow(MenuControlButton *row, QWidget *in
 		row->layout()->setContentsMargins(m);
 	}
 
-	m_channelGroup->addButton(row);
+	if(hasPage) {
+		m_channelGroup->addButton(row);
+	}
 	if(group) {
 		group->add(insert);
 	}
 
-	if(!menuId.isEmpty()) {
+	if(hasPage) {
 		connect(row, &QAbstractButton::clicked, this, [this, menuId](bool b) {
 			if(b) {
 				showMenuPage(menuId);
@@ -500,9 +543,11 @@ void InstrumentTemplate::configureChannelRow(MenuControlButton *row, QWidget *in
 }
 
 MenuControlButton *InstrumentTemplate::makeChannelRow(CompositeWidget *group, const QString &name, const QColor &color,
-						      const QString &menuId, int indent, bool asSwitch)
+						      const QString &menuId, int indent, bool asSwitch,
+						      ChannelRowSize size)
 {
 	MenuControlButton *btn = new MenuControlButton();
+	btn->setSmall(size == CRS_SMALL);
 
 	if(asSwitch) {
 		// Plots create and destroy rather than mute, so the switch replaces the
@@ -514,19 +559,22 @@ MenuControlButton *InstrumentTemplate::makeChannelRow(CompositeWidget *group, co
 	}
 
 	configureChannelRow(btn, btn, group, name, color, menuId, indent);
+	if(m_groupSwitches.contains(group)) {
+		connect(btn->checkBox(), &QAbstractButton::toggled, this, [this, group]() { syncGroupSwitch(group); });
+	}
 	return btn;
 }
 
 MenuControlButton *InstrumentTemplate::addChannelRow(CompositeWidget *group, const QString &name, const QColor &color,
-						     const QString &menuId, int indent)
+						     const QString &menuId, int indent, ChannelRowSize size)
 {
-	return makeChannelRow(group, name, color, menuId, indent, false);
+	return makeChannelRow(group, name, color, menuId, indent, false, size);
 }
 
 MenuControlButton *InstrumentTemplate::addChannelSwitchRow(CompositeWidget *group, const QString &name,
 							   const QColor &color, const QString &menuId, int indent)
 {
-	return makeChannelRow(group, name, color, menuId, indent, true);
+	return makeChannelRow(group, name, color, menuId, indent, true, CRS_LARGE);
 }
 
 CollapsableMenuControlButton *InstrumentTemplate::addExpandableChannelRow(CompositeWidget *group, const QString &name,
@@ -616,7 +664,9 @@ void InstrumentTemplate::removeChannelRow(CompositeWidget *group, MenuControlBut
 
 	// deleteLater, not delete: this is usually called from the row's own toggled
 	// handler, so the button must outlive the signal emission.
+	row->hide();
 	row->deleteLater();
+	syncGroupSwitch(group);
 }
 
 void InstrumentTemplate::addMenuPage(const QString &id, QWidget *w) { m_tool->rightStack()->add(id, w); }

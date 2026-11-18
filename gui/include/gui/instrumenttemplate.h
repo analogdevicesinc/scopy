@@ -157,13 +157,18 @@ public:
 
 	// ---- channel rail --------------------------------------------------------
 
+	enum ChannelRowSize
+	{
+		CRS_LARGE,
+		CRS_SMALL
+	};
+
 	// A named, collapsible group of rows — Sources · Processors · Decoders · Plots.
 	// Repeat calls with the same title return the existing group.
-	MenuSectionCollapseWidget *addChannelGroup(const QString &title);
+	MenuSectionCollapseWidget *addChannelGroup(const QString &title, bool allSwitch = false);
 
 	// One row: select · colour · name · gear. The row joins the rail's exclusive
 	// selection group; clicking it (or its gear) shows the menu page registered
-	// under `menuId`. Pass an empty menuId for a row with no page of its own.
 	// `indent` shifts the row right, which is how processor stacking is shown.
 	//
 	// `group` is any rail container — a group from addChannelGroup() or an expandable
@@ -172,7 +177,7 @@ public:
 	// everything that is not a plot channel wants: colour on the rail means "this is
 	// the curve you see in that colour", and a source or processor has no curve.
 	MenuControlButton *addChannelRow(CompositeWidget *group, const QString &name, const QColor &color,
-					 const QString &menuId, int indent = 0);
+					 const QString &menuId, int indent = 0, ChannelRowSize size = CRS_LARGE);
 
 	// Same row, but with an on/off switch instead of a radio — plots create and
 	// destroy rather than mute, so they get a switch.
@@ -249,7 +254,9 @@ private:
 	void configureChannelRow(MenuControlButton *row, QWidget *insert, CompositeWidget *group, const QString &name,
 				 const QColor &color, const QString &menuId, int indent);
 	MenuControlButton *makeChannelRow(CompositeWidget *group, const QString &name, const QColor &color,
-					  const QString &menuId, int indent, bool asSwitch);
+					  const QString &menuId, int indent, bool asSwitch, ChannelRowSize size);
+	QList<MenuControlButton *> checkableRows(CompositeWidget *group) const;
+	void syncGroupSwitch(CompositeWidget *group);
 
 	ToolTemplate *m_tool;
 
@@ -286,6 +293,7 @@ private:
 	VerticalChannelManager *m_vcm;
 	QButtonGroup *m_channelGroup;
 	QMap<QString, MenuSectionCollapseWidget *> m_groups;
+	QMap<CompositeWidget *, SmallOnOffSwitch *> m_groupSwitches;
 
 	// bottom rail
 	QPushButton *m_debugBtn;
