@@ -38,10 +38,10 @@ namespace scopy {
 namespace acq {
 
 // Draws a single digital 0/1 waveform as a step curve at a fixed canvas-pixel
-// height (24 px, matching AnnotationCurve row height). The waveform's vertical
+// height (24 px by default, matching AnnotationCurve row height). The waveform's vertical
 // position is driven by a PlotAxisHandle whose scale-space position defines
-// the top edge in y-axis scale coordinates; the item then renders the fixed
-// 24 px band in canvas pixels regardless of y-axis zoom.
+// the top edge in y-axis scale coordinates; the item then renders the band in
+// canvas pixels regardless of y-axis zoom.
 //
 // Sample x-values are treated as sample indices [0..sampleCount). If a
 // non-zero sampleCount is supplied via setSampleCount(), samples are laid out
@@ -60,8 +60,15 @@ public:
 	// Total sample count for proportional x-layout. 0 = verbatim mapping.
 	void setSampleCount(quint64 n);
 
+	void setXTransform(double offset, double scale);
+
 	void setColor(const QColor &c);
+	void setName(const QString &name);
 	QColor color() const { return m_color; }
+
+	void setHeight(double px);
+
+	void setShowSamples(bool on);
 
 	// QwtPlotItem overrides
 	int rtti() const override { return QwtPlotItem::Rtti_PlotUserItem + 43; }
@@ -76,7 +83,11 @@ private:
 	QString m_title;
 	QVector<quint8> m_samples;
 	quint64 m_sampleCount = 0;
+	double m_xOffset = 0.0;
+	double m_xScale = 1.0;
 	QColor m_color;
+	double m_heightPx;
+	bool m_showSamples = false;
 };
 
 } // namespace acq

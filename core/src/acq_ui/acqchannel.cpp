@@ -147,6 +147,25 @@ void AcqChannel::onColorChanged(const QColor &c) { Q_UNUSED(c) }
 void AcqChannel::onNameChanged(const QString &n) { Q_UNUSED(n) }
 void AcqChannel::onSampleRateChanged(double sr) { Q_UNUSED(sr) }
 
+void AcqChannel::onXTransformChanged() {}
+
+void AcqChannel::setXTransform(double offset, double scale)
+{
+	m_xOffset = offset;
+	m_xScale = scale;
+	m_xTransformed = true;
+	onXTransformChanged();
+}
+
+void AcqChannel::requestWindowX(int plotSize)
+{
+	if(!xAxis()) {
+		return;
+	}
+	const int span = m_xTransformed ? qMax(1, plotSize) : qMax(1, plotSize) - 1;
+	xAxis()->requestInterval(std::min(0.0, m_xOffset), m_xOffset + span * m_xScale);
+}
+
 void AcqChannel::acquireAxes()
 {
 	if(!m_owner || m_xAxis || m_yAxis) {
