@@ -31,6 +31,7 @@ PlotAxisHandle::PlotAxisHandle(PlotWidget *plot, PlotAxis *ax)
 	, m_axis(ax)
 	, m_plot(plot->plot())
 {
+	setAttribute(Qt::WA_TransparentForMouseEvents);
 	init();
 }
 
