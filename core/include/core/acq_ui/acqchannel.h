@@ -170,6 +170,8 @@ public:
 	// a control that does nothing.
 	virtual PlotChannel *plotChannel() const;
 
+	void setXTransform(double offset, double scale);
+
 	// ---- per cycle -----------------------------------------------------------
 
 	// One cycle, drawing `plotSize` samples across the visible width. A no-op while
@@ -334,6 +336,11 @@ protected:
 	virtual void onColorChanged(const QColor &c);
 	virtual void onNameChanged(const QString &n);
 	virtual void onSampleRateChanged(double sr);
+	virtual void onXTransformChanged();
+
+	double xOffset() const { return m_xOffset; }
+	double xScale() const { return m_xScale; }
+	void requestWindowX(int plotSize);
 
 	// Say that depthNeeded() would now answer differently.
 	void requestReclaim() { Q_EMIT depthNeedsReclaim(scopy::acq::DataKey()); }
@@ -418,6 +425,9 @@ private:
 	const QMap<QString, scopy::acq::SampleVariant> *m_snap{nullptr};
 
 	bool m_enabled{true};
+	double m_xOffset{0.0};
+	double m_xScale{1.0};
+	bool m_xTransformed{false};
 	bool m_keyPresent{true};
 
 	double m_sampleRate{1.0};

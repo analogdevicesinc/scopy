@@ -55,7 +55,6 @@ constexpr double kCornerRadiusDiv = 4.0;
 // Chevron label geometry (per row).
 constexpr double kLabelHPadPx = 6.0;	// horizontal text padding inside label
 constexpr double kLabelChevronPx = 6.0; // width of the right-side ">" tip
-constexpr double kLabelGapPx = 2.0;	// gap after chevron before annotations
 
 } // namespace
 
@@ -112,6 +111,15 @@ void AnnotationCurve::setSampleCount(quint64 n)
 	itemChanged();
 }
 
+void AnnotationCurve::setXTransform(double offset, double scale)
+{
+	if(m_xOffset == offset && m_xScale == scale)
+		return;
+	m_xOffset = offset;
+	m_xScale = scale;
+	itemChanged();
+}
+
 void AnnotationCurve::setBandTopScale(double yScaleValue)
 {
 	if(qFuzzyCompare(m_bandTopScale, yScaleValue))
@@ -131,13 +139,16 @@ void AnnotationCurve::setBandHeightPx(double heightPx)
 double AnnotationCurve::sampleToX(quint64 sample, const QwtScaleMap &xMap) const
 {
 	// Samples live in the axis's own coordinate system (the time-domain
-	// plot's x-axis is set to [0, sampleCount-1]). Returning the raw
-	// sample index lets xMap.transform() do the zoom-aware sample→pixel
-	// mapping; annotations that fall outside the visible range get
-	// clipped by Qwt's canvas rather than being squashed into it.
+	// plot's x-axis is set to [0, sampleCount-1], or its image under the x
+	// transform). Returning an axis value lets xMap.transform() do the
+	// zoom-aware sample→pixel mapping; annotations that fall outside the
+	// visible range get clipped by Qwt's canvas rather than being squashed
+	// into it.
 	Q_UNUSED(xMap);
-	return static_cast<double>(sample);
+	return m_xOffset + static_cast<double>(sample) * m_xScale;
 }
+
+double AnnotationCurve::labelInset() const { return m_handle ? HANDLE_CLEAR_PX : kLabelHPadPx; }
 
 QColor AnnotationCurve::colorFor(const QString &klass) const
 {
@@ -198,8 +209,9 @@ void AnnotationCurve::draw(QPainter *painter, const QwtScaleMap &xMap, const Qwt
 		painter->setFont(titleFont);
 		const QFontMetrics tfm = painter->fontMetrics();
 		const double titleH = tfm.height() + 4.0;
-		const QRectF titleRect(canvasRect.left() + kLabelHPadPx, bandTopPx - titleH,
-				       canvasRect.width() - kLabelHPadPx * 2, titleH);
+		const double titleLeft = labelInset();
+		const QRectF titleRect(canvasRect.left() + titleLeft, bandTopPx - titleH,
+				       canvasRect.width() - titleLeft - kLabelHPadPx, titleH);
 		painter->setPen(Style::getColor(json::theme::content_default));
 		painter->drawText(titleRect, Qt::AlignLeft | Qt::AlignVCenter, m_title);
 		painter->restore();
@@ -217,14 +229,12 @@ void AnnotationCurve::draw(QPainter *painter, const QwtScaleMap &xMap, const Qwt
 	int maxTextW = 0;
 	for(const Row &row : m_rows)
 		maxTextW = std::max(maxTextW, fm.horizontalAdvance(row.klass));
-	const double labelBoxW = maxTextW + kLabelHPadPx * 2 + kLabelChevronPx;
-	const double annotLeft = canvasRect.left() + labelBoxW + kLabelGapPx;
 
 	for(int r = 0; r < nRows; ++r) {
 		const double rowCenterPx = bandTopPx + rowHeightPx * (r + 0.5);
 		const double topPx = rowCenterPx - rowHeightPx / 2.0;
 		const double bottomPx = rowCenterPx + rowHeightPx / 2.0;
-		drawRow(painter, xMap, yMap, canvasRect, m_rows[r], topPx, bottomPx, annotLeft);
+		drawRow(painter, xMap, yMap, canvasRect, m_rows[r], topPx, bottomPx);
 	}
 
 	// Row labels: sharp-edged box with a chevron ">" right edge.
@@ -235,7 +245,8 @@ void AnnotationCurve::draw(QPainter *painter, const QwtScaleMap &xMap, const Qwt
 		const double rowCenterPx = bandTopPx + rowHeightPx * (r + 0.5);
 		const double topPx = rowCenterPx - rowHeightPx / 2.0;
 		const double bottomPx = rowCenterPx + rowHeightPx / 2.0;
-		drawRowLabel(painter, canvasRect.right() - labelBoxW, topPx, bottomPx, labelBoxW, klass);
+		drawRowLabel(painter, canvasRect.left(), topPx, bottomPx, maxTextW, labelInset(),
+			     Style::getColor(json::theme::background_primary), klass);
 	}
 
 	painter->restore();
@@ -302,8 +313,7 @@ std::optional<AnnotationSpan> AnnotationCurve::hitTest(const QPointF &canvasPos,
 }
 
 void AnnotationCurve::drawRow(QPainter *painter, const QwtScaleMap &xMap, const QwtScaleMap & /*yMap*/,
-			      const QRectF &canvasRect, const Row &row, double topPx, double bottomPx,
-			      double /*annotLeft*/) const
+			      const QRectF &canvasRect, const Row &row, double topPx, double bottomPx) const
 {
 	if(row.indices.isEmpty())
 		return;
@@ -327,31 +337,28 @@ void AnnotationCurve::drawRow(QPainter *painter, const QwtScaleMap &xMap, const 
 	painter->restore();
 }
 
-void AnnotationCurve::drawRowLabel(QPainter *painter, double leftPx, double topPx, double bottomPx, double labelBoxW,
-				   const QString &text) const
+void AnnotationCurve::drawRowLabel(QPainter *painter, double leftPx, double topPx, double bottomPx, double textW,
+				   double inset, QColor fill, const QString &text)
 {
-	// Sharp-edged box with a chevron "<" left edge (tip on the left).
-	// Positioned on the right of the canvas by the caller. Uses default
-	// application palette colors so the label is theme-agnostic.
+	// Sharp-edged box with a chevron ">" right edge (tip on the right).
+	// Positioned on the left of the canvas by the caller.
 	const double heightPx = bottomPx - topPx;
-	const double tipX = leftPx;
-	const double bodyL = leftPx + kLabelChevronPx;
-	const double rightPx = leftPx + labelBoxW;
+	const double tipX = leftPx + inset + textW + kLabelHPadPx + kLabelChevronPx;
+	const double bodyR = tipX - kLabelChevronPx;
 	const double midY = (topPx + bottomPx) / 2.0;
 
 	QPolygonF poly;
-	poly << QPointF(tipX, midY) << QPointF(bodyL, topPx) << QPointF(rightPx, topPx) << QPointF(rightPx, bottomPx)
-	     << QPointF(bodyL, bottomPx);
+	poly << QPointF(leftPx, topPx) << QPointF(bodyR, topPx) << QPointF(tipX, midY) << QPointF(bodyR, bottomPx)
+	     << QPointF(leftPx, bottomPx);
 
 	painter->save();
 	painter->setPen(QPen(Style::getColor(json::theme::content_silent), 1.0));
-	QColor bg = Style::getColor(json::theme::background_primary);
-	bg.setAlphaF(0.55);
-	painter->setBrush(bg);
+	fill.setAlphaF(0.55);
+	painter->setBrush(fill);
 	painter->drawPolygon(poly);
 
 	painter->setPen(Style::getColor(json::theme::content_default));
-	const QRectF textRect(bodyL + kLabelHPadPx, topPx, labelBoxW - kLabelHPadPx * 2 - kLabelChevronPx, heightPx);
+	const QRectF textRect(leftPx + inset, topPx, textW + kLabelHPadPx, heightPx);
 	painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, text);
 	painter->restore();
 }

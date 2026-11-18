@@ -61,6 +61,8 @@ struct SCOPY_GUI_EXPORT AnnotationSpan
 class SCOPY_GUI_EXPORT AnnotationCurve : public QwtPlotItem
 {
 public:
+	static constexpr double HANDLE_CLEAR_PX = 28.0;
+
 	AnnotationCurve(const QString &title, PlotAxis *xAxis, PlotAxis *yAxis, PlotAxisHandle *handle = nullptr);
 	~AnnotationCurve() override;
 
@@ -68,6 +70,9 @@ public:
 	// row order is preserved across updates (first-seen wins).
 	void setAnnotations(const QVector<AnnotationSpan> &anns);
 	void clear();
+
+	static void drawRowLabel(QPainter *painter, double leftPx, double topPx, double bottomPx, double textW,
+				 double inset, QColor fill, const QString &text);
 
 	// Optional per-class color override. Without an override, a stable
 	// HSL hash of the class string is used.
@@ -78,6 +83,10 @@ public:
 	// x-axis interval (whatever it currently is). If 0, startSample/
 	// endSample are used verbatim as x-axis data values.
 	void setSampleCount(quint64 n);
+
+	void setXTransform(double offset, double scale);
+
+	int rowCount() const { return m_rows.size(); }
 
 	// Band placement. Top edge is expressed in the y-axis' scale
 	// coordinates so it moves with y-axis zoom/pan. Height is a fixed
@@ -112,10 +121,7 @@ private:
 	void rebuildRows();
 
 	void drawRow(QPainter *painter, const QwtScaleMap &xMap, const QwtScaleMap &yMap, const QRectF &canvasRect,
-		     const Row &row, double topPx, double bottomPx, double annotLeft) const;
-
-	void drawRowLabel(QPainter *painter, double leftPx, double topPx, double bottomPx, double labelBoxW,
-			  const QString &text) const;
+		     const Row &row, double topPx, double bottomPx) const;
 
 	void drawAnnotation(QPainter *painter, const AnnotationSpan &ann, const QColor &color, const QwtScaleMap &xMap,
 			    double topPx, double bottomPx) const;
@@ -127,6 +133,7 @@ private:
 	PlotAxisHandle *m_handle;
 
 	double sampleToX(quint64 sample, const QwtScaleMap &xMap) const;
+	double labelInset() const;
 
 	QString m_title;
 	QVector<AnnotationSpan> m_anns;
@@ -134,6 +141,8 @@ private:
 	QHash<QString, int> m_rowByClass;
 	QHash<QString, QColor> m_classColor;
 	quint64 m_sampleCount = 0;
+	double m_xOffset = 0.0;
+	double m_xScale = 1.0;
 
 	// Band geometry supplied by the caller.
 	// Default: place at y-scale 0 with a modest height so the item is
