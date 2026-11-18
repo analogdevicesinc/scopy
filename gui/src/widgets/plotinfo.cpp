@@ -39,6 +39,7 @@ PlotInfo::PlotInfo(QWidget *parent)
 	, m_bottomLeftInfo(new QWidget())
 	, m_bottomRightInfo(new QWidget())
 {
+	setAttribute(Qt::WA_TransparentForMouseEvents);
 	initLayouts();
 
 	connect(Preferences::GetInstance(), &Preferences::preferenceChanged, this,
