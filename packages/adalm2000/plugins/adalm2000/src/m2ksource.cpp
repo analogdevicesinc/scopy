@@ -259,8 +259,12 @@ void M2kSource::open(Input in)
 				   .arg(kernelBuffers)
 				   .arg(attr::describe(r.error())));
 	}
-	const auto resp = QCoro::waitFor(in == Analog ? m_ain->openAsync({{0, 1}, bufferSize()})
-						      : m_din->openAsync({{}, bufferSize()}));
+	QList<int> channels;
+	for(int ch = 0; ch < (in == Analog ? ANALOG_CHANNELS : DIGITAL_CHANNELS); ++ch) {
+		channels.append(ch);
+	}
+	const auto resp = QCoro::waitFor(in == Analog ? m_ain->openAsync({channels, bufferSize()})
+						      : m_din->openAsync({channels, bufferSize()}));
 	if(!resp) {
 		attr::fail(QStringLiteral("opening the stream (%1 samples) failed: %2")
 				   .arg(bufferSize())
