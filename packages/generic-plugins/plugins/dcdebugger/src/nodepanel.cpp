@@ -43,6 +43,7 @@
 #include <gui/docking/dockablearea.h>
 #include <gui/docking/dockwrapper.h>
 #include <menusectionwidget.h>
+#include <pluginbase/preferences.h>
 #include <style.h>
 #include <widgets/animatedrefreshbtn.h>
 
@@ -433,10 +434,20 @@ NodePanel *scopy::dcdebugger::createNodePanel(QObject *node, NodeKind kind, cons
 		QObject::connect(panel, &NodePanel::selected, view, &PingView::refresh);
 		panel->setMainView("Ping", view);
 	}
-	if((kind == NodeKind::Context || kind == NodeKind::Device) && !RegisterView::targetsOf(node).isEmpty()) {
+	if((kind == NodeKind::Context || kind == NodeKind::Device) && viewprefs::enabled(viewprefs::REGISTERS) &&
+	   !RegisterView::targetsOf(node).isEmpty()) {
 		panel->setMainView("Registers", new RegisterView(node, panel));
 	}
 	return panel;
 }
+
+void viewprefs::initPreferences()
+{
+	for(const char *id : {REGISTERS}) {
+		Preferences::init(id, true);
+	}
+}
+
+bool viewprefs::enabled(const char *id) { return Preferences::get(id).toBool(); }
 
 #include "moc_nodepanel.cpp"
