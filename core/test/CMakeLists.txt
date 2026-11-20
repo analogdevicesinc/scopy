@@ -30,6 +30,7 @@ setup_scopy_tests(
 	acqmarkercontroller
 	acquisitionerrors
 	genalyzerfftprocessor
+	measure
 )
 
 # test_translationsrepository
