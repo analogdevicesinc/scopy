@@ -33,6 +33,7 @@ namespace scopy {
 namespace acq {
 
 // Processor that applies per-channel linear transform: output[i] = scale * input[i] + offset.
+// Channels whose input is not watched are skipped.
 // Reads <inputKey> from the DataStore, writes the result to <outputKey>.
 // scale and offset are set from the GUI thread and read from the worker thread via atomics.
 class SCOPY_CORE_EXPORT ScaleOffsetProcessor : public ProcessorBlock
@@ -46,6 +47,11 @@ public:
 		QString label;
 		std::atomic<float> scale{1.0f};
 		std::atomic<float> offset{0.0f};
+		// Subtracts the input's mean since the run started, before the scale.
+		std::atomic<bool> acCoupled{false};
+		std::atomic<double> dc{0.0};
+		double dcSum{0.0};
+		qint64 dcCount{0};
 
 		// Non-copyable, non-movable (atomic members)
 		ChannelConfig(const ChannelConfig &) = delete;
@@ -68,6 +74,7 @@ public:
 	QList<DataKey> outputKeys() const override;
 
 	void process(DataStore *store) override;
+	void reset() override;
 	QWidget *createSettingsWidget(QWidget *parent = nullptr) override;
 
 private:

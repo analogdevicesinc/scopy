@@ -26,6 +26,8 @@
 
 #include <QWidget>
 
+#include <numeric>
+
 namespace scopy {
 namespace acq {
 
@@ -55,19 +57,39 @@ QList<DataKey> ScaleOffsetProcessor::outputKeys() const
 
 void ScaleOffsetProcessor::process(DataStore *store)
 {
+	const QList<DataKey> watched = watchedKeys();
 	for(ChannelConfig *cfg : m_channels) {
+		if(!watched.contains(cfg->inputKey))
+			continue;
 		const auto src = store->latestFloat(cfg->inputKey);
-		if(!src)
+		if(!src || src->isEmpty())
 			continue;
 
 		const float scale = cfg->scale.load(std::memory_order_relaxed);
-		const float offset = cfg->offset.load(std::memory_order_relaxed);
+		if(cfg->acCoupled.load(std::memory_order_relaxed)) {
+			cfg->dcSum += std::accumulate(src->cbegin(), src->cend(), 0.0);
+			cfg->dcCount += src->size();
+			cfg->dc = cfg->dcSum / cfg->dcCount;
+		} else {
+			cfg->dcSum = 0.0;
+			cfg->dcCount = 0;
+			cfg->dc = 0.0;
+		}
+		const float offset = cfg->offset.load(std::memory_order_relaxed) - scale * cfg->dc.load();
 
 		QVector<float> out(src->size());
 		for(int i = 0; i < src->size(); ++i)
 			out[i] = scale * (*src)[i] + offset;
 
 		store->write(cfg->outputKey, std::move(out));
+	}
+}
+
+void ScaleOffsetProcessor::reset()
+{
+	for(ChannelConfig *cfg : m_channels) {
+		cfg->dcSum = 0.0;
+		cfg->dcCount = 0;
 	}
 }
 
