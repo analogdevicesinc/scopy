@@ -28,6 +28,7 @@
 #include "log/commandlogmodel.h"
 #include "log/commandlogview.h"
 #include "nodepanel.h"
+#include "nodeviewregistry.h"
 #include "ping/pingview.h"
 #include "registers/registersession.h"
 #include "registers/registerview.h"
@@ -52,6 +53,7 @@
 #include <gui/docking/dockwrapperinterface.h>
 #include <menucombo.h>
 #include <menuonoffswitch.h>
+#include <pluginbase/preferences.h>
 #include <pluginbase/scopyjs.h>
 #include <qcoro/qcorotask.h>
 #include <widgets/searchbar.h>
@@ -331,14 +333,32 @@ QString DCDebugger_API::getSelectedNode() const
 
 QStringList DCDebugger_API::getViews() const
 {
-	QStringList views;
-	if(view<RegisterView>()) {
-		views.append("Registers");
+	NodePanel *p = panel();
+	return p ? p->viewTitles() : QStringList();
+}
+
+QStringList DCDebugger_API::getRegisteredViews() const
+{
+	QStringList ids;
+	for(NodeViewFactory *factory : NodeViewRegistry::instance()->factories()) {
+		ids.append(factory->id());
 	}
-	if(view<PingView>()) {
-		views.append("Ping");
+	return ids;
+}
+
+bool DCDebugger_API::setViewEnabled(const QString &id, bool enabled)
+{
+	if(!NodeViewRegistry::instance()->factory(id)) {
+		qWarning(CAT_DCDEBUGGER_API) << "No view" << id << "- views:" << getRegisteredViews();
+		return false;
 	}
-	return views;
+	Preferences::set(NodeViewRegistry::preferenceKey(id), enabled);
+	return true;
+}
+
+bool DCDebugger_API::isViewEnabled(const QString &id) const
+{
+	return NodeViewRegistry::instance()->factory(id) && NodeViewRegistry::isEnabled(id);
 }
 
 void DCDebugger_API::setFilter(const QString &text)
