@@ -19,6 +19,7 @@
  *
  */
 
+#include "monitor/channelmonitorview.h"
 #include "nodepanel.h"
 #include "nodeviewregistry.h"
 #include "ping/pingview.h"
@@ -48,6 +49,21 @@ public:
 	}
 };
 
+class ChannelMonitorViewFactory : public NodeViewFactory
+{
+public:
+	QString id() const override { return QStringLiteral("channelmonitor"); }
+	QString title() const override { return QStringLiteral("Channel Monitor"); }
+	bool supports(QObject *node, NodeKind kind) const override
+	{
+		return kind == NodeKind::Device && !ChannelMonitorView::inputChannels(node).isEmpty();
+	}
+	QWidget *create(QObject *node, NodeKind, NodePanel *panel) override
+	{
+		return new ChannelMonitorView(node, panel);
+	}
+};
+
 class RegisterViewFactory : public NodeViewFactory
 {
 public:
@@ -66,5 +82,6 @@ void scopy::dcdebugger::registerBuiltinNodeViews(NodeViewRegistry *registry)
 {
 	// The node's own instrument first, then what its children offer.
 	registry->registerFactory(std::make_unique<PingViewFactory>(), 100);
+	registry->registerFactory(std::make_unique<ChannelMonitorViewFactory>(), 45);
 	registry->registerFactory(std::make_unique<RegisterViewFactory>(), 40);
 }
