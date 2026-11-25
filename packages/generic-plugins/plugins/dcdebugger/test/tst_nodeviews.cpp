@@ -111,11 +111,12 @@ void TST_NodeViews::cleanup()
 		reg()->unregisterFactory(id);
 		Preferences::set(NodeViewRegistry::preferenceKey(id), true);
 	}
+	Preferences::set(NodeViewRegistry::preferenceKey("rawacquisition"), true);
 }
 
 void TST_NodeViews::builtinViewsAreRegistered()
 {
-	QCOMPARE(ids(reg()->factories()), QStringList({"ping", "channelmonitor", "registers"}));
+	QCOMPARE(ids(reg()->factories()), QStringList({"ping", "rawacquisition", "channelmonitor", "registers"}));
 	for(NodeViewFactory *f : reg()->factories()) {
 		QVERIFY(NodeViewRegistry::isEnabled(f->id()));
 		QCOMPARE(Preferences::get(NodeViewRegistry::preferenceKey(f->id())).toBool(), true);
@@ -128,8 +129,7 @@ void TST_NodeViews::streamsGetTheirInstrument()
 {
 	FakeInputStream in(1);
 	FakeOutputStream out(1);
-	// No stream instrument yet.
-	QVERIFY(reg()->factoriesFor(&in, NodeKind::InputStream).isEmpty());
+	QCOMPARE(ids(reg()->factoriesFor(&in, NodeKind::InputStream)), QStringList({"rawacquisition"}));
 	QVERIFY(reg()->factoriesFor(&out, NodeKind::OutputStream).isEmpty());
 	QVERIFY(reg()->factoriesFor(nullptr, NodeKind::Device).isEmpty());
 }
@@ -167,13 +167,10 @@ void TST_NodeViews::sameIdReplacesTheView()
 
 void TST_NodeViews::disabledViewIsNotShown()
 {
-	Context ctx;
-	auto *dev = new Device(&ctx);
-	dev->setObjectName("dev0");
-	reg()->registerFactory(std::make_unique<LabelViewFactory>("custom", "Custom"));
-	Preferences::set(NodeViewRegistry::preferenceKey("custom"), false);
-	QVERIFY(reg()->factoriesFor(dev, NodeKind::Device).isEmpty());
-	std::unique_ptr<NodePanel> panel(createNodePanel(dev, NodeKind::Device, "dev0", {}, {}));
+	FakeInputStream in(1);
+	Preferences::set(NodeViewRegistry::preferenceKey("rawacquisition"), false);
+	QVERIFY(reg()->factoriesFor(&in, NodeKind::InputStream).isEmpty());
+	std::unique_ptr<NodePanel> panel(createNodePanel(&in, NodeKind::InputStream, "in", {}, {}));
 	QVERIFY(!panel->findChild<QTabWidget *>()); // no view: no tabs, only the sections
 }
 
