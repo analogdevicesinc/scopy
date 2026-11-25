@@ -26,6 +26,7 @@ set(DCDEBUGGER_TESTS
     streamgeneration
     registers
     attributemonitor
+    channelmonitorview
     commandlog
     pingview
     nodepanel
