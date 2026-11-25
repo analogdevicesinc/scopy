@@ -116,7 +116,7 @@ TestFramework.runTest("TST.DCDBG.TREE", function() {
 TestFramework.runTest("TST.DCDBG.VIEWS", function() {
     var views = dcdebugger.getRegisteredViews();
     printToConsole("  Registered views: " + views);
-    var builtin = ["ping", "registers"];
+    var builtin = ["rawacquisition", "ping", "channelmonitor", "registers"];
     for (var i = 0; i < builtin.length; i++) {
         if (views.indexOf(builtin[i]) === -1 || !dcdebugger.isViewEnabled(builtin[i])) {
             printToConsole("  FAIL: " + builtin[i] + " missing or disabled");
