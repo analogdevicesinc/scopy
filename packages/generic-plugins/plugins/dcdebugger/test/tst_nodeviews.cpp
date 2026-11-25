@@ -116,7 +116,8 @@ void TST_NodeViews::cleanup()
 
 void TST_NodeViews::builtinViewsAreRegistered()
 {
-	QCOMPARE(ids(reg()->factories()), QStringList({"ping", "rawacquisition", "channelmonitor", "registers"}));
+	QCOMPARE(ids(reg()->factories()),
+		 QStringList({"ping", "rawacquisition", "rawgenerator", "channelmonitor", "registers"}));
 	for(NodeViewFactory *f : reg()->factories()) {
 		QVERIFY(NodeViewRegistry::isEnabled(f->id()));
 		QCOMPARE(Preferences::get(NodeViewRegistry::preferenceKey(f->id())).toBool(), true);
@@ -130,7 +131,7 @@ void TST_NodeViews::streamsGetTheirInstrument()
 	FakeInputStream in(1);
 	FakeOutputStream out(1);
 	QCOMPARE(ids(reg()->factoriesFor(&in, NodeKind::InputStream)), QStringList({"rawacquisition"}));
-	QVERIFY(reg()->factoriesFor(&out, NodeKind::OutputStream).isEmpty());
+	QCOMPARE(ids(reg()->factoriesFor(&out, NodeKind::OutputStream)), QStringList({"rawgenerator"}));
 	QVERIFY(reg()->factoriesFor(nullptr, NodeKind::Device).isEmpty());
 }
 
