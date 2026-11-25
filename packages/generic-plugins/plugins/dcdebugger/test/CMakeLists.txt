@@ -23,6 +23,7 @@ include(ScopyTest)
 set(DCDEBUGGER_TESTS
     componenttree
     streamacquisition
+    rawacquisitionview
     streamgeneration
     registers
     attributemonitor

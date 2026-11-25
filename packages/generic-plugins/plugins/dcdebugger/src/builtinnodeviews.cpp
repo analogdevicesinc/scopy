@@ -19,12 +19,14 @@
  *
  */
 
+#include "acquisition/rawacquisitionview.h"
 #include "monitor/channelmonitorview.h"
 #include "nodepanel.h"
 #include "nodeviewregistry.h"
 #include "ping/pingview.h"
 #include "registers/registerview.h"
 
+#include <component/inputstream.h>
 #include <component/ping.h>
 
 using namespace scopy;
@@ -33,6 +35,18 @@ using namespace scopy::dcdebugger;
 namespace {
 
 bool isContextOrDevice(NodeKind kind) { return kind == NodeKind::Context || kind == NodeKind::Device; }
+
+class RawAcquisitionViewFactory : public NodeViewFactory
+{
+public:
+	QString id() const override { return QStringLiteral("rawacquisition"); }
+	QString title() const override { return QStringLiteral("Raw Acquisition"); }
+	bool supports(QObject *node, NodeKind) const override { return qobject_cast<component::InputStream *>(node); }
+	QWidget *create(QObject *node, NodeKind, NodePanel *panel) override
+	{
+		return new RawAcquisitionView(qobject_cast<component::InputStream *>(node), panel);
+	}
+};
 
 class PingViewFactory : public NodeViewFactory
 {
@@ -81,6 +95,7 @@ public:
 void scopy::dcdebugger::registerBuiltinNodeViews(NodeViewRegistry *registry)
 {
 	// The node's own instrument first, then what its children offer.
+	registry->registerFactory(std::make_unique<RawAcquisitionViewFactory>(), 95);
 	registry->registerFactory(std::make_unique<PingViewFactory>(), 100);
 	registry->registerFactory(std::make_unique<ChannelMonitorViewFactory>(), 45);
 	registry->registerFactory(std::make_unique<RegisterViewFactory>(), 40);
