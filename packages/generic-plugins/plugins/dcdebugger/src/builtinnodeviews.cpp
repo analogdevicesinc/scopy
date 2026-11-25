@@ -20,6 +20,7 @@
  */
 
 #include "acquisition/rawacquisitionview.h"
+#include "generation/rawgeneratorview.h"
 #include "monitor/channelmonitorview.h"
 #include "nodepanel.h"
 #include "nodeviewregistry.h"
@@ -27,6 +28,7 @@
 #include "registers/registerview.h"
 
 #include <component/inputstream.h>
+#include <component/outputstream.h>
 #include <component/ping.h>
 
 using namespace scopy;
@@ -45,6 +47,18 @@ public:
 	QWidget *create(QObject *node, NodeKind, NodePanel *panel) override
 	{
 		return new RawAcquisitionView(qobject_cast<component::InputStream *>(node), panel);
+	}
+};
+
+class RawGeneratorViewFactory : public NodeViewFactory
+{
+public:
+	QString id() const override { return QStringLiteral("rawgenerator"); }
+	QString title() const override { return QStringLiteral("Raw Generator"); }
+	bool supports(QObject *node, NodeKind) const override { return qobject_cast<component::OutputStream *>(node); }
+	QWidget *create(QObject *node, NodeKind, NodePanel *panel) override
+	{
+		return new RawGeneratorView(qobject_cast<component::OutputStream *>(node), panel);
 	}
 };
 
@@ -96,6 +110,7 @@ void scopy::dcdebugger::registerBuiltinNodeViews(NodeViewRegistry *registry)
 {
 	// The node's own instrument first, then what its children offer.
 	registry->registerFactory(std::make_unique<RawAcquisitionViewFactory>(), 95);
+	registry->registerFactory(std::make_unique<RawGeneratorViewFactory>(), 95);
 	registry->registerFactory(std::make_unique<PingViewFactory>(), 100);
 	registry->registerFactory(std::make_unique<ChannelMonitorViewFactory>(), 45);
 	registry->registerFactory(std::make_unique<RegisterViewFactory>(), 40);

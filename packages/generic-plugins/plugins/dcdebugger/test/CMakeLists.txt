@@ -25,6 +25,7 @@ set(DCDEBUGGER_TESTS
     streamacquisition
     rawacquisitionview
     streamgeneration
+    rawgeneratorview
     registers
     attributemonitor
     channelmonitorview
