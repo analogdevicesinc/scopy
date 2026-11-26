@@ -117,12 +117,12 @@ void TST_NodeViews::cleanup()
 void TST_NodeViews::builtinViewsAreRegistered()
 {
 	QCOMPARE(ids(reg()->factories()),
-		 QStringList({"ping", "rawacquisition", "rawgenerator", "channelmonitor", "registers"}));
+		 QStringList({"rawacquisition", "rawgenerator", "ping", "channelmonitor", "registers"}));
 	for(NodeViewFactory *f : reg()->factories()) {
 		QVERIFY(NodeViewRegistry::isEnabled(f->id()));
 		QCOMPARE(Preferences::get(NodeViewRegistry::preferenceKey(f->id())).toBool(), true);
 	}
-	QCOMPARE(reg()->factory("channelmonitor")->title(), QStringLiteral("Channel Monitor"));
+	QCOMPARE(reg()->factory("channelmonitor")->title(), QStringLiteral("Monitor"));
 	QVERIFY(!reg()->factory("missing"));
 }
 
