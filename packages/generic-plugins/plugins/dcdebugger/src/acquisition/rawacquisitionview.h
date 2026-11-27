@@ -32,6 +32,8 @@
 class QCheckBox;
 class QLabel;
 class QPushButton;
+class QTableView;
+class QVBoxLayout;
 
 namespace scopy {
 class MenuOnOffSwitch;
@@ -51,12 +53,14 @@ class InputStream;
 } // namespace scopy::component
 
 namespace scopy::dcdebugger {
+class SampleTableModel;
 class SideSplitter;
 
-// Simplified Acquisition tab of an InputStream: every member channel is acquired and plotted as
-// raw decoded integers against the sample index (0 .. Samples), with a legend. The channel list
-// only shows / hides curves, it never changes what is acquired. Run / single, samples, one sample
-// rate applied to every member channel; Y axis autoscale or fixed range; CSV export.
+// Simplified Acquisition tab of an InputStream: the enabled member channels (checkboxes in the
+// Acquisition section, in the color of their curves; all by default) are acquired and plotted as
+// raw decoded integers against the sample index (0 .. Samples), with a legend, and listed in a
+// table under the plot. Run / single (buffers counted from 0 since the last Run), samples, one sample rate
+// applied to every member channel; Y axis autoscale or fixed range; CSV export.
 // No view modes, triggers or measurements.
 class SCOPY_DCDEBUGGER_EXPORT RawAcquisitionView : public QWidget
 {
@@ -74,8 +78,15 @@ private:
 	QWidget *buildSettings(QWidget *parent);
 	QWidget *buildAcquisitionSection(QWidget *parent);
 	QWidget *buildYAxisSection(QWidget *parent);
-	void buildChannels();
+	// One checkbox per member channel: it enables the channel in the stream.
+	void buildChannels(QWidget *section, QVBoxLayout *lay);
+	void applyChannelSelection();
 	void buildPlot();
+	void buildDataTable();
+	// The last buffer in the table; channels not acquired (or disabled since) are hidden.
+	void updateDataTable();
+	void fitRowHeader();
+	void copySelection();
 	void placeLegend();
 	void applyXAxis();
 	void onFrame(const AcquiredFrame &frame);
@@ -98,13 +109,18 @@ private:
 	PlotWidget *m_plot = nullptr;
 	PlotLegend *m_legend = nullptr;
 	QMap<QString, PlotChannel *> m_plotChannels;
-	QMap<QString, QCheckBox *> m_curveBoxes;
+	QMap<QString, QCheckBox *> m_channelBoxes;
+	QMap<QString, int> m_channelIndex;
+	SampleTableModel *m_dataModel = nullptr;
+	QTableView *m_dataTable = nullptr;
 	gui::MenuSpinbox *m_samples = nullptr;
 	MenuOnOffSwitch *m_yAutoscale = nullptr;
 	gui::MenuPlotAxisRangeControl *m_yRangeCtrl = nullptr;
 
 	AcquiredFrame m_frame;
 	bool m_hasFrame = false;
+	// Buffers since the last Run, from 0 (a Single keeps counting).
+	quint64 m_buffers = 0;
 };
 
 } // namespace scopy::dcdebugger

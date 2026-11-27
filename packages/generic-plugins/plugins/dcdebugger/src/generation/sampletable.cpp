@@ -162,13 +162,39 @@ QVariant SampleTableModel::data(const QModelIndex &index, int role) const
 	if(role != Qt::DisplayRole && role != Qt::EditRole) {
 		return {};
 	}
-	return QString::number(qint64(value(index.row(), index.column())));
+	return text(index.row(), index.column());
+}
+
+QString SampleTableModel::text(int row, int column) const
+{
+	const double v = value(row, column);
+	return m_integers ? QString::number(qint64(v)) : QString::number(v, 'g', 10);
+}
+
+void SampleTableModel::setEditable(bool editable)
+{
+	if(editable == m_editable) {
+		return;
+	}
+	beginResetModel();
+	m_editable = editable;
+	endResetModel();
+}
+
+void SampleTableModel::setIntegers(bool integers)
+{
+	if(integers == m_integers) {
+		return;
+	}
+	beginResetModel();
+	m_integers = integers;
+	endResetModel();
 }
 
 bool SampleTableModel::setData(const QModelIndex &index, const QVariant &value, int role)
 {
 	double v = 0;
-	if(!index.isValid() || role != Qt::EditRole || !toCode(value.toString(), v)) {
+	if(!index.isValid() || role != Qt::EditRole || !m_editable || !toCode(value.toString(), v)) {
 		return false; // not a number: the cell keeps its value
 	}
 	m_columns[index.column()][index.row()] = v;
@@ -187,7 +213,11 @@ QVariant SampleTableModel::headerData(int section, Qt::Orientation orientation, 
 
 Qt::ItemFlags SampleTableModel::flags(const QModelIndex &index) const
 {
-	return index.isValid() ? Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable : Qt::NoItemFlags;
+	if(!index.isValid()) {
+		return Qt::NoItemFlags;
+	}
+	const Qt::ItemFlags flags = Qt::ItemIsEnabled | Qt::ItemIsSelectable;
+	return m_editable ? flags | Qt::ItemIsEditable : flags;
 }
 
 void SampleTableModel::setRows(int rows)
@@ -258,7 +288,7 @@ QString SampleTableModel::toTsv(int firstRow, int lastRow, int firstColumn, int 
 			if(c > firstColumn) {
 				out += '\t';
 			}
-			out += QString::number(qint64(m_columns[c][r]));
+			out += text(r, c);
 		}
 		out += '\n';
 	}
@@ -274,8 +304,8 @@ QString SampleTableModel::toCsv() const
 	csv += "\n";
 	for(int r = 0; r < m_rows; ++r) {
 		csv += QString::number(r);
-		for(const QVector<double> &col : m_columns) {
-			csv += "," + QString::number(qint64(col[r]));
+		for(int c = 0; c < m_columns.size(); ++c) {
+			csv += "," + text(r, c);
 		}
 		csv += "\n";
 	}

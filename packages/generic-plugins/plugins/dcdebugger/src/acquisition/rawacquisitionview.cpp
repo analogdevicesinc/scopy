@@ -23,16 +23,25 @@
 
 #include "nodeactivity.h"
 #include "nodepanel.h"
+#include "generation/sampletable.h"
 #include "readpolicy.h"
 #include "sidesplitter.h"
 #include "streamutils.h"
 
+#include <QApplication>
 #include <QCheckBox>
+#include <QClipboard>
 #include <QGraphicsOpacityEffect>
+#include <QHBoxLayout>
+#include <QHeaderView>
 #include <QLabel>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
+#include <QShortcut>
 #include <QSignalBlocker>
+#include <QSplitter>
+#include <QTableView>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -48,7 +57,6 @@
 #include <hoverwidget.h>
 #include <iiowidget.h>
 #include <iiowidgetbuilder.h>
-#include <menucontrolbutton.h>
 #include <menuonoffswitch.h>
 #include <menuplotaxisrangecontrol.h>
 #include <menusectionwidget.h>
@@ -65,7 +73,6 @@
 #include <stylehelper.h>
 #include <toolbuttons.h>
 #include <tooltemplate.h>
-#include <verticalchannelmanager.h>
 
 using namespace scopy;
 using namespace scopy::dcdebugger;
@@ -73,7 +80,6 @@ using namespace scopy::component;
 
 namespace {
 const char *const SETTINGS_KEY = "settings";
-const char *const CHANNELS_KEY = "channels";
 } // namespace
 
 RawAcquisitionView::RawAcquisitionView(InputStream *stream, QWidget *parent)
@@ -85,7 +91,7 @@ RawAcquisitionView::RawAcquisitionView(InputStream *stream, QWidget *parent)
 	NodeActivity::instance()->track(stream, m_acq);
 	m_sampleRateAttrs = memberSampleRates(stream, false);
 
-	// Every member channel is acquired: there is no channel selection.
+	// Every member channel is acquired until unchecked.
 	QList<int> all;
 	for(Channel *ch : m_acq->channels()) {
 		all.append(int(ch->streamIndex()));
@@ -102,11 +108,12 @@ RawAcquisitionView::RawAcquisitionView(InputStream *stream, QWidget *parent)
 	m_tool->centralContainer()->setVisible(true);
 	m_tool->topContainerMenuControl()->setVisible(false);
 	lay->addWidget(m_tool);
-	// Curves | plot | Settings menu.
-	m_sides = new SideSplitter(200, 300, QStringLiteral("rawacquisition/sides"), this);
+	// Plot over the data table | Settings menu.
+	m_sides = new SideSplitter(0, 300, QStringLiteral("rawacquisition/sides"), this);
 	m_tool->addWidgetToCentralContainerHelper(m_sides);
 
 	m_status = new QLabel("Stopped", this);
+	m_status->setObjectName("rawAcquisitionStatus");
 	Style::setStyle(m_status, style::properties::label::subtle);
 	m_runBtn = new RunBtn(this);
 	m_singleBtn = new SingleShotBtn(this);
@@ -124,7 +131,6 @@ RawAcquisitionView::RawAcquisitionView(InputStream *stream, QWidget *parent)
 	connect(m_exportBtn, &QPushButton::clicked, this, &RawAcquisitionView::exportData);
 
 	buildPlot(); // before the settings: the Y-Axis section binds to its axis
-	buildChannels();
 	m_sides->rightStack()->add(SETTINGS_KEY, buildSettings(this));
 	m_sides->rightStack()->show(SETTINGS_KEY);
 	connect(gearBtn, &QPushButton::toggled, m_sides, &SideSplitter::setRightOpen);
@@ -133,6 +139,7 @@ RawAcquisitionView::RawAcquisitionView(InputStream *stream, QWidget *parent)
 	connect(m_runBtn, &QPushButton::toggled, this, [this](bool on) {
 		m_singleBtn->setEnabled(!on);
 		if(on) {
+			m_buffers = 0;
 			m_acq->start(false);
 		} else {
 			m_acq->stop();
@@ -141,7 +148,7 @@ RawAcquisitionView::RawAcquisitionView(InputStream *stream, QWidget *parent)
 	connect(m_singleBtn, &QPushButton::toggled, this, [this](bool on) {
 		m_runBtn->setEnabled(!on);
 		if(on) {
-			m_acq->start(true);
+			m_acq->start(true); // keeps counting: only Run restarts from 0
 		}
 	});
 	connect(m_acq, &StreamAcquisition::runningChanged, this, &RawAcquisitionView::onRunningChanged);
@@ -191,6 +198,7 @@ QWidget *RawAcquisitionView::buildAcquisitionSection(QWidget *parent)
 		Style::setStyle(devLabel, style::properties::label::subtle);
 		lay->addWidget(devLabel);
 	}
+	buildChannels(section, lay);
 
 	m_samples = new gui::MenuSpinbox("Samples", double(m_acq->samples()), "", 2, 4 * 1024 * 1024, true, false,
 					 false, section);
@@ -247,54 +255,53 @@ QWidget *RawAcquisitionView::buildYAxisSection(QWidget *parent)
 	return section;
 }
 
-void RawAcquisitionView::buildChannels()
+void RawAcquisitionView::buildChannels(QWidget *section, QVBoxLayout *lay)
 {
-	// Show / hide curves only: every channel stays acquired.
-	auto *vcm = new VerticalChannelManager(this);
-	vcm->setObjectName("rawAcquisitionCurves");
-	QString name = QStringLiteral("Channels");
-	if(auto *dev = qobject_cast<Device *>(m_stream->parent())) {
-		name = dev->name().isEmpty() ? dev->id() : dev->name();
-	}
-	auto *group = new CollapsableMenuControlButton(vcm);
-	group->getControlBtn()->setName(name);
-	group->getControlBtn()->button()->setVisible(false);
-	group->getControlBtn()->setCheckable(false);
-	group->enableOnOffSwitch(true);
-	group->onOffSwitch()->setChecked(true);
-	group->onOffSwitch()->setToolTip("Show / hide every curve");
-	vcm->add(group);
+	// The member channels the stream is opened with; each box has the color of its curve.
 	const QList<Channel *> elems = m_acq->channels();
-	for(int i = 0; i < elems.size(); ++i) {
-		const QString id = elems[i]->id();
-		auto *btn = new MenuControlButton(group);
-		btn->setName(displayName(id));
-		btn->setCheckBoxStyle(MenuControlButton::CS_CIRCLE);
-		btn->setColor(QColor(StyleHelper::getChannelColor(i)));
-		btn->button()->setVisible(false);
-		btn->setCheckable(false);
-		btn->enableToolTip(true);
-		btn->checkBox()->setChecked(true);
-		group->add(btn);
-		QCheckBox *box = btn->checkBox();
-		box->setObjectName("rawAcquisitionCurve:" + id);
-		// No channel menu: a click on the row toggles the curve.
-		connect(btn, &QAbstractButton::clicked, box, &QCheckBox::toggle);
-		connect(group->onOffSwitch(), &QAbstractButton::toggled, box, &QCheckBox::setChecked);
-		connect(box, &QCheckBox::toggled, this, [this, id](bool on) {
-			if(PlotChannel *ch = m_plotChannels.value(id)) {
-				on ? ch->enable() : ch->disable();
-			}
-			render();
-		});
-		m_curveBoxes.insert(id, box);
-	}
 	if(elems.isEmpty()) {
-		auto *none = new QLabel("This stream exposes no streamable channels.", vcm);
-		none->setWordWrap(true);
-		vcm->add(none);
+		return; // the status says so
 	}
-	m_sides->leftStack()->add(CHANNELS_KEY, vcm);
+	auto *title = new QLabel("Channels", section);
+	Style::setStyle(title, style::properties::label::subtle);
+	lay->addWidget(title);
+	const QList<int> enabled = m_acq->enabledChannels();
+	for(int i = 0; i < elems.size(); ++i) {
+		Channel *el = elems[i];
+		const QString id = el->id();
+		auto *row = new QHBoxLayout();
+		row->setSpacing(6);
+		auto *box = new QCheckBox(section);
+		StyleHelper::ColoredSquareCheckbox(box, QColor(StyleHelper::getChannelColor(i)),
+						   "rawAcquisitionChannel:" + id);
+		box->setFixedSize(16, 16);
+		box->setChecked(enabled.contains(int(el->streamIndex())));
+		auto *name = new QLabel(displayName(id), section);
+		name->setToolTip(id);
+		row->addWidget(box);
+		row->addWidget(name);
+		lay->addLayout(row);
+		connect(box, &QCheckBox::toggled, this, &RawAcquisitionView::applyChannelSelection);
+		m_channelBoxes.insert(id, box);
+		m_channelIndex.insert(id, int(el->streamIndex()));
+	}
+}
+
+void RawAcquisitionView::applyChannelSelection()
+{
+	QList<int> indices;
+	for(auto it = m_channelBoxes.cbegin(); it != m_channelBoxes.cend(); ++it) {
+		const bool on = it.value()->isChecked();
+		if(on) {
+			indices.append(m_channelIndex.value(it.key()));
+		}
+		if(PlotChannel *ch = m_plotChannels.value(it.key())) {
+			on ? ch->enable() : ch->disable();
+		}
+	}
+	// While running, the stream is reopened with the new set between two refills.
+	m_acq->setEnabledChannels(indices);
+	render();
 }
 
 void RawAcquisitionView::buildPlot()
@@ -323,7 +330,100 @@ void RawAcquisitionView::buildPlot()
 	placeLegend();
 	m_legend->setVisible(!elems.isEmpty());
 	m_plot->replot();
-	m_sides->setCentralWidget(m_plot);
+
+	buildDataTable();
+	// Plot over the acquired buffer, as in the Raw Generator.
+	auto *central = new QSplitter(Qt::Vertical, this);
+	central->setObjectName("rawAcquisitionSplitter");
+	central->setChildrenCollapsible(true);
+	central->addWidget(m_plot);
+	central->addWidget(m_dataTable);
+	central->setStretchFactor(0, 1);
+	central->setStretchFactor(1, 1);
+	m_sides->setCentralWidget(central);
+}
+
+void RawAcquisitionView::buildDataTable()
+{
+	QStringList names;
+	for(Channel *el : m_acq->channels()) {
+		names.append(displayName(el->id()));
+	}
+	m_dataModel = new SampleTableModel(names, 0, this);
+	m_dataModel->setEditable(false);
+	m_dataTable = new QTableView(this);
+	m_dataTable->setObjectName("rawAcquisitionTable");
+	m_dataTable->setModel(m_dataModel);
+	m_dataTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+	m_dataTable->verticalHeader()->setDefaultSectionSize(22);
+	m_dataTable->setSelectionMode(QAbstractItemView::ContiguousSelection);
+	// A header click selects the whole row / column (for Ctrl+C).
+	m_dataTable->horizontalHeader()->setSectionsClickable(true);
+	m_dataTable->verticalHeader()->setSectionsClickable(true);
+	m_dataTable->setToolTip("The last buffer (raw codes); Ctrl+C copies the selection");
+	Style::setStyle(m_dataTable, style::properties::widget::tableViewWidget);
+	// Scroll bars that stay grabbable on long tables.
+	Style::setStyle(m_dataTable->verticalScrollBar(), style::properties::dcdebugger::grabScrollBar);
+	Style::setStyle(m_dataTable->horizontalScrollBar(), style::properties::dcdebugger::grabScrollBar);
+	fitRowHeader();
+	connect(m_dataModel, &SampleTableModel::modelReset, this, &RawAcquisitionView::fitRowHeader);
+	auto *copy = new QShortcut(QKeySequence::Copy, m_dataTable);
+	copy->setContext(Qt::WidgetWithChildrenShortcut);
+	connect(copy, &QShortcut::activated, this, &RawAcquisitionView::copySelection);
+}
+
+void RawAcquisitionView::updateDataTable()
+{
+	const QList<Channel *> elems = m_acq->channels();
+	QVector<QVector<double>> columns(elems.size());
+	for(int e = 0; e < elems.size(); ++e) {
+		const QString id = elems[e]->id();
+		const int c = m_hasFrame ? m_frame.ids.indexOf(id) : -1;
+		QCheckBox *box = m_channelBoxes.value(id);
+		const bool shown = c >= 0 && c < m_frame.raw.size() && box && box->isChecked();
+		if(shown) {
+			columns[e] = m_frame.raw[c];
+		}
+		m_dataTable->setColumnHidden(e, !shown);
+	}
+	m_dataModel->setColumns(columns);
+}
+
+void RawAcquisitionView::fitRowHeader()
+{
+	QHeaderView *header = m_dataTable->verticalHeader();
+	const int last = std::max(0, m_dataModel->rowCount() - 1);
+	const int digits = int(QString::number(last).size());
+	// The widest digit string of that length (bold, as a style may draw the sections), plus the
+	// section padding.
+	QFont font = header->font();
+	font.setBold(true);
+	const int text = QFontMetrics(font).horizontalAdvance(QString(digits, '0'));
+	header->setFixedWidth(text + 2 * 8 + 4);
+}
+
+void RawAcquisitionView::copySelection()
+{
+	// Contiguous selection: one range; hidden channels are left out.
+	const QItemSelection sel = m_dataTable->selectionModel()->selection();
+	if(sel.isEmpty()) {
+		return;
+	}
+	const QItemSelectionRange &r = sel.first();
+	QString out;
+	int columns = 0;
+	for(int row = r.top(); row <= r.bottom(); ++row) {
+		QStringList cells;
+		for(int col = r.left(); col <= r.right(); ++col) {
+			if(!m_dataTable->isColumnHidden(col)) {
+				cells.append(m_dataModel->text(row, col));
+			}
+		}
+		columns = int(cells.size());
+		out += cells.join('\t') + '\n';
+	}
+	QApplication::clipboard()->setText(out);
+	setStatus(QStringLiteral("Copied %1 row(s) × %2 column(s)").arg(r.height()).arg(columns));
 }
 
 void RawAcquisitionView::placeLegend()
@@ -364,7 +464,7 @@ void RawAcquisitionView::onFrame(const AcquiredFrame &frame)
 	m_hasFrame = true;
 	render();
 	setStatus(QStringLiteral("Buffer %1 · %2 samples · %3 channel(s)")
-			  .arg(frame.index)
+			  .arg(m_buffers++)
 			  .arg(total)
 			  .arg(frame.ids.size()));
 }
@@ -375,6 +475,7 @@ void RawAcquisitionView::render()
 		m_plot->replot();
 		return;
 	}
+	updateDataTable();
 	double ylo = std::numeric_limits<double>::max();
 	double yhi = std::numeric_limits<double>::lowest();
 	for(auto it = m_plotChannels.cbegin(); it != m_plotChannels.cend(); ++it) {
