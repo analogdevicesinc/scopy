@@ -44,7 +44,8 @@ struct SCOPY_DCDEBUGGER_EXPORT ParsedSamples
 // False (and `error` set, with the line) when a cell is not a number or there is no data.
 SCOPY_DCDEBUGGER_EXPORT bool parseSamples(const QString &text, ParsedSamples &out, QString *error = nullptr);
 
-// Editable table of raw codes: one column per channel, one row per sample (rows numbered from 0).
+// Table of samples: one column per channel, one row per sample (rows numbered from 0). Editable raw
+// codes by default; read-only and / or with fractional values (e.g. scaled acquired data) on request.
 class SCOPY_DCDEBUGGER_EXPORT SampleTableModel : public QAbstractTableModel
 {
 	Q_OBJECT
@@ -59,6 +60,13 @@ public:
 	Qt::ItemFlags flags(const QModelIndex &index) const override;
 
 	QStringList channels() const { return m_channels; }
+	bool isEditable() const { return m_editable; }
+	void setEditable(bool editable);
+	// Integers (raw codes, the default) or values shown with up to 10 significant digits.
+	bool isIntegers() const { return m_integers; }
+	void setIntegers(bool integers);
+	// The cell as shown (and copied / exported).
+	QString text(int row, int column) const;
 	const QVector<double> &column(int c) const { return m_columns[c]; }
 	double value(int row, int column) const;
 	// New rows are 0; dropped rows are lost.
@@ -83,6 +91,8 @@ private:
 	QStringList m_channels;
 	QVector<QVector<double>> m_columns;
 	int m_rows = 0;
+	bool m_editable = true;
+	bool m_integers = true;
 };
 
 } // namespace scopy::dcdebugger
