@@ -29,6 +29,7 @@
 #include "streamutils.h"
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QFile>
 #include <QFileDialog>
@@ -140,7 +141,12 @@ RawGeneratorView::RawGeneratorView(OutputStream *stream, QWidget *parent)
 	auto *gearBtn = new GearBtn(this);
 	gearBtn->setChecked(m_sides->isRightOpen());
 	m_tool->addWidgetToTopContainerHelper(m_status, TTA_LEFT);
+	// One non-cyclic push, then the stream is closed.
+	m_singleBtn = new SingleShotBtn(this);
+	m_singleBtn->setObjectName("rawGeneratorSingle");
+	m_singleBtn->setToolTip("Push the buffer once, then stop (Cyclic off only)");
 	m_tool->addWidgetToTopContainerHelper(m_runBtn, TTA_RIGHT);
+	m_tool->addWidgetToTopContainerHelper(m_singleBtn, TTA_RIGHT);
 	m_tool->addWidgetToTopContainerHelper(gearBtn, TTA_RIGHT);
 	connect(gearBtn, &QPushButton::toggled, m_sides, &SideSplitter::setRightOpen);
 	connect(m_sides, &SideSplitter::rightOpenChanged, gearBtn, &QAbstractButton::setChecked);
@@ -162,6 +168,7 @@ RawGeneratorView::RawGeneratorView(OutputStream *stream, QWidget *parent)
 	m_sides->rightStack()->show(SETTINGS_KEY);
 
 	connect(m_runBtn, &QPushButton::toggled, this, [this](bool on) {
+		updateSingleEnabled();
 		if(on) {
 			apply();
 			m_gen->start();
@@ -169,15 +176,24 @@ RawGeneratorView::RawGeneratorView(OutputStream *stream, QWidget *parent)
 			m_gen->stop();
 		}
 	});
+	connect(m_singleBtn, &QPushButton::toggled, this, [this](bool on) {
+		m_runBtn->setEnabled(!on);
+		if(on) {
+			apply();
+			m_gen->start(true);
+		}
+	});
 	connect(m_gen, &StreamGeneration::runningChanged, this, &RawGeneratorView::onRunningChanged);
 	connect(m_gen, &StreamGeneration::pushed, this, [this](int channels, quint64 samples, bool cyclic) {
 		const quint64 clipped = m_gen->clippedSamples();
+		QString mode =
+			cyclic ? QStringLiteral("cyclic") : QStringLiteral("streaming (push %1)").arg(m_gen->pushes());
 		setStatus(
-			QStringLiteral("Running: %1 channel(s), %2 samples, %3%4")
+			QStringLiteral("%1: %2 channel(s), %3 samples, %4%5")
+				.arg(m_gen->isSingle() ? QStringLiteral("Pushed once") : QStringLiteral("Running"))
 				.arg(channels)
 				.arg(samples)
-				.arg(cyclic ? QStringLiteral("cyclic")
-					    : QStringLiteral("streaming (push %1)").arg(m_gen->pushes()))
+				.arg(m_gen->isSingle() ? QStringLiteral("not cyclic") : mode)
 				.arg(clipped ? QStringLiteral(" · %1 sample(s) clipped to the code range").arg(clipped)
 					     : QString()),
 			clipped > 0);
@@ -190,12 +206,21 @@ RawGeneratorView::RawGeneratorView(OutputStream *stream, QWidget *parent)
 		setStatus("This stream exposes no streamable channels.", true);
 		m_runBtn->setEnabled(false);
 		m_loadBtn->setEnabled(false);
+		m_clearBtn->setEnabled(false);
 	}
 
+	connect(m_cyclic->onOffswitch(), &QAbstractButton::toggled, this, &RawGeneratorView::updateSingleEnabled);
+	updateSingleEnabled();
 	apply();
 }
 
 RawGeneratorView::~RawGeneratorView() = default;
+
+void RawGeneratorView::updateSingleEnabled()
+{
+	const bool cyclic = m_cyclic->onOffswitch()->isChecked() && m_cyclic->isEnabled();
+	m_singleBtn->setEnabled(!m_ids.isEmpty() && !cyclic && !m_runBtn->isChecked());
+}
 
 QWidget *RawGeneratorView::buildMenu(QWidget *parent)
 {
@@ -231,6 +256,7 @@ QWidget *RawGeneratorView::buildSettingsSection(QWidget *parent)
 		Style::setStyle(devLabel, style::properties::label::subtle);
 		lay->addWidget(devLabel);
 	}
+	buildChannels(section, lay);
 
 	// One control for the stream: shows the first member's rate, a write is applied to every member.
 	if(Attribute *first = m_sampleRateAttrs.value(0)) {
@@ -282,10 +308,16 @@ QWidget *RawGeneratorView::buildSamplesSection(QWidget *parent)
 	m_loadBtn->setToolTip("Pick a file and load it");
 	Style::setStyle(m_loadBtn, style::properties::button::basicButton);
 	connect(m_loadBtn, &QPushButton::clicked, this, &RawGeneratorView::loadFromDialog);
+	m_clearBtn = new QPushButton("Clear", section);
+	m_clearBtn->setObjectName("rawGeneratorClear");
+	m_clearBtn->setToolTip("Set every sample to 0");
+	Style::setStyle(m_clearBtn, style::properties::button::basicButton);
+	connect(m_clearBtn, &QPushButton::clicked, this, &RawGeneratorView::clearSamples);
 	auto *fileRow = new QHBoxLayout();
 	fileRow->setSpacing(6);
 	fileRow->addWidget(m_path, 1);
 	fileRow->addWidget(m_loadBtn);
+	fileRow->addWidget(m_clearBtn);
 	lay->addLayout(fileRow);
 
 	// The buffer length is the number of rows: new rows are 0, dropped rows are lost.
@@ -293,7 +325,8 @@ QWidget *RawGeneratorView::buildSamplesSection(QWidget *parent)
 	m_rows->setObjectName("rawGeneratorRows");
 	m_rows->setIncrementMode(gui::MenuSpinbox::IS_POW2);
 	m_rows->setScalingEnabled(false);
-	m_rows->setToolTip("Rows of the table: the buffer length");
+	m_rows->setToolTip("Rows of the table: the buffer length. Rows cut by a smaller count come back when "
+			   "it grows again.");
 	connect(m_rows, &gui::MenuSpinbox::valueChanged, this,
 		[this](double v) { m_model->setRows(int(std::clamp(v, 1.0, double(MaxRows)))); });
 	connect(m_model, &SampleTableModel::samplesChanged, this, [this]() {
@@ -370,6 +403,57 @@ void RawGeneratorView::fitRowHeader()
 	header->setFixedWidth(text + 2 * 8 + 4);
 }
 
+void RawGeneratorView::buildChannels(QWidget *section, QVBoxLayout *lay)
+{
+	// The member channels the stream is opened with; each box has the color of its curve.
+	if(m_ids.isEmpty()) {
+		return; // the status says so
+	}
+	auto *title = new QLabel("Channels", section);
+	Style::setStyle(title, style::properties::label::subtle);
+	lay->addWidget(title);
+	const QHash<QString, ToneSpec> tones = m_gen->tones();
+	for(int i = 0; i < m_ids.size(); ++i) {
+		const QString &id = m_ids[i];
+		auto *row = new QHBoxLayout();
+		row->setSpacing(6);
+		auto *box = new QCheckBox(section);
+		StyleHelper::ColoredSquareCheckbox(box, QColor(StyleHelper::getChannelColor(i)),
+						   "rawGeneratorChannel:" + id);
+		// Text-less: its size hint still reserves the text spacing; only the indicator is kept.
+		box->setFixedSize(16, 16);
+		box->setChecked(tones.value(id).enabled);
+		auto *name = new QLabel(streamChannelName(m_stream, id, true), section);
+		name->setToolTip(id);
+		row->addWidget(box);
+		row->addWidget(name, 1);
+		lay->addLayout(row);
+		connect(box, &QCheckBox::toggled, this, &RawGeneratorView::applyChannelSelection);
+		m_channelBoxes.insert(id, box);
+	}
+}
+
+void RawGeneratorView::applyChannelSelection()
+{
+	// While running, the stream is reopened with the new set.
+	QHash<QString, ToneSpec> tones = m_gen->tones();
+	for(auto it = m_channelBoxes.cbegin(); it != m_channelBoxes.cend(); ++it) {
+		const bool on = it.value()->isChecked();
+		tones[it.key()].enabled = on;
+		if(PlotChannel *ch = m_plotChannels.value(it.key())) {
+			on ? ch->enable() : ch->disable();
+		}
+	}
+	m_gen->setTones(tones);
+	updatePreview();
+}
+
+void RawGeneratorView::clearSamples()
+{
+	m_model->clear();
+	setStatus(QStringLiteral("Cleared %1 sample(s)").arg(m_model->rowCount()));
+}
+
 void RawGeneratorView::placeLegend()
 {
 	// PlotLegend keeps its overlay private: it is the HoverWidget it added to the plot. Top right,
@@ -413,11 +497,15 @@ void RawGeneratorView::updatePreview()
 	double yhi = std::numeric_limits<double>::lowest();
 	for(int c = 0; c < m_ids.size(); ++c) {
 		const QVector<double> &v = m_model->column(c);
+		QCheckBox *box = m_channelBoxes.value(m_ids[c]);
+		const bool shown = !box || box->isChecked(); // autoscale follows what is shown
 		QVector<float> y(v.size());
 		for(int i = 0; i < v.size(); ++i) {
 			y[i] = float(v[i]);
-			ylo = std::min(ylo, v[i]);
-			yhi = std::max(yhi, v[i]);
+			if(shown) {
+				ylo = std::min(ylo, v[i]);
+				yhi = std::max(yhi, v[i]);
+			}
 		}
 		m_plotChannels.value(m_ids[c])->setSamples(x.data(), y.data(), size_t(y.size()), true);
 	}
@@ -508,7 +596,13 @@ void RawGeneratorView::onRunningChanged(bool running)
 		QSignalBlocker blocker(m_runBtn);
 		m_runBtn->setChecked(false);
 		m_runBtn->setText("Start");
-		if(!m_status->text().contains("failed") && !m_status->text().startsWith("No channel")) {
+		// Not signal-blocked: SingleShotBtn switches its text back on toggled.
+		m_singleBtn->setChecked(false);
+		m_runBtn->setEnabled(!m_ids.isEmpty());
+		updateSingleEnabled();
+		// A single push keeps its "Pushed once" status.
+		if(!m_status->text().contains("failed") && !m_status->text().startsWith("No channel") &&
+		   !m_status->text().startsWith("Pushed once")) {
 			setStatus("Stopped");
 		}
 	} else {

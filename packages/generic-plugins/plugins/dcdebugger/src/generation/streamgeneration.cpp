@@ -133,8 +133,19 @@ void StreamGeneration::setCyclic(bool cyclic)
 	if(cyclic == m_cyclic) {
 		return;
 	}
+	const bool wasCyclic = m_cyclic;
 	m_cyclic = cyclic;
-	reconfigure(true);
+	if(!m_running || m_single) {
+		return; // a single push is never cyclic
+	}
+	// A stop / start of the stream: closed, reopened in the new mode, its pushes counted from 0.
+	// A cyclic stream sits idle after its push, so it is restarted now; a looping one restarts
+	// after the push in flight.
+	m_reopen = true;
+	m_restart = true;
+	if(wasCyclic && !m_busy) {
+		QTimer::singleShot(0, this, &StreamGeneration::next);
+	}
 }
 
 QHash<QString, ToneSpec> StreamGeneration::snappedTones() const
@@ -160,8 +171,8 @@ QList<int> StreamGeneration::enabledIndices() const
 
 void StreamGeneration::reconfigure(bool reopen)
 {
-	if(!m_running) {
-		return;
+	if(!m_running || m_single) {
+		return; // a single push closes right after it
 	}
 	if(reopen) {
 		m_reopen = true;
@@ -173,13 +184,16 @@ void StreamGeneration::reconfigure(bool reopen)
 	}
 }
 
-void StreamGeneration::start()
+void StreamGeneration::start(bool single)
 {
 	if(!m_stream || m_running) {
 		return;
 	}
+	m_single = single;
 	m_stopRequested = false;
 	m_reopen = false;
+	m_restart = false;
+	m_pushes = 0; // every start counts its pushes from 0
 	setRunning(true);
 	open();
 }
@@ -225,7 +239,7 @@ void StreamGeneration::open()
 		});
 		return;
 	}
-	if(Result<void> r = m_stream->setCyclic(m_cyclic); !r) {
+	if(Result<void> r = m_stream->setCyclic(m_cyclic && !m_single); !r) {
 		m_busy = false;
 		fail("cyclic", r.error());
 		return;
@@ -296,8 +310,8 @@ void StreamGeneration::fillAndPush()
 			return;
 		}
 		m_pushes++;
-		Q_EMIT pushed(ch, m_stream->samplesCount(), m_cyclic);
-		if(m_stopRequested) {
+		Q_EMIT pushed(ch, m_stream->samplesCount(), m_cyclic && !m_single);
+		if(m_stopRequested || m_single) {
 			close();
 		} else if(!m_cyclic || m_reopen) {
 			// Looping streams: next buffer from the event loop (synchronous backends must not
@@ -320,6 +334,10 @@ void StreamGeneration::next()
 		close();
 	} else if(m_reopen) {
 		m_reopen = false;
+		if(m_restart) {
+			m_restart = false;
+			m_pushes = 0;
+		}
 		open(); // closes, then reopens with the new configuration
 	} else if(!m_cyclic) {
 		fillAndPush();

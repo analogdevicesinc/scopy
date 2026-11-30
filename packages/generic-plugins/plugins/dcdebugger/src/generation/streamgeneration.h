@@ -79,16 +79,22 @@ public:
 
 	bool supportsCyclic() const;
 	bool cyclic() const { return m_cyclic; }
+	// While running: the stream is stopped and started again in the new mode.
 	void setCyclic(bool cyclic);
 
 	bool isRunning() const { return m_running; }
+	// The run started with start(true): one non-cyclic push, then closed.
+	bool isSingle() const { return m_single; }
+	// Pushes since the last start (or cyclic change).
 	quint64 pushes() const { return m_pushes; }
 
 	// The tones as they are encoded: frequencies snapped to the buffer.
 	QHash<QString, ToneSpec> snappedTones() const;
 
 public Q_SLOTS:
-	void start();
+	// Continuous generation (cyclic, or pushed in a loop); single: the buffer is pushed once,
+	// non-cyclic whatever cyclic() says, and the stream is closed after it.
+	void start(bool single = false);
 	void stop();
 	// Teardown: waits for the stream to close (nested event loop). Only for disconnect.
 	void shutdown();
@@ -121,6 +127,8 @@ private:
 	bool m_running = false;
 	bool m_stopRequested = false;
 	bool m_reopen = false; // apply by reopening at the next opportunity
+	bool m_single = false;
+	bool m_restart = false; // that reopen is a stop / start (cyclic changed): pushes from 0
 	bool m_busy = false;
 	quint64 m_pushes = 0;
 };
