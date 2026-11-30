@@ -30,10 +30,12 @@
 #include <QPointer>
 #include <QWidget>
 
+class QCheckBox;
 class QLabel;
 class QPushButton;
 class QTableView;
 class QTimer;
+class QVBoxLayout;
 
 namespace scopy {
 class MenuLineEdit;
@@ -59,8 +61,9 @@ class SideSplitter;
 // member channel, one row per sample), edited in place, copied / pasted as spreadsheet cells or
 // loaded from a CSV / text file; it is pushed as it is (clamped to each channel's code range).
 // Preview of the buffer against the sample index above the table, with a legend. Run and the
-// settings gear in the top bar; the settings menu: Samples (load a file, its path, the row count),
-// then Output (sample rate for every member, cyclic).
+// settings gear in the top bar; the settings menu: Samples (load a file, its path, clear, the row
+// count: rows cut by a smaller count come back when it grows), then Output (the enabled member
+// channels, in the color of their curves, all by default; sample rate for every member, cyclic).
 class SCOPY_DCDEBUGGER_EXPORT RawGeneratorView : public QWidget
 {
 	Q_OBJECT
@@ -84,6 +87,8 @@ public Q_SLOTS:
 	void pasteClipboard();
 	// The selected cells (a range, whole rows or whole columns) to the clipboard, tab separated.
 	void copySelection();
+	// Every sample 0 (the rows kept by a smaller row count too).
+	void clearSamples();
 
 private:
 	QWidget *buildMenu(QWidget *parent);
@@ -92,12 +97,17 @@ private:
 	void buildPreview();
 	void buildTable();
 	void placeLegend();
+	// One checkbox per member channel: it enables the channel in the stream.
+	void buildChannels(QWidget *section, QVBoxLayout *lay);
+	void applyChannelSelection();
 	// The row numbers' header as wide as the largest one.
 	void fitRowHeader();
 	void scheduleApply();
 	void updatePreview();
 	void loadFromDialog();
 	void onRunningChanged(bool running);
+	// Single only while stopped and not cyclic.
+	void updateSingleEnabled();
 	void setStatus(const QString &text, bool error = false);
 
 	QPointer<component::OutputStream> m_stream;
@@ -108,7 +118,10 @@ private:
 	ToolTemplate *m_tool;
 	SideSplitter *m_sides;
 	QPushButton *m_runBtn;
+	QPushButton *m_singleBtn;
 	QPushButton *m_loadBtn;
+	QPushButton *m_clearBtn = nullptr;
+	QMap<QString, QCheckBox *> m_channelBoxes;
 	MenuLineEdit *m_path = nullptr;
 	QLabel *m_status;
 	gui::MenuSpinbox *m_rows = nullptr;

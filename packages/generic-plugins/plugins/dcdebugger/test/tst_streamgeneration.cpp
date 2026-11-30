@@ -44,6 +44,9 @@ private Q_SLOTS:
 	void cyclicPushesOnceWithEncodedTones();
 	void cyclicChangeReopens();
 	void streamingPushesInALoop();
+	void cyclicToggleRestartsTheStream();
+	void pushesCountFromEachStart();
+	void singlePushesOnceThenStops();
 	void disabledChannelsAreNotOpened();
 	void activityFollowsTheGeneration();
 };
@@ -152,6 +155,71 @@ void TST_StreamGeneration::streamingPushesInALoop()
 	QCOMPARE(stream.opens, 1); // same buffer refilled, not reopened
 	gen.stop();
 	QTRY_VERIFY(!gen.isRunning());
+}
+
+void TST_StreamGeneration::cyclicToggleRestartsTheStream()
+{
+	FakeOutputStream stream(1);
+	StreamGeneration gen(&stream);
+	gen.setSamples(16);
+	gen.start();
+	QTRY_COMPARE(stream.pushes, 1);
+	QVERIFY(stream.lastPushCyclic);
+
+	// Cyclic -> streaming: the idle cyclic stream is reopened and pushed in a loop.
+	gen.setCyclic(false);
+	QTRY_VERIFY(stream.pushes >= 4);
+	QCOMPARE(stream.opens, 2);
+	QVERIFY(!stream.lastPushCyclic);
+	QVERIFY(gen.isRunning());
+	QVERIFY(gen.pushes() < quint64(stream.pushes)); // counted again from the restart
+
+	// Streaming -> cyclic: reopened after the push in flight, then pushed once.
+	gen.setCyclic(true);
+	QTRY_COMPARE(stream.opens, 3);
+	QTRY_VERIFY(stream.lastPushCyclic);
+	const int pushes = stream.pushes;
+	QTest::qWait(50);
+	QCOMPARE(stream.pushes, pushes);
+	QCOMPARE(gen.pushes(), quint64(1));
+	gen.shutdown();
+}
+
+void TST_StreamGeneration::pushesCountFromEachStart()
+{
+	FakeOutputStream stream(1, false);
+	StreamGeneration gen(&stream);
+	gen.setSamples(16);
+	gen.start();
+	QTRY_VERIFY(gen.pushes() >= 3);
+	gen.stop();
+	QTRY_VERIFY(!gen.isRunning());
+	gen.start();
+	QTRY_VERIFY(gen.pushes() >= 1);
+	QVERIFY(gen.pushes() < quint64(stream.pushes));
+	gen.stop();
+	QTRY_VERIFY(!gen.isRunning());
+}
+
+void TST_StreamGeneration::singlePushesOnceThenStops()
+{
+	FakeOutputStream stream(1);
+	StreamGeneration gen(&stream);
+	QVERIFY(gen.cyclic());
+	gen.setSamples(16);
+	gen.start(true);
+	QVERIFY(gen.isSingle());
+	QTRY_VERIFY(!gen.isRunning());
+	QCOMPARE(stream.pushes, 1);
+	QVERIFY(!stream.lastPushCyclic); // single is never cyclic
+	QVERIFY(!stream.isOpen());
+	QVERIFY(gen.cyclic()); // the setting is kept for the next Start
+
+	gen.start();
+	QVERIFY(!gen.isSingle());
+	QTRY_COMPARE(stream.pushes, 2);
+	QVERIFY(stream.lastPushCyclic);
+	gen.shutdown();
 }
 
 void TST_StreamGeneration::disabledChannelsAreNotOpened()

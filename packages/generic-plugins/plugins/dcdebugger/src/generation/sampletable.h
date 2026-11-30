@@ -69,13 +69,18 @@ public:
 	QString text(int row, int column) const;
 	const QVector<double> &column(int c) const { return m_columns[c]; }
 	double value(int row, int column) const;
-	// New rows are 0; dropped rows are lost.
+	// Rows cut by a smaller count are kept and come back, in order, when the count grows again;
+	// rows past the kept ones are 0.
 	void setRows(int rows);
+	// Rows cut by setRows() and waiting to come back.
+	int keptRows() const { return m_kept.isEmpty() ? 0 : int(m_kept.first().size()); }
 	// Column k of `columns` fills channel k (extra ones ignored, missing channels 0); the row count
-	// becomes the longest column's.
+	// becomes the longest column's. The kept rows are dropped.
 	void setColumns(const QVector<QVector<double>> &columns);
-	// `block` written from (row, column) on, growing the rows as needed; cells past the last
-	// channel are ignored.
+	// Every sample 0 (the kept rows too); the row count stays.
+	void clear();
+	// `block` written from (row, column) on, growing the rows as needed (kept rows come back
+	// first); cells past the last channel are ignored.
 	void paste(int row, int column, const QVector<QVector<double>> &block);
 	// CSV: "sample,<channels>" then one line per row (loads back with parseSamples()).
 	QString toCsv() const;
@@ -88,8 +93,12 @@ Q_SIGNALS:
 	void samplesChanged();
 
 private:
+	// Resizes every column, keeping what is cut (no model signals).
+	void resizeRows(int rows);
+
 	QStringList m_channels;
 	QVector<QVector<double>> m_columns;
+	QVector<QVector<double>> m_kept; // per column, the rows after m_rows
 	int m_rows = 0;
 	bool m_editable = true;
 	bool m_integers = true;
