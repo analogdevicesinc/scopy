@@ -31,8 +31,10 @@
 #include <QPushButton>
 #include <QTableView>
 #include <QTemporaryDir>
+#include <QCheckBox>
 #include <QtTest>
 
+#include <menuonoffswitch.h>
 #include <menuspinbox.h>
 #include <plotaxis.h>
 #include <plotchannel.h>
@@ -64,6 +66,10 @@ private Q_SLOTS:
 	void pathEnterLoads();
 	void previewFollowsTheTable();
 	void pushesTheTableClamped();
+	void rowsCutComeBack();
+	void clearZeroesEverySample();
+	void channelsEnableTheStream();
+	void singlePushesOnce();
 
 private:
 	QString writeFile(const QString &name, const QString &text);
@@ -270,6 +276,90 @@ void TST_RawGeneratorView::pathEnterLoads()
 	edit->setText(path);
 	Q_EMIT edit->returnPressed();
 	QCOMPARE(m_view->samples()->column(0), QVector<double>({9, 8}));
+}
+
+void TST_RawGeneratorView::rowsCutComeBack()
+{
+	SampleTableModel *m = m_view->samples();
+	m->setColumns({{1, 2, 3, 4}, {-1, -2, -3, -4}});
+	auto *rows = m_view->findChild<gui::MenuSpinbox *>("rawGeneratorRows");
+	rows->setValue(2);
+	QCOMPARE(m->column(0), QVector<double>({1, 2}));
+	QCOMPARE(m->keptRows(), 2);
+	rows->setValue(3);
+	QCOMPARE(m->column(1), QVector<double>({-1, -2, -3}));
+	rows->setValue(6); // past the kept rows: 0
+	QCOMPARE(m->column(0), QVector<double>({1, 2, 3, 4, 0, 0}));
+	QCOMPARE(m->keptRows(), 0);
+
+	// A new buffer drops what was kept.
+	rows->setValue(2);
+	m->setColumns({{7, 8}});
+	m->setRows(4);
+	QCOMPARE(m->column(0), QVector<double>({7, 8, 0, 0}));
+}
+
+void TST_RawGeneratorView::clearZeroesEverySample()
+{
+	SampleTableModel *m = m_view->samples();
+	m->setColumns({{1, 2, 3, 4}, {5, 6, 7, 8}});
+	m->setRows(2);
+	auto *clear = m_view->findChild<QPushButton *>("rawGeneratorClear");
+	QVERIFY(clear);
+	clear->click();
+	QCOMPARE(m->rowCount(), 2);
+	QCOMPARE(m->column(0), QVector<double>({0, 0}));
+	QCOMPARE(m->column(1), QVector<double>({0, 0}));
+	m->setRows(4); // the kept rows were cleared too
+	QCOMPARE(m->column(1), QVector<double>({0, 0, 0, 0}));
+}
+
+void TST_RawGeneratorView::channelsEnableTheStream()
+{
+	auto *box = m_view->findChild<QCheckBox *>("rawGeneratorChannel:voltage0");
+	QVERIFY(box);
+	QVERIFY(box->isChecked());
+	m_view->samples()->setColumns({{1, 2}, {3, 4}});
+	box->setChecked(false);
+	QVERIFY(!m_view->plot()->getChannels().at(0)->isEnabled());
+	QVERIFY(!m_view->generation()->tones().value("voltage0").enabled);
+	m_view->apply();
+	m_view->generation()->start();
+	QTRY_VERIFY(m_stream->pushes >= 1);
+	QCOMPARE(m_stream->enabledChannels(), QList<int>({1}));
+	QCOMPARE(pushed(0, 1), int16_t(4)); // voltage1 is the only one pushed
+	m_view->generation()->stop();
+	box->setChecked(true);
+	QVERIFY(m_view->generation()->tones().value("voltage0").enabled);
+}
+
+void TST_RawGeneratorView::singlePushesOnce()
+{
+	auto *single = m_view->findChild<QPushButton *>("rawGeneratorSingle");
+	auto *run = m_view->findChild<QPushButton *>("rawGeneratorRun");
+	QVERIFY(single && run);
+	auto *cyclic = m_view->findChild<MenuOnOffSwitch *>("rawGeneratorCyclic");
+	QVERIFY(cyclic);
+	QVERIFY(cyclic->onOffswitch()->isChecked());
+	QVERIFY(!single->isEnabled()); // cyclic: no single push
+	cyclic->onOffswitch()->setChecked(false);
+	QVERIFY(single->isEnabled());
+	m_view->samples()->setColumns({{1, 2}, {3, 4}});
+	single->setChecked(true);
+	QVERIFY(!run->isEnabled());
+	QTRY_VERIFY(!single->isChecked());
+	QCOMPARE(m_stream->pushes, 1);
+	QVERIFY(!m_stream->lastPushCyclic);
+	QVERIFY(run->isEnabled());
+	QVERIFY(single->isEnabled());
+	QVERIFY(!m_view->generation()->isRunning());
+
+	run->setChecked(true);
+	QVERIFY(!single->isEnabled()); // running
+	run->setChecked(false);
+	QTRY_VERIFY(!m_view->generation()->isRunning());
+	cyclic->onOffswitch()->setChecked(true);
+	QVERIFY(!single->isEnabled());
 }
 
 QTEST_MAIN(TST_RawGeneratorView)

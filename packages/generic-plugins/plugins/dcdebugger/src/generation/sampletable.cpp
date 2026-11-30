@@ -135,6 +135,7 @@ SampleTableModel::SampleTableModel(const QStringList &channels, int rows, QObjec
 	: QAbstractTableModel(parent)
 	, m_channels(channels)
 	, m_columns(channels.size())
+	, m_kept(channels.size())
 {
 	setRows(rows);
 }
@@ -227,10 +228,37 @@ void SampleTableModel::setRows(int rows)
 		return;
 	}
 	beginResetModel();
-	for(QVector<double> &col : m_columns) {
-		col.resize(rows); // new cells are 0
+	resizeRows(rows);
+	endResetModel();
+	Q_EMIT samplesChanged();
+}
+
+void SampleTableModel::resizeRows(int rows)
+{
+	for(int c = 0; c < m_columns.size(); ++c) {
+		QVector<double> &col = m_columns[c];
+		QVector<double> &kept = m_kept[c];
+		const int size = int(col.size());
+		if(rows < size) {
+			kept = col.mid(rows) + kept;
+			col.resize(rows);
+		} else if(rows > size) {
+			const int back = std::min(rows - size, int(kept.size()));
+			col += kept.mid(0, back);
+			kept.remove(0, back);
+			col.resize(rows); // past the kept rows: 0
+		}
 	}
 	m_rows = rows;
+}
+
+void SampleTableModel::clear()
+{
+	beginResetModel();
+	for(int c = 0; c < m_columns.size(); ++c) {
+		m_columns[c].fill(0);
+		m_kept[c].clear();
+	}
 	endResetModel();
 	Q_EMIT samplesChanged();
 }
@@ -245,6 +273,7 @@ void SampleTableModel::setColumns(const QVector<QVector<double>> &columns)
 	for(int c = 0; c < m_columns.size(); ++c) {
 		m_columns[c] = c < columns.size() ? columns[c] : QVector<double>();
 		m_columns[c].resize(rows);
+		m_kept[c].clear();
 	}
 	m_rows = rows;
 	endResetModel();
@@ -262,10 +291,7 @@ void SampleTableModel::paste(int row, int column, const QVector<QVector<double>>
 	}
 	beginResetModel();
 	if(needed != m_rows) {
-		for(QVector<double> &col : m_columns) {
-			col.resize(needed);
-		}
-		m_rows = needed;
+		resizeRows(needed);
 	}
 	for(int c = 0; c < block.size() && column + c < m_columns.size(); ++c) {
 		for(int r = 0; r < block[c].size(); ++r) {
