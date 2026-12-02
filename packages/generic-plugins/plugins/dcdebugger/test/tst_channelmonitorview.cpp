@@ -22,7 +22,6 @@
 #include "fakestream.h"
 #include "monitor/channelmonitorview.h"
 
-#include <QComboBox>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QtTest>
@@ -35,17 +34,16 @@ using namespace scopy::component;
 using namespace scopy::dcdebugger;
 using namespace scopy::dcdebugger::test;
 
-// Table-only monitor: every input channel with the selected attribute is polled, raw values.
+// Table-only monitor: every channel with a monitor attribute is polled on it, raw values.
 class TST_ChannelMonitorView : public QObject
 {
 	Q_OBJECT
 private Q_SLOTS:
 	void init();
 	void cleanup();
-	void onlyInputChannels();
-	void defaultsToRaw();
-	void attributeComboListsNames();
-	void changingAttributeChangesRows();
+	void onlyMonitoredChannels();
+	void pollsTheMonitorAttribute();
+	void unreadableMonitorAttributeIsSkipped();
 	void pollsRawWithoutScale();
 	void noDeviceColumn();
 	void periodDefaultsToOneSecond();
@@ -53,7 +51,6 @@ private Q_SLOTS:
 
 private:
 	QTableWidget *table() const { return m_view->findChild<QTableWidget *>("channelMonitorTable"); }
-	QComboBox *attrCombo() const { return m_view->findChild<QComboBox *>("channelMonitorAttribute"); }
 
 	Device *m_dev = nullptr;
 	ChannelMonitorView *m_view = nullptr;
@@ -63,19 +60,24 @@ void TST_ChannelMonitorView::init()
 {
 	m_dev = new Device();
 	m_dev->setName("adc");
-	auto add = [this](const char *id, bool out, const QStringList &attrs, const char *name = "") {
+	// What a builder would set: the attribute named `monitored` ("" for none).
+	auto add = [this](const char *id, bool out, const QStringList &attrs, const QString &monitored,
+			  const char *name = "") {
 		auto *ch = new Channel(m_dev);
 		ch->setId(id);
 		ch->setName(name);
 		ch->setIsOutput(out);
 		for(const QString &a : attrs) {
-			makeAttribute(ch, a, a == "scale" ? "0.5" : "10");
+			Attribute *attr = makeAttribute(ch, a, a == "scale" ? "0.5" : "10");
+			if(a == monitored) {
+				ch->setMonitorAttribute(attr);
+			}
 		}
 	};
-	add("voltage0", false, {"raw", "scale"});
-	add("voltage1", false, {"raw", "scale"}, "vin");
-	add("temp0", false, {"input"});
-	add("voltage2", true, {"raw"});
+	add("voltage0", false, {"raw", "scale"}, "raw");
+	add("voltage1", false, {"raw", "scale"}, "raw", "vin");
+	add("temp0", false, {"input"}, "input");
+	add("voltage2", true, {"raw"}, "");
 	m_view = new ChannelMonitorView(m_dev);
 }
 
@@ -87,45 +89,33 @@ void TST_ChannelMonitorView::cleanup()
 	m_dev = nullptr;
 }
 
-void TST_ChannelMonitorView::onlyInputChannels()
+void TST_ChannelMonitorView::onlyMonitoredChannels()
 {
-	const QList<Channel *> chs = ChannelMonitorView::inputChannels(m_dev);
+	// voltage2 has a raw attribute but no monitor attribute.
+	const QList<Channel *> chs = ChannelMonitorView::monitoredChannels(m_dev);
 	QCOMPARE(chs.size(), 3);
-	for(Channel *ch : chs) {
-		QVERIFY(!ch->isOutput());
-	}
+	QVERIFY(!chs.contains(m_dev->findChild<Channel *>("voltage2")));
 }
 
-void TST_ChannelMonitorView::defaultsToRaw()
+void TST_ChannelMonitorView::pollsTheMonitorAttribute()
 {
-	QCOMPARE(m_view->attributeName(), QStringLiteral("raw"));
-	QCOMPARE(m_view->polledKeys(), QStringList({"voltage0", "voltage1"}));
-	QCOMPARE(table()->rowCount(), 2);
+	QCOMPARE(m_view->polledKeys(), QStringList({"voltage0", "voltage1", "temp0"}));
+	QCOMPARE(table()->rowCount(), 3);
 	QCOMPARE(table()->item(0, 0)->text(), QStringLiteral("voltage0"));
 	QCOMPARE(table()->item(1, 0)->text(), QStringLiteral("voltage1 (vin)"));
+	QCOMPARE(table()->item(0, 1)->text(), QStringLiteral("raw"));
+	QCOMPARE(m_view->attributeOf("temp0"), QStringLiteral("input"));
 }
 
-void TST_ChannelMonitorView::attributeComboListsNames()
+void TST_ChannelMonitorView::unreadableMonitorAttributeIsSkipped()
 {
-	QComboBox *c = attrCombo();
-	QVERIFY(c);
-	QStringList items;
-	for(int i = 0; i < c->count(); ++i) {
-		items.append(c->itemText(i));
-	}
-	QCOMPARE(items, QStringList({"input", "raw", "scale"}));
-	QCOMPARE(c->currentText(), QStringLiteral("raw"));
-}
-
-void TST_ChannelMonitorView::changingAttributeChangesRows()
-{
-	attrCombo()->setCurrentText("input");
-	QCOMPARE(m_view->attributeName(), QStringLiteral("input"));
-	QCOMPARE(m_view->polledKeys(), QStringList({"temp0"}));
-	QCOMPARE(table()->rowCount(), 1);
-	m_view->setAttributeName("raw");
-	QCOMPARE(attrCombo()->currentText(), QStringLiteral("raw"));
-	QCOMPARE(table()->rowCount(), 2);
+	auto *ch = new Channel(m_dev);
+	ch->setId("voltage3");
+	auto *a = new Attribute(ch);
+	a->setName("raw");
+	ch->setMonitorAttribute(a);
+	QVERIFY(!ChannelMonitorView::monitoredAttribute(ch));
+	QCOMPARE(ChannelMonitorView::monitoredChannels(m_dev).size(), 3);
 }
 
 void TST_ChannelMonitorView::pollsRawWithoutScale()
@@ -134,15 +124,15 @@ void TST_ChannelMonitorView::pollsRawWithoutScale()
 	m_view->monitor()->start();
 	QTRY_VERIFY(m_view->monitor()->stats("voltage0").count > 0);
 	QCOMPARE(m_view->monitor()->stats("voltage0").value, 10.0); // not (10 * 0.5)
-	QVERIFY(m_view->monitor()->samples("temp0").isEmpty());
 	QVERIFY(m_view->monitor()->samples("voltage2").isEmpty());
 	m_view->monitor()->stop();
 }
 
 void TST_ChannelMonitorView::noDeviceColumn()
 {
-	QCOMPARE(table()->columnCount(), 5);
+	QCOMPARE(table()->columnCount(), 6);
 	QCOMPARE(table()->horizontalHeaderItem(0)->text(), QStringLiteral("Channel"));
+	QCOMPARE(table()->horizontalHeaderItem(1)->text(), QStringLiteral("Attribute"));
 }
 
 void TST_ChannelMonitorView::periodDefaultsToOneSecond() { QCOMPARE(m_view->monitor()->period(), 1000); }
@@ -151,7 +141,7 @@ void TST_ChannelMonitorView::contextHasNoChannels()
 {
 	QObject ctx;
 	m_dev->setParent(&ctx);
-	QVERIFY(ChannelMonitorView::inputChannels(&ctx).isEmpty());
+	QVERIFY(ChannelMonitorView::monitoredChannels(&ctx).isEmpty());
 	m_dev->setParent(nullptr);
 }
 

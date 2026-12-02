@@ -91,7 +91,7 @@ public:
 	QString title() const override { return QStringLiteral("Monitor"); }
 	bool supports(QObject *node, NodeKind kind) const override
 	{
-		return kind == NodeKind::Device && !ChannelMonitorView::inputChannels(node).isEmpty();
+		return kind == NodeKind::Device && !ChannelMonitorView::monitoredChannels(node).isEmpty();
 	}
 	QWidget *create(QObject *node, NodeKind, NodePanel *panel) override
 	{
