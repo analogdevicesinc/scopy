@@ -25,13 +25,10 @@
 #include "nodepanel.h"
 #include "sidesplitter.h"
 
-#include <QComboBox>
 #include <QHeaderView>
 #include <QLabel>
 #include <QPushButton>
 #include <QScrollArea>
-#include <QSet>
-#include <QSignalBlocker>
 #include <QTableWidget>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -43,7 +40,6 @@
 #include <component/device.h>
 #include <component/navigation.h>
 #include <dcdebugger/style_properties.h>
-#include <menucombo.h>
 #include <menusectionwidget.h>
 #include <menuspinbox.h>
 #include <mousewheelwidgetguard.h>
@@ -62,6 +58,7 @@ const QString NONE = QStringLiteral("—");
 enum Column
 {
 	COL_CHANNEL,
+	COL_ATTRIBUTE,
 	COL_VALUE,
 	COL_MIN,
 	COL_MAX,
@@ -101,13 +98,15 @@ QTableWidgetItem *cell(const QString &text, Qt::Alignment align = Qt::AlignRight
 	return item;
 }
 
-QList<Attribute *> attributesOf(const Channel *ch)
-{
-	return ch->findChildren<Attribute *>(QString(), Qt::FindDirectChildrenOnly);
-}
 } // namespace
 
-QList<Channel *> ChannelMonitorView::inputChannels(QObject *device)
+Attribute *ChannelMonitorView::monitoredAttribute(const Channel *ch)
+{
+	Attribute *a = ch ? ch->monitorAttribute() : nullptr;
+	return a && a->readCapability() ? a : nullptr;
+}
+
+QList<Channel *> ChannelMonitorView::monitoredChannels(QObject *device)
 {
 	QList<Channel *> out;
 	auto *dev = qobject_cast<Device *>(device);
@@ -115,25 +114,10 @@ QList<Channel *> ChannelMonitorView::inputChannels(QObject *device)
 		return out;
 	}
 	for(Channel *ch : dev->findChildren<Channel *>(QString(), Qt::FindDirectChildrenOnly)) {
-		if(!ch->isOutput() && !attributesOf(ch).isEmpty()) {
+		if(monitoredAttribute(ch)) {
 			out.append(ch);
 		}
 	}
-	return out;
-}
-
-QStringList ChannelMonitorView::attributeNames(const QList<Channel *> &channels)
-{
-	QSet<QString> names;
-	for(const Channel *ch : channels) {
-		for(const Attribute *a : attributesOf(ch)) {
-			if(a->readCapability()) {
-				names.insert(a->name());
-			}
-		}
-	}
-	QStringList out(names.begin(), names.end());
-	out.sort();
 	return out;
 }
 
@@ -186,7 +170,7 @@ ChannelMonitorView::ChannelMonitorView(QObject *device, QWidget *parent)
 	connect(gearBtn, &QPushButton::toggled, m_sides, &SideSplitter::setRightOpen);
 	connect(m_sides, &SideSplitter::rightOpenChanged, gearBtn, &QAbstractButton::setChecked);
 
-	const QList<Channel *> channels = inputChannels(m_root);
+	const QList<Channel *> channels = monitoredChannels(m_root);
 	for(Channel *ch : channels) {
 		Entry e;
 		e.key = ch->id();
@@ -195,17 +179,17 @@ ChannelMonitorView::ChannelMonitorView(QObject *device, QWidget *parent)
 			? ch->id()
 			: QStringLiteral("%1 (%2)").arg(ch->id(), ch->name());
 		e.ch = ch;
-		m_monitor->addItem(e.key, nullptr);
+		Attribute *src = monitoredAttribute(ch);
+		e.attribute = src->name();
+		m_monitor->addItem(e.key, src);
+		m_monitor->setEnabled(e.key, true); // every listed channel is polled
 		m_entries.append(e);
 	}
 
-	const QStringList names = attributeNames(channels);
-	m_attribute = names.contains(QLatin1String(DefaultAttribute)) ? QString::fromLatin1(DefaultAttribute)
-								      : names.value(0);
 	m_sides->rightStack()->add(SETTINGS_KEY, buildSettings(this));
 	m_sides->rightStack()->show(SETTINGS_KEY);
 	buildTable();
-	applyAttribute();
+	updateTable();
 
 	connect(m_runBtn, &QPushButton::toggled, this, [this](bool on) {
 		m_runBtn->setText(on ? "Stop" : "Start");
@@ -245,13 +229,6 @@ QWidget *ChannelMonitorView::buildSettings(QWidget *parent)
 	QVBoxLayout *lay = section->contentLayout();
 	lay->setSpacing(8);
 
-	m_attrCombo = new MenuCombo("Attribute", section);
-	m_attrCombo->combo()->setObjectName("channelMonitorAttribute");
-	m_attrCombo->setToolTip("Attribute polled on every input channel that has it");
-	m_attrCombo->combo()->addItems(attributeNames(inputChannels(m_root)));
-	m_attrCombo->combo()->setCurrentText(m_attribute);
-	connect(m_attrCombo->combo(), &QComboBox::currentTextChanged, this, &ChannelMonitorView::setAttributeName);
-
 	m_period = new gui::MenuSpinbox("Period", m_monitor->period() / 1000.0, "s", 0.001, 3600, true, false, false,
 					section);
 	m_period->setObjectName("channelMonitorPeriod");
@@ -262,7 +239,6 @@ QWidget *ChannelMonitorView::buildSettings(QWidget *parent)
 	m_history->setIncrementMode(gui::MenuSpinbox::IS_125);
 	m_history->setToolTip("Min / max / mean are computed over the samples of this window");
 
-	lay->addWidget(m_attrCombo);
 	lay->addWidget(m_period);
 	lay->addWidget(m_history);
 	connect(m_period, &gui::MenuSpinbox::valueChanged, this, [this](double s) {
@@ -286,11 +262,12 @@ void ChannelMonitorView::buildTable()
 {
 	m_table = new QTableWidget(this);
 	m_table->setObjectName("channelMonitorTable");
-	const QStringList headers = {"Channel", "Value", "Min", "Max", "Mean"};
+	const QStringList headers = {"Channel", "Attribute", "Value", "Min", "Max", "Mean"};
 	m_table->setColumnCount(COL_COUNT);
 	m_table->setHorizontalHeaderLabels(headers);
 	m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
 	m_table->horizontalHeader()->setSectionResizeMode(COL_CHANNEL, QHeaderView::ResizeToContents);
+	m_table->horizontalHeader()->setSectionResizeMode(COL_ATTRIBUTE, QHeaderView::ResizeToContents);
 	m_table->verticalHeader()->setVisible(false);
 	m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
 	m_table->setSelectionMode(QAbstractItemView::NoSelection);
@@ -299,32 +276,14 @@ void ChannelMonitorView::buildTable()
 	m_sides->setCentralWidget(m_table);
 }
 
-void ChannelMonitorView::setAttributeName(const QString &name)
+QString ChannelMonitorView::attributeOf(const QString &key) const
 {
-	if(name == m_attribute) {
-		return;
-	}
-	m_attribute = name;
-	if(m_attrCombo && m_attrCombo->combo()->currentText() != name) {
-		const QSignalBlocker blocker(m_attrCombo->combo());
-		m_attrCombo->combo()->setCurrentText(name);
-	}
-	applyAttribute();
-}
-
-void ChannelMonitorView::applyAttribute()
-{
-	for(const Entry &e : std::as_const(m_entries)) {
-		Attribute *src = e.ch && !m_attribute.isEmpty() ? attributeByName(e.ch, m_attribute) : nullptr;
-		if(src && !src->readCapability()) {
-			src = nullptr;
+	for(const Entry &e : m_entries) {
+		if(e.key == key) {
+			return e.attribute;
 		}
-		m_monitor->setSource(e.key, src); // history restarts
-		m_monitor->setEnabled(e.key, src != nullptr);
 	}
-	m_table->setRowCount(0); // rows follow the polled channels
-	updateTable();
-	updateStatus();
+	return {};
 }
 
 QStringList ChannelMonitorView::polledKeys() const
@@ -351,6 +310,7 @@ void ChannelMonitorView::updateTable()
 		}
 		if(rebuild || !m_table->item(r, COL_CHANNEL)) {
 			m_table->setItem(r, COL_CHANNEL, cell(e.channel, Qt::AlignLeft | Qt::AlignVCenter));
+			m_table->setItem(r, COL_ATTRIBUTE, cell(e.attribute, Qt::AlignLeft | Qt::AlignVCenter));
 			for(int c = COL_VALUE; c < COL_COUNT; ++c) {
 				m_table->setItem(r, c, cell(NONE));
 			}
@@ -372,12 +332,10 @@ void ChannelMonitorView::updateTable()
 void ChannelMonitorView::updateStatus()
 {
 	const int n = polledKeys().size();
-	m_status->setText(m_monitor->isRunning()
-				  ? QStringLiteral("Polling %1 · %2 channel(s) every %3")
-					    .arg(m_attribute)
-					    .arg(n)
-					    .arg(siFormat(m_monitor->period() / 1000.0, "s"))
-				  : QStringLiteral("Stopped · %1 channel(s) with %2").arg(n).arg(m_attribute));
+	m_status->setText(m_monitor->isRunning() ? QStringLiteral("Polling %1 channel(s) every %2")
+							   .arg(n)
+							   .arg(siFormat(m_monitor->period() / 1000.0, "s"))
+						 : QStringLiteral("Stopped · %1 channel(s)").arg(n));
 }
 
 #include "moc_channelmonitorview.cpp"
