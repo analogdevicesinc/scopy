@@ -38,6 +38,7 @@ public:
 
 	void setActivated(bool isActivated) override;
 	void setTitle(const QString &title) override;
+	void setFitContentsHeight(bool fit) override;
 
 private:
 	void init();
