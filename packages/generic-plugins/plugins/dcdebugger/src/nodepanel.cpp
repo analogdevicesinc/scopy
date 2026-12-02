@@ -42,6 +42,11 @@
 #include <scopy-core_config.h>
 
 #include <component/attribute.h>
+#include <component/channel.h>
+#include <component/connection.h>
+#include <component/context.h>
+#include <component/device.h>
+#include <component/stream.h>
 #include <gui/docking/dockablearea.h>
 #include <gui/docking/dockwrapper.h>
 #include <menusectionwidget.h>
@@ -189,20 +194,84 @@ NodePanel::NodePanel(QObject *node, NodeKind kind, const QString &title, const Q
 	// headerLay->addWidget(infoLabel);
 	lay->addWidget(header);
 
-	auto *scroll = new QScrollArea(this);
-	scroll->setWidgetResizable(true);
-	scroll->setFrameShape(QFrame::NoFrame);
-	auto *content = new QWidget(scroll);
-	m_sections = new QVBoxLayout(content);
-	m_sections->setContentsMargins(0, 0, 0, 0);
-	m_sections->setSpacing(10);
-	m_sections->addStretch();
-	scroll->setWidget(content);
-	lay->addWidget(scroll, 1);
-	m_sectionsArea = scroll;
+	// The views and pages: KDDockWidgets when available and preferred (their own area: they only
+	// dock with each other), else the classic tabs.
+	DockableAreaInterface *area = createDockableArea(this);
+	if(dynamic_cast<classic::DockableArea *>(area)) {
+		delete area->asWidget();
+		m_tabs = new QTabWidget(this);
+		m_layout->addWidget(m_tabs, 1);
+	} else {
+		m_area = area;
+		m_layout->addWidget(m_area->asWidget(), 1);
+	}
 }
 
-void NodePanel::addSection(QWidget *section) { m_sections->insertWidget(m_sections->count() - 1, section); }
+QScrollArea *NodePanel::page(bool info)
+{
+	QScrollArea *&page = info ? m_infoPage : m_attrPage;
+	if(page) {
+		return page;
+	}
+	page = new QScrollArea(this);
+	page->setObjectName(info ? "nodePanelInfo" : "nodePanelAttributes");
+	page->setWidgetResizable(true);
+	page->setFrameShape(QFrame::NoFrame);
+	auto *content = new QWidget(page);
+	auto *lay = new QVBoxLayout(content);
+	lay->setContentsMargins(0, 0, 0, 0);
+	lay->setSpacing(10);
+	lay->addStretch();
+	page->setWidget(content);
+	// Views first, then Attributes, then Info.
+	const int index = int(m_viewTitles.size()) + (info && m_attrPage ? 1 : 0);
+	addPage(info ? QStringLiteral("Info") : QStringLiteral("Attributes"), page, index);
+	return page;
+}
+
+void NodePanel::addPage(const QString &title, QWidget *widget, int index)
+{
+	if(m_area) {
+		DockWrapperInterface *dock = addDock(title, widget);
+		if(widget == m_attrPage) {
+			m_attrDock = dock;
+		} else if(widget == m_infoPage) {
+			m_infoDock = dock;
+		}
+	} else {
+		m_tabs->insertTab(index, widget, title);
+	}
+	showDefaultPage();
+}
+
+void NodePanel::showDefaultPage()
+{
+	// The attributes, else the info, stay the current tab as views are added.
+	if(m_tabs) {
+		if(QWidget *current = m_attrPage ? m_attrPage : m_infoPage) {
+			m_tabs->setCurrentWidget(current);
+		}
+		return;
+	}
+#ifdef USE_KDDOCKWIDGETS
+	DockWrapperInterface *current = m_attrDock ? m_attrDock : m_infoDock;
+	if(auto *dock = dynamic_cast<KDDockWidgets::QtWidgets::DockWidget *>(current)) {
+		dock->setAsCurrentTab();
+	}
+#endif
+}
+
+void NodePanel::addSection(QWidget *section)
+{
+	auto *lay = static_cast<QVBoxLayout *>(page(false)->widget()->layout());
+	lay->insertWidget(lay->count() - 1, section);
+}
+
+void NodePanel::addInfoSection(QWidget *section)
+{
+	auto *lay = static_cast<QVBoxLayout *>(page(true)->widget()->layout());
+	lay->insertWidget(lay->count() - 1, section);
+}
 
 NodePanel::~NodePanel()
 {
@@ -214,35 +283,14 @@ NodePanel::~NodePanel()
 
 void NodePanel::setMainView(const QString &title, QWidget *view)
 {
-	m_viewTitles.append(title);
-	if(!m_tabs && !m_area) {
-		m_layout->removeWidget(m_sectionsArea);
-		// The docks: KDDockWidgets when available and preferred (their own area: they only dock
-		// with each other), else the classic tabs.
-		DockableAreaInterface *area = createDockableArea(this);
-		if(dynamic_cast<classic::DockableArea *>(area)) {
-			delete area->asWidget();
-			m_tabs = new QTabWidget(this);
-			m_tabs->addTab(m_sectionsArea, "Attributes");
-			m_layout->addWidget(m_tabs, 1);
-		} else {
-			m_area = area;
-			m_layout->addWidget(m_area->asWidget(), 1);
-			addDock("Attributes", m_sectionsArea);
-		}
-	}
 	// No minimum of its own: a large view (plots, menus) scrolls inside its tab instead of
 	// growing the panel, which would scroll even on the attributes tab.
 	auto *page = new SplitterPane(view, this);
-	if(m_area) {
-		addDock(title, page);
-		return;
-	}
-	m_tabs->insertTab(m_tabs->count() - 1, page, title);
-	m_tabs->setCurrentWidget(m_sectionsArea);
+	addPage(title, page, int(m_viewTitles.size()));
+	m_viewTitles.append(title);
 }
 
-void NodePanel::addDock(const QString &title, QWidget *widget)
+DockWrapperInterface *NodePanel::addDock(const QString &title, QWidget *widget)
 {
 	DockWrapperInterface *dock = createDockWrapper(title);
 	dock->setTitle(title);
@@ -250,21 +298,21 @@ void NodePanel::addDock(const QString &title, QWidget *widget)
 	if(m_docks.isEmpty()) {
 		m_area->addDockWrapper(dock, DockableAreaInterface::Direction_RIGHT);
 		m_docks.append(dock);
-		return;
+		return dock;
 	}
 	m_docks.append(dock);
 #ifdef USE_KDDOCKWIDGETS
-	// Tabbed with the attributes, like the classic tabs; the attributes stay the current tab.
+	// Tabbed with the first one, like the classic tabs.
 	auto *first = dynamic_cast<KDDockWidgets::QtWidgets::DockWidget *>(m_docks.first());
 	auto *added = dynamic_cast<KDDockWidgets::QtWidgets::DockWidget *>(dock);
 	if(first && added) {
 		added->setAffinities(first->affinities());
 		first->addDockWidgetAsTab(added);
-		first->setAsCurrentTab();
-		return;
+		return dock;
 	}
 #endif
 	m_area->addDockWrapper(dock, DockableAreaInterface::Direction_RIGHT);
+	return dock;
 }
 
 void NodePanel::shutdown()
@@ -308,13 +356,160 @@ void NodePanel::showEvent(QShowEvent *event)
 	Q_EMIT selected();
 }
 
+namespace {
+template <typename T>
+int countOf(const QObject *node)
+{
+	return int(node->findChildren<T *>(QString(), Qt::FindDirectChildrenOnly).size());
+}
+
+QString yesNo(bool b) { return b ? QStringLiteral("yes") : QStringLiteral("no"); }
+} // namespace
+
+GeneralInfoSection::GeneralInfoSection(QObject *node, NodeKind kind, QWidget *parent)
+	: QWidget(parent)
+	, m_node(node)
+	, m_kind(kind)
+{
+	auto *lay = new QVBoxLayout(this);
+	lay->setContentsMargins(0, 0, 0, 0);
+	auto *section = makeSection("General info", this);
+	section->setObjectName("generalInfoSection");
+	m_table = makeTable({"Property", "Value"}, section);
+	section->contentLayout()->addWidget(m_table);
+	lay->addWidget(section);
+	refresh();
+}
+
+QList<QStringList> GeneralInfoSection::rowsOf(QObject *node, NodeKind kind)
+{
+	using namespace component;
+	QList<QStringList> rows;
+	if(!node) {
+		return rows;
+	}
+	// "Component" says nothing for a leaf without a generic base: its class does.
+	rows.append({"Type", kind == NodeKind::Other ? ComponentNode::className(node) : ComponentNode::kindName(kind)});
+	auto add = [&rows](const QString &label, const QString &value) {
+		if(!value.isEmpty()) {
+			rows.append({label, value});
+		}
+	};
+	auto addCount = [&rows](const QString &label, int n) {
+		if(n > 0) {
+			rows.append({label, QString::number(n)});
+		}
+	};
+	switch(kind) {
+	case NodeKind::Connection: {
+		auto *conn = static_cast<Connection *>(node);
+		add("URI", conn->uri());
+		add("Connection", conn->kind());
+		addCount("Views", int(conn->contexts().size()));
+		break;
+	}
+	case NodeKind::Context: {
+		auto *ctx = static_cast<Context *>(node);
+		add("Backend", ctx->backend());
+		add("Name", ctx->name());
+		add("URI", ctx->uri());
+		add("Description", ctx->description());
+		addCount("Devices", countOf<Device>(ctx));
+		addCount("Attributes", countOf<Attribute>(ctx));
+		break;
+	}
+	case NodeKind::Device: {
+		auto *dev = static_cast<Device *>(node);
+		add("Name", dev->name());
+		add("Label", dev->label());
+		add("ID", dev->id());
+		int inputs = 0;
+		int outputs = 0;
+		for(Channel *ch : dev->findChildren<Channel *>(QString(), Qt::FindDirectChildrenOnly)) {
+			++(ch->isOutput() ? outputs : inputs);
+		}
+		if(inputs + outputs > 0) {
+			add("Channels",
+			    QStringLiteral("%1 (%2 input, %3 output)").arg(inputs + outputs).arg(inputs).arg(outputs));
+		}
+		addCount("Attributes", countOf<Attribute>(dev));
+		addCount("Streams", countOf<Stream>(dev));
+		break;
+	}
+	case NodeKind::Channel: {
+		auto *ch = static_cast<Channel *>(node);
+		add("ID", ch->id());
+		add("Name", ch->name());
+		add("Label", ch->label());
+		const Attribute *dir = ComponentNode::directionAttribute(ch);
+		add("Direction",
+		    dir ? (dir->cachedValue().isEmpty() ? QStringLiteral("bidirectional")
+							: dir->cachedValue() + QStringLiteral(" (bidirectional)"))
+			: (ch->isOutput() ? QStringLiteral("output") : QStringLiteral("input")));
+		add("Streamable",
+		    ch->isStreamable() ? QStringLiteral("yes (index %1)").arg(ch->streamIndex())
+				       : QStringLiteral("no"));
+		addCount("Attributes", countOf<Attribute>(ch));
+		break;
+	}
+	case NodeKind::Attribute: {
+		auto *attr = static_cast<Attribute *>(node);
+		add("Name", attr->name());
+		add("Value", attr->cachedValue().isEmpty() ? QStringLiteral("(not read yet)") : attr->cachedValue());
+		add("Unit", attr->unit());
+		add("Access", attr->isWritable() ? QStringLiteral("read / write") : QStringLiteral("read only"));
+		if(attr->hasRange()) {
+			add("Range", variantToString(QVariant::fromValue(attr->range())));
+		}
+		if(attr->hasOptions()) {
+			add("Options", attr->options().join(", "));
+		}
+		break;
+	}
+	case NodeKind::InputStream:
+	case NodeKind::OutputStream: {
+		auto *stream = static_cast<Stream *>(node);
+		add("Buffer", QString::number(stream->bufferIndex()));
+		add("State", stream->isOpen() ? QStringLiteral("open") : QStringLiteral("closed"));
+		addCount("Channels", int(stream->channels().size()));
+		QStringList on;
+		for(int idx : stream->enabledChannels()) {
+			const Channel *ch = stream->channelAt(idx);
+			on.append(ch ? ch->id() : QString::number(idx));
+		}
+		add("Enabled", on.join(", "));
+		if(stream->samplesCount() > 0) {
+			add("Samples", QString::number(stream->samplesCount()));
+		}
+		break;
+	}
+	default:
+		add("Name", ComponentNode::name(node, kind));
+		add("Value", ComponentNode::value(node, kind));
+		break;
+	}
+	return rows;
+}
+
+void GeneralInfoSection::refresh()
+{
+	const QList<QStringList> rows = rowsOf(m_node, m_kind);
+	m_table->setRowCount(rows.size());
+	for(int r = 0; r < rows.size(); ++r) {
+		setRow(m_table, r, rows[r]);
+	}
+	fitHeight(m_table);
+}
+
 PropertiesSection::PropertiesSection(QObject *node, QWidget *parent)
 	: QWidget(parent)
 	, m_node(node)
 {
 	auto *lay = new QVBoxLayout(this);
 	lay->setContentsMargins(0, 0, 0, 0);
-	auto *section = makeSection("General info", this);
+	// For developers: what the metaobject says, the class included.
+	auto *section = makeSection("Properties", this, true);
+	section->setObjectName("propertiesSection");
 	m_table = makeTable({"Property", "Value"}, section);
 	section->contentLayout()->addWidget(m_table);
 	lay->addWidget(section);
@@ -352,7 +547,8 @@ ChildrenSection::ChildrenSection(const QString &title, const QList<QObject *> &c
 	}
 	auto *lay = new QVBoxLayout(this);
 	lay->setContentsMargins(0, 0, 0, 0);
-	auto *section = makeSection(title, this);
+	auto *section = makeSection(QStringLiteral("%1 (%2)").arg(title).arg(children.size()), this);
+	section->setObjectName(title.toLower() + "Section");
 	m_table = makeTable({"Name", "Value", "Info"}, section);
 	section->contentLayout()->addWidget(m_table);
 	lay->addWidget(section);
@@ -394,6 +590,17 @@ void addAttributes(NodePanel *panel, const QString &title, const QList<component
 	QObject::connect(panel, &NodePanel::selected, section, &AttributesSection::autoRefresh);
 	panel->addSection(section);
 }
+
+void addMembers(NodePanel *panel, const QString &title, const QList<QObject *> &members)
+{
+	if(members.isEmpty()) {
+		return;
+	}
+	auto *section = new ChildrenSection(title, members, panel);
+	QObject::connect(panel, &NodePanel::refreshRequested, section, &ChildrenSection::refresh);
+	QObject::connect(panel, &NodePanel::selected, section, &ChildrenSection::refresh);
+	panel->addInfoSection(section);
+}
 } // namespace
 
 NodePanel *scopy::dcdebugger::createNodePanel(QObject *node, NodeKind kind, const QString &title,
@@ -408,14 +615,12 @@ NodePanel *scopy::dcdebugger::createNodePanel(QObject *node, NodeKind kind, cons
 			addAttributes(panel, QStringLiteral("Attributes (%1)").arg(attrs.size()), attrs);
 			return panel;
 		}
-		auto *members = new ChildrenSection("Members", children, panel);
-		QObject::connect(panel, &NodePanel::refreshRequested, members, &ChildrenSection::refresh);
-		QObject::connect(panel, &NodePanel::selected, members, &ChildrenSection::refresh);
-		panel->addSection(members);
+		addMembers(panel, "Members", children);
 		return panel;
 	}
 
-	// The direct attributes of the node (or the attribute itself), then its general info.
+	// The direct attributes of the node (or the attribute itself) in their tab; the info tab:
+	// general info, the members (but the attributes) and, for developers, the Qt properties.
 	QList<component::Attribute *> attrs;
 	if(auto *attr = qobject_cast<component::Attribute *>(node)) {
 		attrs.append(attr);
@@ -428,12 +633,22 @@ NodePanel *scopy::dcdebugger::createNodePanel(QObject *node, NodeKind kind, cons
 							  : QStringLiteral("Attributes (%1)").arg(attrs.size()),
 			      attrs);
 	}
+	auto *info = new GeneralInfoSection(node, kind, panel);
+	QObject::connect(panel, &NodePanel::refreshRequested, info, &GeneralInfoSection::refresh);
+	QObject::connect(panel, &NodePanel::selected, info, &GeneralInfoSection::refresh);
+	panel->addInfoSection(info);
+	QList<QObject *> members;
+	for(QObject *c : children) {
+		if(!qobject_cast<component::Attribute *>(c)) {
+			members.append(c);
+		}
+	}
+	addMembers(panel, "Members", members);
 #ifdef SCOPY_DEV_MODE
-	// The node's class and Qt properties: for developers only.
 	auto *props = new PropertiesSection(node, panel);
 	QObject::connect(panel, &NodePanel::refreshRequested, props, &PropertiesSection::refresh);
 	QObject::connect(panel, &NodePanel::selected, props, &PropertiesSection::refresh);
-	panel->addSection(props);
+	panel->addInfoSection(props);
 #endif
 
 	for(NodeViewFactory *factory : NodeViewRegistry::instance()->factoriesFor(node, kind)) {

@@ -147,8 +147,8 @@ void TST_NodeViews::pluginViewIsShownInPriorityOrder()
 	std::unique_ptr<NodePanel> panel(createNodePanel(dev, NodeKind::Device, "dev0", {}, {}));
 	QVERIFY(panel->findChild<QLabel *>("custom"));
 	QVERIFY(panel->findChild<QLabel *>("second"));
-	// The views first, in registry order, then the attributes.
-	QCOMPARE(tabTitles(panel.get()), QStringList({"Second", "Custom", "Attributes"}));
+	// The views first, in registry order, then the info (no attributes: no attributes tab).
+	QCOMPARE(tabTitles(panel.get()), QStringList({"Second", "Custom", "Info"}));
 
 	auto *other = new Device(&ctx);
 	other->setObjectName("adc");
@@ -172,7 +172,8 @@ void TST_NodeViews::disabledViewIsNotShown()
 	Preferences::set(NodeViewRegistry::preferenceKey("rawacquisition"), false);
 	QVERIFY(reg()->factoriesFor(&in, NodeKind::InputStream).isEmpty());
 	std::unique_ptr<NodePanel> panel(createNodePanel(&in, NodeKind::InputStream, "in", {}, {}));
-	QVERIFY(!panel->findChild<QTabWidget *>()); // no view: no tabs, only the sections
+	QVERIFY(panel->viewTitles().isEmpty()); // no view tab: only the info
+	QCOMPARE(tabTitles(panel.get()), QStringList({"Info"}));
 }
 
 void TST_NodeViews::unregisteredViewIsGone()
