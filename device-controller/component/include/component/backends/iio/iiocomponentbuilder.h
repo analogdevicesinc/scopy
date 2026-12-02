@@ -40,6 +40,7 @@ class Attribute;
 namespace scopy::component::iio {
 
 class IIOAttribute;
+class IIOChannel;
 class IIOContext;
 class IIODevice;
 
@@ -73,6 +74,8 @@ private:
 	IIOAttribute *makeAttribute(QObject *parent, const QString &attrName, scopy::iio::AttrHandle handle,
 				    ICmdExecutor *executor, bool forceReadOnly = false);
 
+	// What a monitor polls on `chan`: its readable "raw", else "input"; none for output channels.
+	static IIOAttribute *pickMonitorAttribute(const IIOChannel *chan, const AttrMap &attrs);
 	void applyAvailable(const AttrMap &scope, const AttrMap *fallback = nullptr);
 
 	static bool isReadOnlyAttr(const QString &attrName);
