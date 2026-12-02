@@ -414,6 +414,20 @@ GeneralInfoSection::GeneralInfoSection(QObject *node, NodeKind kind, QWidget *pa
 	, m_node(node)
 	, m_kind(kind)
 {
+	build();
+}
+
+GeneralInfoSection::GeneralInfoSection(const QString &group, int members, QWidget *parent)
+	: QWidget(parent)
+	, m_kind(NodeKind::Group)
+	, m_group(group)
+	, m_members(members)
+{
+	build();
+}
+
+void GeneralInfoSection::build()
+{
 	auto *lay = new QVBoxLayout(this);
 	lay->setContentsMargins(0, 0, 0, 0);
 	auto *section = makeSection("General info", this);
@@ -554,7 +568,9 @@ QList<QStringList> GeneralInfoSection::rowsOf(QObject *node, NodeKind kind)
 
 void GeneralInfoSection::refresh()
 {
-	const QList<QStringList> rows = rowsOf(m_node, m_kind);
+	const QList<QStringList> rows = m_kind == NodeKind::Group
+		? QList<QStringList>{{"Type", "Group"}, {"Name", m_group}, {"Members", QString::number(m_members)}}
+		: rowsOf(m_node, m_kind);
 	m_table->setRowCount(rows.size());
 	for(int r = 0; r < rows.size(); ++r) {
 		setRow(m_table, r, rows[r]);
@@ -569,7 +585,7 @@ PropertiesSection::PropertiesSection(QObject *node, QWidget *parent)
 	auto *lay = new QVBoxLayout(this);
 	lay->setContentsMargins(0, 0, 0, 0);
 	// For developers: what the metaobject says, the class included.
-	auto *section = makeSection("Properties", this, true);
+	auto *section = makeSection("Properties", this);
 	section->setObjectName("propertiesSection");
 	m_table = makeTable({"Property", "Value"}, section);
 	section->contentLayout()->addWidget(m_table);
@@ -618,6 +634,12 @@ ChildrenSection::ChildrenSection(const QString &title, const QList<QObject *> &c
 
 void ChildrenSection::refresh()
 {
+	if(m_children.isEmpty()) {
+		m_table->setRowCount(1);
+		setRow(m_table, 0, {"No members", {}, {}});
+		fitHeight(m_table);
+		return;
+	}
 	m_table->setRowCount(m_children.size());
 	for(int r = 0; r < m_children.size(); ++r) {
 		QObject *c = m_children[r];
@@ -657,9 +679,10 @@ void addAttributes(NodePanel *panel, const QString &title, const QList<component
 	panel->addSection(section);
 }
 
-void addMembers(NodePanel *panel, const QString &title, const QList<QObject *> &members)
+// Shown even when empty with `always` (the members); else only when there are some.
+void addMembers(NodePanel *panel, const QString &title, const QList<QObject *> &members, bool always = false)
 {
-	if(members.isEmpty()) {
+	if(members.isEmpty() && !always) {
 		return;
 	}
 	auto *section = new ChildrenSection(title, members, panel);
@@ -680,9 +703,10 @@ NodePanel *scopy::dcdebugger::createNodePanel(QObject *node, NodeKind kind, cons
 		const QList<component::Attribute *> attrs = attributesOf(children);
 		if(!attrs.isEmpty() && attrs.size() == children.size()) {
 			addAttributes(panel, QStringLiteral("Attributes (%1)").arg(attrs.size()), attrs);
-			return panel;
 		}
-		addMembers(panel, "Members", children);
+		auto *info = new GeneralInfoSection(title, int(children.size()), panel);
+		panel->addInfoSection(info);
+		addMembers(panel, "Members", children, true);
 		return panel;
 	}
 
@@ -716,7 +740,7 @@ NodePanel *scopy::dcdebugger::createNodePanel(QObject *node, NodeKind kind, cons
 			members.append(c);
 		}
 	}
-	addMembers(panel, "Members", members);
+	addMembers(panel, "Members", members, true);
 	addMembers(panel, "Capabilities", ComponentNode::capabilitiesOf(node));
 #ifdef SCOPY_DEV_MODE
 	auto *props = new PropertiesSection(node, panel);

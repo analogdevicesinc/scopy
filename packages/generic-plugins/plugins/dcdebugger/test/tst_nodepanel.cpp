@@ -67,6 +67,7 @@ private Q_SLOTS:
 	void generalInfoHelpsTheUser();
 	void membersAreInTheInfoTab();
 	void infoIsRefreshedWhenShown();
+	void generalInfoAndMembersAlwaysShown();
 	void editorsAreBuiltInSlicesWhileShown();
 	void hiddenSectionBuildsNothing();
 	void readsAskedEarlyApplyLater();
@@ -189,10 +190,10 @@ void TST_NodePanel::generalInfoStartsExpanded()
 	auto *info = panel->findChild<MenuSectionCollapseWidget *>("generalInfoSection");
 	QVERIFY(info);
 	QVERIFY(!info->collapsed());
-	// The developers' properties: collapsed, in DEV_MODE builds only.
+	// The developers' properties: open, in DEV_MODE builds only.
 	auto *props = panel->findChild<MenuSectionCollapseWidget *>("propertiesSection");
 #ifdef SCOPY_DEV_MODE
-	QVERIFY(props && props->collapsed());
+	QVERIFY(props && !props->collapsed());
 #else
 	QVERIFY(!props);
 #endif
@@ -291,6 +292,38 @@ void TST_NodePanel::infoIsRefreshedWhenShown()
 	tabs->setCurrentWidget(panel->findChild<QScrollArea *>("nodePanelInfo"));
 	QCOMPARE(infoRow(panel, "Value"), QStringList({"Value", "42"}));
 	QCOMPARE(totalReads(), reads);
+	delete panel;
+}
+
+void TST_NodePanel::generalInfoAndMembersAlwaysShown()
+{
+	// A node without members still lists them (none).
+	auto *bare = new Device(m_ctx);
+	bare->setName("bare");
+	NodePanel *panel = createNodePanel(bare, NodeKind::Device, "bare", {}, {});
+	auto *members = panel->findChild<QWidget *>("membersSection");
+	QVERIFY(members);
+	auto *table = members->findChild<QTableWidget *>();
+	QCOMPARE(table->rowCount(), 1);
+	QCOMPARE(table->item(0, 0)->text(), QStringLiteral("No members"));
+	QVERIFY(!panel->findChild<QWidget *>("capabilitiesSection")); // only when there are some
+	delete panel;
+
+	// A group: general info (type, name, member count) and its members.
+	auto *ch = new Channel(m_dev);
+	ch->setId("voltage0");
+	panel = createNodePanel(nullptr, NodeKind::Group, "Channels", {}, {ch});
+	QCOMPARE(tabTitles(panel), QStringList({"Info"}));
+	QCOMPARE(infoRow(panel, "Type"), QStringList({"Type", "Group"}));
+	QCOMPARE(infoRow(panel, "Name"), QStringList({"Name", "Channels"}));
+	QCOMPARE(infoRow(panel, "Members"), QStringList({"Members", "1"}));
+	QVERIFY(panel->findChild<QWidget *>("membersSection"));
+	delete panel;
+
+	// A group of attributes edits them and has the info too.
+	panel = createNodePanel(nullptr, NodeKind::Group, "Attributes", {}, {m_a, m_b});
+	QCOMPARE(tabTitles(panel), QStringList({"Attributes", "Info"}));
+	QCOMPARE(infoRow(panel, "Members"), QStringList({"Members", "2"}));
 	delete panel;
 }
 
