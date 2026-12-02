@@ -322,6 +322,16 @@ bool DCDebugger_API::selectNode(const QString &path, const QString &backend)
 		return false;
 	}
 	tool()->selectIndex(idx);
+	// The attribute editors are built a few at a time: let them come, then build what is left
+	// (e.g. the panel is not shown), so a script never sees a half built panel.
+	if(NodePanel *p = panel(); p && !p->isLoaded()) {
+		waitFor(DEFAULT_TIMEOUT_MS, [p](QEventLoop *loop, auto finish) {
+			QObject::connect(p, &NodePanel::loaded, loop, [finish]() { finish(0); });
+		});
+		if(NodePanel *again = panel()) {
+			again->finishLoading();
+		}
+	}
 	return true;
 }
 
