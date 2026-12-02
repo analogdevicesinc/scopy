@@ -285,7 +285,7 @@ void ScopyMainWindow_API::runScript(QString scriptPath, bool exitApp)
 	QJSValue val = ScopyJS::GetInstance()->engine()->evaluate(scriptContent, scriptPath);
 	int ret = EXIT_SUCCESS;
 	if(val.isError()) {
-		qWarning(CAT_SCOPY_API) << "Exception:" << val.toString();
+		qWarning(CAT_SCOPY_API).noquote() << "Exception:" << ScopyJS::errorText(val);
 		ret = EXIT_FAILURE;
 	} else if(!val.isUndefined()) {
 		qWarning(CAT_SCOPY_API) << val.toString();

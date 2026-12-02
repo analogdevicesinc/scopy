@@ -64,6 +64,7 @@ public:
 	Q_INVOKABLE QJSValue evaluateFile(const QString &path);
 
 	QJSEngine *engine();
+	static QString errorText(const QJSValue &error);
 
 	void registerApi(ApiObject *obj);
 	void unregisterApi(ApiObject *obj);

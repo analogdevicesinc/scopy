@@ -121,6 +121,20 @@ void ScopyJS::suppressScopyMessages(bool b)
 
 QJSEngine *ScopyJS::engine() { return &m_engine; }
 
+QString ScopyJS::errorText(const QJSValue &error)
+{
+	const QString text = error.toString();
+	const QJSValue line = error.property("lineNumber");
+	if(line.isUndefined()) {
+		return text;
+	}
+	const QString file = error.property("fileName").toString();
+	if(file.isEmpty() || file == "undefined") {
+		return text + " at line " + line.toString();
+	}
+	return text + " at " + file + ":" + line.toString();
+}
+
 void ScopyJS::registerApi(ApiObject *obj) { registerApi(obj, m_engine.globalObject()); }
 
 void ScopyJS::unregisterApi(ApiObject *obj) { unregisterApi(obj, m_engine.globalObject()); }
@@ -213,7 +227,7 @@ void ScopyJS::hasText()
 		QJSValue val = m_engine.evaluate(js_cmd);
 
 		if(val.isError()) {
-			out << "Exception:" << val.toString() << Qt::endl;
+			out << "Exception: " << errorText(val) << Qt::endl;
 		} else if(!val.isUndefined()) {
 			out << val.toString() << Qt::endl;
 		}
@@ -264,7 +278,7 @@ QJSValue ScopyJS::evaluateFile(const QString &path)
 	const QString scriptContent = getScriptContent(&file);
 	QJSValue val = ScopyJS::GetInstance()->engine()->evaluate(scriptContent, path);
 	if(val.isError()) {
-		out << "Exception:" << val.toString() << Qt::endl;
+		out << "Exception: " << errorText(val) << Qt::endl;
 	} else if(!val.isUndefined()) {
 		out << val.toString() << Qt::endl;
 	}
@@ -325,7 +339,7 @@ void ScopyJS::onMcpConnection()
 		QJSValue val = m_engine.evaluate(cmd);
 		QString result;
 		if(val.isError()) {
-			result = "ERROR:" + val.toString();
+			result = "ERROR:" + errorText(val);
 		} else if(val.isUndefined()) {
 			result = "OK:undefined";
 		} else if((val.isArray() || val.isObject()) && !val.isQObject() && !val.isCallable()) {
