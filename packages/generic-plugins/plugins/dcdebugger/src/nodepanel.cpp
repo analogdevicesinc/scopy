@@ -225,6 +225,9 @@ QScrollArea *NodePanel::page(bool info)
 	lay->setSpacing(10);
 	lay->addStretch();
 	page->setWidget(content);
+	if(info) {
+		page->installEventFilter(this);
+	}
 	// Views first, then Attributes, then Info.
 	const int index = int(m_viewTitles.size()) + (info && m_attrPage ? 1 : 0);
 	addPage(info ? QStringLiteral("Info") : QStringLiteral("Attributes"), page, index);
@@ -374,6 +377,14 @@ void NodePanel::finishLoading()
 	for(AttributesSection *s : findChildren<AttributesSection *>()) {
 		s->finishLoading();
 	}
+}
+
+bool NodePanel::eventFilter(QObject *watched, QEvent *event)
+{
+	if(watched == m_infoPage && event->type() == QEvent::Show) {
+		Q_EMIT infoShown();
+	}
+	return QWidget::eventFilter(watched, event);
 }
 
 void NodePanel::showEvent(QShowEvent *event)
@@ -654,6 +665,7 @@ void addMembers(NodePanel *panel, const QString &title, const QList<QObject *> &
 	auto *section = new ChildrenSection(title, members, panel);
 	QObject::connect(panel, &NodePanel::refreshRequested, section, &ChildrenSection::refresh);
 	QObject::connect(panel, &NodePanel::selected, section, &ChildrenSection::refresh);
+	QObject::connect(panel, &NodePanel::infoShown, section, &ChildrenSection::refresh);
 	panel->addInfoSection(section);
 }
 } // namespace
@@ -696,6 +708,7 @@ NodePanel *scopy::dcdebugger::createNodePanel(QObject *node, NodeKind kind, cons
 	auto *info = new GeneralInfoSection(node, kind, panel);
 	QObject::connect(panel, &NodePanel::refreshRequested, info, &GeneralInfoSection::refresh);
 	QObject::connect(panel, &NodePanel::selected, info, &GeneralInfoSection::refresh);
+	QObject::connect(panel, &NodePanel::infoShown, info, &GeneralInfoSection::refresh);
 	panel->addInfoSection(info);
 	QList<QObject *> members;
 	for(QObject *c : children) {
@@ -709,6 +722,7 @@ NodePanel *scopy::dcdebugger::createNodePanel(QObject *node, NodeKind kind, cons
 	auto *props = new PropertiesSection(node, panel);
 	QObject::connect(panel, &NodePanel::refreshRequested, props, &PropertiesSection::refresh);
 	QObject::connect(panel, &NodePanel::selected, props, &PropertiesSection::refresh);
+	QObject::connect(panel, &NodePanel::infoShown, props, &PropertiesSection::refresh);
 	panel->addInfoSection(props);
 #endif
 

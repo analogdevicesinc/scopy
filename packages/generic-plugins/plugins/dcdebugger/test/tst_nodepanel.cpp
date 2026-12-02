@@ -66,6 +66,7 @@ private Q_SLOTS:
 	void noAttributesNoAttributesTab();
 	void generalInfoHelpsTheUser();
 	void membersAreInTheInfoTab();
+	void infoIsRefreshedWhenShown();
 	void editorsAreBuiltInSlicesWhileShown();
 	void hiddenSectionBuildsNothing();
 	void readsAskedEarlyApplyLater();
@@ -272,6 +273,24 @@ void TST_NodePanel::membersAreInTheInfoTab()
 	auto *table = members->findChild<QTableWidget *>();
 	QCOMPARE(table->rowCount(), 1); // the attributes have their own tab
 	QCOMPARE(table->item(0, 0)->text(), QStringLiteral("voltage0"));
+	delete panel;
+}
+
+void TST_NodePanel::infoIsRefreshedWhenShown()
+{
+	NodePanel *panel = createNodePanel(m_a, NodeKind::Attribute, "a", {}, {});
+	panel->resize(800, 600);
+	panel->show();
+	QVERIFY(QTest::qWaitForWindowExposed(panel));
+	auto *tabs = panel->findChild<QTabWidget *>();
+	tabs->setCurrentWidget(panel->findChild<QScrollArea *>("nodePanelAttributes"));
+	const int reads = totalReads();
+	m_a->setCachedValue("42");
+	QVERIFY(infoRow(panel, "Value") != QStringList({"Value", "42"}));
+	// Opening the Info tab updates it from the cached value, without reading the device.
+	tabs->setCurrentWidget(panel->findChild<QScrollArea *>("nodePanelInfo"));
+	QCOMPARE(infoRow(panel, "Value"), QStringList({"Value", "42"}));
+	QCOMPARE(totalReads(), reads);
 	delete panel;
 }
 
