@@ -25,6 +25,7 @@
 #include <style.h>
 #include <stylehelper.h>
 #include <QLoggingCategory>
+#include <algorithm>
 
 Q_LOGGING_CATEGORY(CAT_HOVERWIDGET, "HoverWidget")
 
@@ -69,6 +70,17 @@ void HoverWidget::setDraggable(bool draggable)
 	if(!m_draggable) {
 		updatePos();
 	}
+}
+
+void HoverWidget::setPopup(bool popup)
+{
+	// The default sheet is unscoped, so it would also force the content transparent
+	setStyleSheet(popup ? QString() : QStringLiteral("background-color: transparent;"));
+	Style::setStyle(this, style::properties::widget::basicBackground, popup);
+	Style::setStyle(this, style::properties::widget::border_interactive, popup);
+	// The content paints its own background, so it is inset to leave the border visible
+	const int margin = popup ? Style::getDimension(json::global::border_width_interactive) : 0;
+	m_lay->setContentsMargins(margin, margin, margin, margin);
 }
 
 void HoverWidget::mousePressEvent(QMouseEvent *event)
@@ -301,31 +313,31 @@ void HoverWidget::moveToAnchor()
 
 	switch(m_contentPos) {
 	case HP_LEFT:
-		contentPosition = QPoint(-m_content->width(), -m_content->height() / 2);
+		contentPosition = QPoint(-width(), -height() / 2);
 		break;
 	case HP_TOPLEFT:
-		contentPosition = QPoint(-m_content->width(), -m_content->height());
+		contentPosition = QPoint(-width(), -height());
 		break;
 	case HP_TOP:
-		contentPosition = QPoint(-m_content->width() / 2, -m_content->height());
+		contentPosition = QPoint(-width() / 2, -height());
 		break;
 	case HP_TOPRIGHT:
-		contentPosition = QPoint(0, -m_content->height());
+		contentPosition = QPoint(0, -height());
 		break;
 	case HP_RIGHT:
-		contentPosition = QPoint(0, -m_content->height() / 2);
+		contentPosition = QPoint(0, -height() / 2);
 		break;
 	case HP_BOTTOMRIGHT:
 		contentPosition = QPoint(0, 0);
 		break;
 	case HP_BOTTOM:
-		contentPosition = QPoint(-m_content->width() / 2, 0);
+		contentPosition = QPoint(-width() / 2, 0);
 		break;
 	case HP_BOTTOMLEFT:
-		contentPosition = QPoint(-m_content->width(), 0);
+		contentPosition = QPoint(-width(), 0);
 		break;
 	case HP_CENTER:
-		contentPosition = QPoint(-m_content->width() / 2, -m_content->height() / 2);
+		contentPosition = QPoint(-width() / 2, -height() / 2);
 		break;
 	default:
 		contentPosition = QPoint(0, 0);
@@ -335,7 +347,10 @@ void HoverWidget::moveToAnchor()
 	qDebug(CAT_HOVERWIDGET) << "moveAnchor"
 				<< "mapped" << mappedPoint << "contentPosition" << contentPosition << "anchorPosition"
 				<< anchorPosition << "offset" << m_anchorOffset;
-	move(mappedPoint + contentPosition + anchorPosition + m_anchorOffset);
+	// Kept inside the parent, which would clip it anyway
+	const QPoint pos = mappedPoint + contentPosition + anchorPosition + m_anchorOffset;
+	move(std::clamp(pos.x(), 0, std::max(0, m_parent->width() - width())),
+	     std::clamp(pos.y(), 0, std::max(0, m_parent->height() - height())));
 }
 
 void HoverWidget::showEvent(QShowEvent *event)
