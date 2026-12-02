@@ -354,7 +354,7 @@ void TST_PingView::ownerGetsThePingTab()
 	auto *p = new FakePing(&owner);
 	NodePanel *panel = createNodePanel(&owner, NodeKind::Connection, "conn", {}, {});
 	QCOMPARE(panel->findChild<PingView *>()->ping(), p);
-	QCOMPARE(panel->viewTitles(), QStringList({"Ping"}));
+	QCOMPARE(panel->viewTitles(), QStringList({"Ping", "Info"}));
 	QVERIFY(panel->findChild<QWidget *>("capabilitiesSection"));
 	delete panel;
 }

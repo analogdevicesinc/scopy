@@ -118,7 +118,8 @@ void TST_NodeViews::cleanup()
 void TST_NodeViews::builtinViewsAreRegistered()
 {
 	QCOMPARE(ids(reg()->factories()),
-		 QStringList({"rawacquisition", "rawgenerator", "ping", "channelmonitor", "registers", "trigger"}));
+		 QStringList({"rawacquisition", "rawgenerator", "ping", "channelmonitor", "registers", "trigger",
+			      "attributes", "info"}));
 	for(NodeViewFactory *f : reg()->factories()) {
 		QVERIFY(NodeViewRegistry::isEnabled(f->id()));
 		QCOMPARE(Preferences::get(NodeViewRegistry::preferenceKey(f->id())).toBool(), true);
@@ -131,9 +132,12 @@ void TST_NodeViews::streamsGetTheirInstrument()
 {
 	FakeInputStream in(1);
 	FakeOutputStream out(1);
-	QCOMPARE(ids(reg()->factoriesFor(&in, NodeKind::InputStream)), QStringList({"rawacquisition"}));
-	QCOMPARE(ids(reg()->factoriesFor(&out, NodeKind::OutputStream)), QStringList({"rawgenerator"}));
-	QVERIFY(reg()->factoriesFor(nullptr, NodeKind::Device).isEmpty());
+	QCOMPARE(ids(reg()->factoriesFor(&in, NodeKind::InputStream)),
+		 QStringList({"rawacquisition", "attributes", "info"}));
+	QCOMPARE(ids(reg()->factoriesFor(&out, NodeKind::OutputStream)),
+		 QStringList({"rawgenerator", "attributes", "info"}));
+	// The panel's own pages support every node (a group has none).
+	QCOMPARE(ids(reg()->factoriesFor(nullptr, NodeKind::Group)), QStringList({"attributes", "info"}));
 }
 
 void TST_NodeViews::pluginViewIsShownInPriorityOrder()
@@ -143,7 +147,8 @@ void TST_NodeViews::pluginViewIsShownInPriorityOrder()
 	dev->setObjectName("dev0");
 	reg()->registerFactory(std::make_unique<LabelViewFactory>("custom", "Custom"), 10);
 	reg()->registerFactory(std::make_unique<LabelViewFactory>("second", "Second"), 200);
-	QCOMPARE(ids(reg()->factoriesFor(dev, NodeKind::Device)), QStringList({"second", "custom"}));
+	QCOMPARE(ids(reg()->factoriesFor(dev, NodeKind::Device)),
+		 QStringList({"second", "custom", "attributes", "info"}));
 
 	std::unique_ptr<NodePanel> panel(createNodePanel(dev, NodeKind::Device, "dev0", {}, {}));
 	QVERIFY(panel->findChild<QLabel *>("custom"));
@@ -153,7 +158,7 @@ void TST_NodeViews::pluginViewIsShownInPriorityOrder()
 
 	auto *other = new Device(&ctx);
 	other->setObjectName("adc");
-	QVERIFY(reg()->factoriesFor(other, NodeKind::Device).isEmpty());
+	QCOMPARE(ids(reg()->factoriesFor(other, NodeKind::Device)), QStringList({"attributes", "info"}));
 }
 
 void TST_NodeViews::sameIdReplacesTheView()
@@ -163,7 +168,7 @@ void TST_NodeViews::sameIdReplacesTheView()
 	dev->setObjectName("dev0");
 	reg()->registerFactory(std::make_unique<LabelViewFactory>("custom", "Old"));
 	reg()->registerFactory(std::make_unique<LabelViewFactory>("custom", "New"));
-	QCOMPARE(reg()->factoriesFor(dev, NodeKind::Device).size(), 1);
+	QCOMPARE(reg()->factoriesFor(dev, NodeKind::Device).size(), 3); // + Attributes, Info
 	QCOMPARE(reg()->factory("custom")->title(), QStringLiteral("New"));
 }
 
@@ -171,9 +176,9 @@ void TST_NodeViews::disabledViewIsNotShown()
 {
 	FakeInputStream in(1);
 	Preferences::set(NodeViewRegistry::preferenceKey("rawacquisition"), false);
-	QVERIFY(reg()->factoriesFor(&in, NodeKind::InputStream).isEmpty());
+	QCOMPARE(ids(reg()->factoriesFor(&in, NodeKind::InputStream)), QStringList({"attributes", "info"}));
 	std::unique_ptr<NodePanel> panel(createNodePanel(&in, NodeKind::InputStream, "in", {}, {}));
-	QVERIFY(panel->viewTitles().isEmpty()); // no view tab: only the info
+	QCOMPARE(panel->viewTitles(), QStringList({"Info"})); // no view tab: only the info
 	QCOMPARE(tabTitles(panel.get()), QStringList({"Info"}));
 }
 
@@ -185,7 +190,7 @@ void TST_NodeViews::unregisteredViewIsGone()
 	reg()->registerFactory(std::make_unique<LabelViewFactory>("custom", "Custom"));
 	reg()->unregisterFactory("custom");
 	QVERIFY(!reg()->factory("custom"));
-	QVERIFY(reg()->factoriesFor(dev, NodeKind::Device).isEmpty());
+	QCOMPARE(ids(reg()->factoriesFor(dev, NodeKind::Device)), QStringList({"attributes", "info"}));
 }
 
 void TST_NodeViews::infoIsTheLastTab()
@@ -196,10 +201,10 @@ void TST_NodeViews::infoIsTheLastTab()
 	makeAttribute(dev, "sampling_frequency", "1000");
 	reg()->registerFactory(std::make_unique<LabelViewFactory>("custom", "Custom"));
 	std::unique_ptr<NodePanel> panel(createNodePanel(dev, NodeKind::Device, "dev0", {}, {}));
-	// Views, then Attributes, then Info; the attributes stay the current tab.
+	// Views, then Attributes, then Info (by priority); the first tab is current.
 	QCOMPARE(tabTitles(panel.get()), QStringList({"Custom", "Attributes", "Info"}));
 	auto *tabs = panel->findChild<QTabWidget *>();
-	QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("Attributes"));
+	QCOMPARE(tabs->currentIndex(), 0);
 }
 
 QTEST_MAIN(TST_NodeViews)
