@@ -100,6 +100,9 @@ private:
 	void clearPanels();
 	void updateLogTab();
 	QString panelKey(const QModelIndex &sourceIndex) const;
+	// The node whose direct attributes are exactly the children of `group` (its "Attributes"
+	// group), else invalid.
+	QModelIndex attributesOwner(const QModelIndex &group) const;
 
 	QPointer<component::Connection> m_conn;
 	ToolTemplate *m_tool;
