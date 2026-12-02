@@ -24,6 +24,7 @@
 //   M2K_URI=ip:127.0.0.1 ./scopy-adalm2000_test_spectrumhw
 // Skipped when M2K_URI is unset, so a plain ctest run never waits on a network timeout.
 
+#include "adalm2000spectrum_api.h"
 #include "m2kspectrumcontroller.h"
 #include "m2kanaloginsource.h"
 #include "m2kcomponentbuilder.h"
@@ -46,6 +47,7 @@
 #include <component/navigation.h>
 
 #include <QDir>
+#include <QSettings>
 #include <QTemporaryFile>
 #include <QTest>
 
@@ -165,6 +167,76 @@ private Q_SLOTS:
 			QCOMPARE(read(attr(ch, "trigger_mode")), QStringLiteral("EXTERNAL"));
 			QCOMPARE(read(attr(ch, "range")), QLatin1String(PLUS_25V));
 		}
+	}
+
+	void waterfallXAxisFollowsTheSpan()
+	{
+		M2kSpectrumController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		Adalm2000Spectrum_API api(&tool);
+		api.setWaterfall(true);
+		api.setLogFreq(true);
+		tool.ui()->run();
+		QTRY_VERIFY_WITH_TIMEOUT(
+			tool.ui()->store()->latestFloat(M2kSpectrumController::spectrumKey(0)).has_value(), 10000);
+
+		// Changed while running: the FFT's bin range moves only once data at the new rate
+		// arrives, which is when it used to take the waterfall axis back to 0..fs/2
+		api.setStartFreq(1e3);
+		api.setStopFreq(1e6);
+		const double nyquist = spec::sampleRateFor(1e6) / 2.0;
+		QTRY_VERIFY_WITH_TIMEOUT(
+			qFuzzyCompare(tool.ui()->store()->latestFloat(M2kSpectrumController::freqKey(0))->constLast(),
+				      static_cast<float>(nyquist)),
+			10000);
+		QTest::qWait(300);
+		tool.ui()->stop();
+		QTRY_VERIFY_WITH_TIMEOUT(!tool.ui()->engine()->isRunning(), 5000);
+
+		auto *wf = tool.ui()->findChild<WaterfallPlotWidget *>();
+		QVERIFY(wf);
+		QVERIFY(wf->xAxis()->logScale());
+		QCOMPARE(wf->xAxis()->max(), 1e6);
+		QVERIFY(wf->xAxis()->min() > 0.0);
+	}
+
+	void apiSettingsRoundTrip()
+	{
+		QTemporaryFile file;
+		QVERIFY(file.open());
+		QSettings settings(file.fileName(), QSettings::IniFormat);
+		{
+			M2kSpectrumController tool(nullptr, m_ctx, m_uri);
+			tool.init(m_ctx);
+			Adalm2000Spectrum_API api(&tool);
+			api.setObjectName(QStringLiteral("spectrum"));
+			api.setStopFreq(1e6);
+			api.setLogFreq(true);
+			api.setUnits(1);
+			api.setWindow({1, 2});
+			api.setMarkerType(2);
+			api.save(settings);
+		}
+		M2kSpectrumController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		Adalm2000Spectrum_API api(&tool);
+		api.setObjectName(QStringLiteral("spectrum"));
+		api.load(settings);
+		QCOMPARE(api.stopFreq(), 1e6);
+		QVERIFY(api.logFreq());
+		QCOMPARE(api.units(), 1);
+		QCOMPARE(api.window(), (QList<int>{1, 2}));
+		QCOMPARE(api.markerType(), 2);
+	}
+
+	void manualMarkerFrequencyFromTheApi()
+	{
+		M2kSpectrumController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		Adalm2000Spectrum_API api(&tool);
+		api.setMarkerType(1);
+		api.setMarkerFrequency(0, 1, 1e6);
+		QCOMPARE(api.markers(0).at(1).toMap().value("frequency").toDouble(), 1e6);
 	}
 
 	void importedFileIsAReference()
