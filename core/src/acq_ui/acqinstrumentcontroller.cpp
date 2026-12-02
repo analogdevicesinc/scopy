@@ -55,7 +55,6 @@
 
 #include <algorithm>
 #include <memory>
-#include <vector>
 
 using namespace scopy;
 using namespace scopy::adc;
@@ -223,6 +222,7 @@ void AcqInstrumentController::setupPlots()
 
 	connect(m_ui, &AcqInstrument::started, m_plots, &AcqPlotManager::onStarted);
 	connect(m_ui, &AcqInstrument::stopped, m_plots, &AcqPlotManager::onStopped);
+	connect(m_ui, &AcqInstrument::bufferSizeChanged, m_plots, &AcqPlotManager::refreshPlotInfo);
 
 	// A file is published outside any cycle, so it draws with the engine stopped.
 	if(m_fileSrc) {
@@ -347,51 +347,36 @@ void AcqInstrumentController::setupDecoders()
 
 void AcqInstrumentController::setupAnalysisPanel()
 {
-	InstrumentTemplate *it = m_ui->shell();
-
-	// Beside the plot rather than in the right menu: it annotates the spectrum.
-	m_genalyzerPanel = new GenalyzerPanel(it);
-	it->addToSlot(PS_RIGHT, m_genalyzerPanel);
-	m_genalyzerPanel->setVisible(m_fftProc->config().enabled);
-
+	auto *panel = new GenalyzerPanel(m_ui);
+	panel->setVisible(false);
 	const QString channelName = m_fftProc->outputKey().toString();
 
 	connect(
-		m_fftProc, &scopy::acq::GenalyzerFFTProcessor::analysisReady, this,
-		[this, channelName](const scopy::acq::GenalyzerResultsSnapshot &snap) {
-			if(!m_genalyzerPanel) {
-				return;
-			}
-			// GenalyzerPanel takes genalyzer's raw char** / double* arrays.
-			const int n = snap.keys.size();
-			std::vector<QByteArray> keyBytes;
-			keyBytes.reserve(n);
-			std::vector<char *> keyPtrs;
-			keyPtrs.reserve(n);
-			for(const QString &k : snap.keys) {
-				keyBytes.emplace_back(k.toUtf8());
-				keyPtrs.push_back(keyBytes.back().data());
-			}
-			std::vector<double> values(snap.values.begin(), snap.values.end());
-			m_genalyzerPanel->updateResults(channelName, kAnalysisPanelColor, static_cast<size_t>(n),
-							keyPtrs.empty() ? nullptr : keyPtrs.data(),
-							values.empty() ? nullptr : values.data());
+		m_fftProc, &scopy::acq::GenalyzerFFTProcessor::analysisReady, panel,
+		[panel, channelName](const scopy::acq::GenalyzerResultsSnapshot &snap) {
+			panel->setResults(channelName, kAnalysisPanelColor, snap.keys, snap.values);
 		},
 		Qt::QueuedConnection);
 
-	// Cleared, not just hidden, so the next enable does not flash stale values.
-	connect(
-		m_fftProc, &scopy::acq::GenalyzerFFTProcessor::analysisEnabledChanged, this,
-		[this](bool en) {
-			if(!m_genalyzerPanel) {
-				return;
-			}
-			if(!en) {
-				m_genalyzerPanel->clear();
-			}
-			m_genalyzerPanel->setVisible(en);
-		},
+	// Docked beside the plots on first use rather than up front: the area starts empty, and
+	// a dock already in it would put every plot added later below it.
+	auto show = [this, panel](bool en) {
+		// Cleared, not just hidden, so the next enable does not flash stale values.
+		if(!en) {
+			panel->clear();
+		}
+		if(!m_analysisDock && en) {
+			m_analysisDock =
+				m_plots->addDock(panel, tr("Analysis"), DockableAreaInterface::Direction_RIGHT);
+			panel->setVisible(true);
+		}
+		if(m_analysisDock) {
+			m_analysisDock->setActivated(en);
+		}
+	};
+	connect(m_fftProc, &scopy::acq::GenalyzerFFTProcessor::analysisEnabledChanged, panel, show,
 		Qt::QueuedConnection);
+	show(m_fftProc->config().enabled);
 }
 
 void AcqInstrumentController::single()

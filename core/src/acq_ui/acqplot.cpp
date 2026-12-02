@@ -25,12 +25,18 @@
 #include "acqchannel.h"
 
 #include <gui/cursorcontroller.h>
+#include <gui/instrumenttemplate.h>
 #include <gui/plotaxis.h>
 #include <gui/plotchannel.h>
+#include <gui/plotscales.h>
 #include <gui/plotwidget.h>
 #include <gui/style.h>
 #include <gui/style_attributes.h>
 #include <gui/widgets/cursorsettings.h>
+#include <gui/widgets/menuonoffswitch.h>
+#include <gui/widgets/menusectionwidget.h>
+#include <gui/widgets/plotinfo.h>
+#include <gui/widgets/plotinfowidgets.h>
 #include <gui/widgets/plotlegend.h>
 
 #include <qwt_axis.h>
@@ -82,8 +88,79 @@ AcqPlot::AcqPlot(const QString &name, AcqPlotKind kind, quint32 uuid, QWidget *p
 				m_plot->hideAxisLabels();
 			}
 		});
+
+		connect(m_plot->scales(), &PlotScales::gridEnChanged, this, &AcqPlot::showGridChanged);
+		connect(m_plot->scales(), &PlotScales::graticuleEnChanged, this, &AcqPlot::showGraticuleChanged);
+
+		PlotInfo *info = m_plot->getPlotInfo();
+		m_samplingInfo = new TimeSamplingInfo();
+		info->addCustomInfo(m_samplingInfo, IP_RIGHT);
+		m_statusInfo = info->addLabelInfo(IP_RIGHT);
 	}
 }
+
+// The buffer markers. One item for both the lines and the strip, so they cannot drift
+// apart. Opaque throughout — colours mixed into the background instead of alpha — so
+// drawing them costs no blending.
+class scopy::adc::AcqBufferBand : public QwtPlotItem
+{
+public:
+	AcqBufferBand()
+	{
+		setItemAttribute(QwtPlotItem::AutoScale, false);
+		setItemAttribute(QwtPlotItem::Legend, false);
+		// Under the traces, which draw at z 20.
+		setZ(19.0);
+	}
+
+	QVector<double> edges;
+	QColor line, fill, fillAlt;
+
+	void draw(QPainter *p, const QwtScaleMap &xMap, const QwtScaleMap &, const QRectF &canvas) const override
+	{
+		// Past this many buffers the blocks are slivers and the lines a wall.
+		if(edges.size() < 2 || edges.size() > 513) {
+			return;
+		}
+		const double bottom = canvas.bottom() - 3.0;
+		const double top = bottom - 16.0;
+		p->save();
+		p->setClipRect(canvas);
+
+		// Dashes in pen widths: 6 px dash, 10 px gap. Down to the strip, not through it.
+		QPen pen(line, 2);
+		pen.setDashPattern({3, 5});
+		pen.setCapStyle(Qt::FlatCap);
+		p->setPen(pen);
+		for(int i = 1; i + 1 < edges.size(); ++i) {
+			const double x = xMap.transform(edges[i]);
+			p->drawLine(QPointF(x, canvas.top()), QPointF(x, top));
+		}
+
+		QFont f = QApplication::font();
+		f.setPixelSize(10);
+		p->setFont(f);
+		const QFontMetrics fm(f);
+		for(int i = 0; i + 1 < edges.size(); ++i) {
+			const double x1 = xMap.transform(edges[i]);
+			const double x2 = xMap.transform(edges[i + 1]);
+			// 1 px in from each edge, so neighbours read as separate blocks.
+			const QRectF r(QPointF(qMin(x1, x2) + 1.0, top), QPointF(qMax(x1, x2) - 1.0, bottom));
+			if(r.width() < 1.0) {
+				continue;
+			}
+			p->setPen(Qt::NoPen);
+			p->setBrush(i % 2 ? fillAlt : fill);
+			p->drawRoundedRect(r, 3.0, 3.0);
+			const QString label = QStringLiteral("#%1").arg(i);
+			if(fm.horizontalAdvance(label) + 6 <= r.width()) {
+				p->setPen(Style::getColor(json::theme::content_default));
+				p->drawText(r, Qt::AlignCenter, label);
+			}
+		}
+		p->restore();
+	}
+};
 
 AcqPlot::~AcqPlot()
 {
@@ -118,6 +195,7 @@ void AcqPlot::addChannelRef(AcqChannel *ch)
 		return;
 	}
 	m_channels.append(ch);
+	Q_EMIT channelsChanged();
 }
 
 void AcqPlot::removeChannelRef(AcqChannel *ch)
@@ -125,6 +203,7 @@ void AcqPlot::removeChannelRef(AcqChannel *ch)
 	m_channels.removeOne(ch);
 	// Its markers leave with it. The next source draws its own next frame.
 	setBufferEdges(ch, {});
+	Q_EMIT channelsChanged();
 }
 
 bool AcqPlot::supportsPerChannelAxes() const { return plotKindPoolsAxes(m_kind); }
@@ -243,6 +322,24 @@ void AcqPlot::setShowLegend(bool on)
 	Q_EMIT showLegendChanged(on);
 }
 
+bool AcqPlot::showGrid() const { return !m_plot.isNull() && m_plot->scales()->getGridEn(); }
+
+void AcqPlot::setShowGrid(bool on)
+{
+	if(!m_plot.isNull() && showGrid() != on) {
+		m_plot->scales()->setGridEn(on);
+	}
+}
+
+bool AcqPlot::showGraticule() const { return !m_plot.isNull() && m_plot->scales()->getGraticuleEn(); }
+
+void AcqPlot::setShowGraticule(bool on)
+{
+	if(!m_plot.isNull() && showGraticule() != on) {
+		m_plot->scales()->setGraticuleEn(on);
+	}
+}
+
 CursorController *AcqPlot::cursors()
 {
 	if(!m_cursors.isNull()) {
@@ -295,69 +392,6 @@ void AcqPlot::setShowCursors(bool on)
 	}
 	Q_EMIT showCursorsChanged(on);
 }
-
-// The buffer markers. One item for both the lines and the strip, so they cannot drift
-// apart. Opaque throughout — colours mixed into the background instead of alpha — so
-// drawing them costs no blending.
-class scopy::adc::AcqBufferBand : public QwtPlotItem
-{
-public:
-	AcqBufferBand()
-	{
-		setItemAttribute(QwtPlotItem::AutoScale, false);
-		setItemAttribute(QwtPlotItem::Legend, false);
-		// Under the traces, which draw at z 20.
-		setZ(19.0);
-	}
-
-	QVector<double> edges;
-	QColor line, fill, fillAlt;
-
-	void draw(QPainter *p, const QwtScaleMap &xMap, const QwtScaleMap &, const QRectF &canvas) const override
-	{
-		// Past this many buffers the blocks are slivers and the lines a wall.
-		if(edges.size() < 2 || edges.size() > 513) {
-			return;
-		}
-		const double bottom = canvas.bottom() - 3.0;
-		const double top = bottom - 16.0;
-		p->save();
-		p->setClipRect(canvas);
-
-		// Dashes in pen widths: 6 px dash, 10 px gap. Down to the strip, not through it.
-		QPen pen(line, 2);
-		pen.setDashPattern({3, 5});
-		pen.setCapStyle(Qt::FlatCap);
-		p->setPen(pen);
-		for(int i = 1; i + 1 < edges.size(); ++i) {
-			const double x = xMap.transform(edges[i]);
-			p->drawLine(QPointF(x, canvas.top()), QPointF(x, top));
-		}
-
-		QFont f = QApplication::font();
-		f.setPixelSize(10);
-		p->setFont(f);
-		const QFontMetrics fm(f);
-		for(int i = 0; i + 1 < edges.size(); ++i) {
-			const double x1 = xMap.transform(edges[i]);
-			const double x2 = xMap.transform(edges[i + 1]);
-			// 1 px in from each edge, so neighbours read as separate blocks.
-			const QRectF r(QPointF(qMin(x1, x2) + 1.0, top), QPointF(qMax(x1, x2) - 1.0, bottom));
-			if(r.width() < 1.0) {
-				continue;
-			}
-			p->setPen(Qt::NoPen);
-			p->setBrush(i % 2 ? fillAlt : fill);
-			p->drawRoundedRect(r, 3.0, 3.0);
-			const QString label = QStringLiteral("#%1").arg(i);
-			if(fm.horizontalAdvance(label) + 6 <= r.width()) {
-				p->setPen(Style::getColor(json::theme::content_default));
-				p->drawText(r, Qt::AlignCenter, label);
-			}
-		}
-		p->restore();
-	}
-};
 
 void AcqPlot::setShowBufferStarts(bool on)
 {
@@ -440,6 +474,77 @@ void AcqPlot::setBufferEdges(const AcqChannel *from, const QVector<double> &edge
 QVector<double> AcqPlot::bufferEdges() const
 {
 	return m_bufferBand && !m_plot.isNull() ? m_bufferBand->edges : QVector<double>{};
+}
+
+void AcqPlot::setAcqInfo(int samples, double sampleRate, bool running)
+{
+	if(m_plot.isNull()) {
+		return;
+	}
+	SamplingInfo info;
+	info.plotSize = samples;
+	info.sampleRate = sampleRate;
+	m_samplingInfo->update(info);
+	m_statusInfo->setText(running ? tr("Running") : tr("Stopped"));
+}
+
+MenuSectionCollapseWidget *AcqPlot::createViewSection(InstrumentTemplate *shell, ViewOptions rows, QWidget *parent)
+{
+	MenuSectionCollapseWidget *section = shell->createMenuSection(tr("VIEW"), SO_VIEW, parent);
+
+	// Both ways, so a toggle from the API or another page shows here. Not under a
+	// QSignalBlocker, which would also block the switch's own animation; the echo
+	// back into the setter is a no-op.
+	auto addSwitch = [this, section](const QString &label, bool on, void (AcqPlot::*set)(bool),
+					 void (AcqPlot::*changed)(bool)) {
+		MenuOnOffSwitch *sw = new MenuOnOffSwitch(label, section);
+		QAbstractButton *btn = sw->onOffswitch();
+		btn->setChecked(on);
+		connect(btn, &QAbstractButton::toggled, this, set);
+		connect(this, changed, btn, &QAbstractButton::setChecked);
+		section->add(sw);
+		return btn;
+	};
+
+	if(rows & ViewLabels) {
+		addSwitch(tr("Show plot labels"), showLabels(), &AcqPlot::setShowLabels, &AcqPlot::showLabelsChanged);
+	}
+	if(rows & ViewLegend) {
+		addSwitch(tr("Show legend"), showLegend(), &AcqPlot::setShowLegend, &AcqPlot::showLegendChanged);
+	}
+	if(rows & ViewGrid) {
+		addSwitch(tr("Show grid"), showGrid(), &AcqPlot::setShowGrid, &AcqPlot::showGridChanged);
+	}
+	if(rows & ViewGraticule) {
+		addSwitch(tr("Show graticule"), showGraticule(), &AcqPlot::setShowGraticule,
+			  &AcqPlot::showGraticuleChanged);
+	}
+	if(rows & ViewBuffers) {
+		addSwitch(tr("Show buffers"), showBufferStarts(), &AcqPlot::setShowBufferStarts,
+			  &AcqPlot::showBufferStartsChanged);
+	}
+	if(rows & ViewCursors) {
+		QAbstractButton *btn = addSwitch(tr("Show cursors"), showCursors(), &AcqPlot::setShowCursors,
+						 &AcqPlot::showCursorsChanged);
+		// The cursor controls drop down under the switch. Built on first toggle: they
+		// bring a CursorController, which installs four handles and a readout overlay.
+		connect(btn, &QAbstractButton::toggled, this, [this, section](bool on) {
+			const bool built = !m_cursorSettings.isNull();
+			CursorSettings *cs = cursorSettings(section);
+			// A page built elsewhere stays where it is.
+			if(!cs || !section->isAncestorOf(cs)) {
+				return;
+			}
+			if(!built) {
+				// Its own setFixedWidth(200) would leave it narrower than the menu.
+				cs->setFixedWidth(QWIDGETSIZE_MAX);
+				cs->setMinimumWidth(0);
+				section->add(cs);
+			}
+			cs->setVisible(on);
+		});
+	}
+	return section;
 }
 
 void AcqPlot::replot()

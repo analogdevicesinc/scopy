@@ -90,6 +90,7 @@ Q_SIGNALS:
 	void started();
 	void stopped();
 	void cycleComplete();
+	void bufferSizeChanged(int n);
 
 private Q_SLOTS:
 	void onStarted();

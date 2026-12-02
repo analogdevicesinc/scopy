@@ -124,6 +124,17 @@ public:
 
 	AcqPlot *plot(quint32 uuid) const;
 	QList<AcqPlot *> plots() const { return m_plots; }
+	scopy::DockWrapperInterface *dock(AcqPlot *p) const { return m_docks.value(p); }
+
+	// Docks any widget (a readout, a results panel) into the same area as the plots, so it
+	// can be moved, tabbed and floated like them. The dock is owned by the area.
+	scopy::DockWrapperInterface *
+	addDock(QWidget *w, const QString &title,
+		scopy::DockableAreaInterface::Direction dir = scopy::DockableAreaInterface::Direction_BOTTOM);
+
+	// The view owes a repaint; the frame timer flushes it at ~60 Hz while running. For a
+	// controller that reads its own channels on a cycle instead of through onCycleComplete().
+	void markDirty() { m_dirty = true; }
 
 	// ---- channels ------------------------------------------------------------
 
@@ -253,6 +264,11 @@ public Q_SLOTS:
 
 	void replot();
 
+	// Each plot's top-right corner: the engine's buffer size, the rate of the plot's first
+	// enabled stream that declares one, and the run state. Already called on start, stop,
+	// every frame and channel change; connect AcqInstrument::bufferSizeChanged to it.
+	void refreshPlotInfo();
+
 Q_SIGNALS:
 
 	// The store's key set changed, on the GUI thread. Depth claims have already been
@@ -275,9 +291,10 @@ private:
 	void reclaimAll();
 	void reclaim(AcqChannel *ch);
 
-	// The view owes a repaint. The frame timer clears it at ~60 Hz; flushIfDirty() is for
-	// the paths that must not wait for a frame that is not coming.
-	void markDirty() { m_dirty = true; }
+	scopy::DockWrapperInterface *addDockWrapper(QWidget *w, const QString &title,
+						    scopy::DockableAreaInterface::Direction dir);
+
+	// flushIfDirty() is for the paths that must not wait for a frame that is not coming.
 	void flushIfDirty();
 
 	// Both forward to m_trigMarkerView, which holds neither the plot list nor the default

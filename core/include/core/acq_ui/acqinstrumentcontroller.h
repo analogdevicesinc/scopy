@@ -36,7 +36,7 @@
 #include <memory>
 
 namespace scopy {
-class GenalyzerPanel;
+class DockWrapperInterface;
 class MenuCombo;
 class MenuControlButton;
 class MenuSectionCollapseWidget;
@@ -118,7 +118,8 @@ private:
 	scopy::acq::GenalyzerFFTProcessor *m_fftProc{nullptr};
 	scopy::acq::TriggerProcessor *m_trigProc{nullptr};
 
-	QPointer<GenalyzerPanel> m_genalyzerPanel;
+	// The genalyzer results dock, made on the first enable; owned by the plots' dock area.
+	scopy::DockWrapperInterface *m_analysisDock{nullptr};
 
 	// The one-shot stop armed by a triggered Single.
 	QMetaObject::Connection m_singleShot;
