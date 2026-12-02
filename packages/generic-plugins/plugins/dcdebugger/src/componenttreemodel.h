@@ -89,6 +89,9 @@ private:
 	QObject *m_watchers = nullptr;
 	QHash<const QStandardItem *, QPointer<QObject>> m_objects;
 	QHash<const QObject *, QStandardItem *> m_items;
+	// Capabilities (not tree nodes) and the item of their owner.
+	QList<QPair<QPointer<QObject>, QStandardItem *>> m_owners;
+	QStandardItem *ownerOf(const QObject *capability) const;
 };
 
 } // namespace scopy::dcdebugger

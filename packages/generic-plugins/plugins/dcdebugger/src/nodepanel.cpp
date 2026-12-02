@@ -402,14 +402,20 @@ QList<QStringList> GeneralInfoSection::rowsOf(QObject *node, NodeKind kind)
 	};
 	switch(kind) {
 	case NodeKind::Connection: {
-		auto *conn = static_cast<Connection *>(node);
+		auto *conn = qobject_cast<Connection *>(node);
+		if(!conn) {
+			break;
+		}
 		add("URI", conn->uri());
 		add("Connection", conn->kind());
 		addCount("Views", int(conn->contexts().size()));
 		break;
 	}
 	case NodeKind::Context: {
-		auto *ctx = static_cast<Context *>(node);
+		auto *ctx = qobject_cast<Context *>(node);
+		if(!ctx) {
+			break;
+		}
 		add("Backend", ctx->backend());
 		add("Name", ctx->name());
 		add("URI", ctx->uri());
@@ -419,7 +425,10 @@ QList<QStringList> GeneralInfoSection::rowsOf(QObject *node, NodeKind kind)
 		break;
 	}
 	case NodeKind::Device: {
-		auto *dev = static_cast<Device *>(node);
+		auto *dev = qobject_cast<Device *>(node);
+		if(!dev) {
+			break;
+		}
 		add("Name", dev->name());
 		add("Label", dev->label());
 		add("ID", dev->id());
@@ -437,7 +446,10 @@ QList<QStringList> GeneralInfoSection::rowsOf(QObject *node, NodeKind kind)
 		break;
 	}
 	case NodeKind::Channel: {
-		auto *ch = static_cast<Channel *>(node);
+		auto *ch = qobject_cast<Channel *>(node);
+		if(!ch) {
+			break;
+		}
 		add("ID", ch->id());
 		add("Name", ch->name());
 		add("Label", ch->label());
@@ -453,7 +465,10 @@ QList<QStringList> GeneralInfoSection::rowsOf(QObject *node, NodeKind kind)
 		break;
 	}
 	case NodeKind::Attribute: {
-		auto *attr = static_cast<Attribute *>(node);
+		auto *attr = qobject_cast<Attribute *>(node);
+		if(!attr) {
+			break;
+		}
 		add("Name", attr->name());
 		add("Value", attr->cachedValue().isEmpty() ? QStringLiteral("(not read yet)") : attr->cachedValue());
 		add("Unit", attr->unit());
@@ -468,7 +483,10 @@ QList<QStringList> GeneralInfoSection::rowsOf(QObject *node, NodeKind kind)
 	}
 	case NodeKind::InputStream:
 	case NodeKind::OutputStream: {
-		auto *stream = static_cast<Stream *>(node);
+		auto *stream = qobject_cast<Stream *>(node);
+		if(!stream) {
+			break;
+		}
 		add("Buffer", QString::number(stream->bufferIndex()));
 		add("State", stream->isOpen() ? QStringLiteral("open") : QStringLiteral("closed"));
 		addCount("Channels", int(stream->channels().size()));
@@ -644,6 +662,7 @@ NodePanel *scopy::dcdebugger::createNodePanel(QObject *node, NodeKind kind, cons
 		}
 	}
 	addMembers(panel, "Members", members);
+	addMembers(panel, "Capabilities", ComponentNode::capabilitiesOf(node));
 #ifdef SCOPY_DEV_MODE
 	auto *props = new PropertiesSection(node, panel);
 	QObject::connect(panel, &NodePanel::refreshRequested, props, &PropertiesSection::refresh);

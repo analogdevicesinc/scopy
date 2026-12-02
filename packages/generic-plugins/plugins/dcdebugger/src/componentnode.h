@@ -63,6 +63,11 @@ public:
 	static QString groupOf(const QObject *obj, NodeKind kind);
 	// Sort key of a group inside its parent.
 	static int groupOrder(const QString &group);
+	// Triggers, triggerables, register readers / writers, pings: listed in the Info tab of their
+	// owner, not as tree nodes.
+	static bool isCapability(NodeKind kind);
+	// The capabilities that are direct children of `node`.
+	static QList<QObject *> capabilitiesOf(const QObject *node);
 	static QString className(const QObject *obj);
 
 	static QString name(const QObject *obj, NodeKind kind);
