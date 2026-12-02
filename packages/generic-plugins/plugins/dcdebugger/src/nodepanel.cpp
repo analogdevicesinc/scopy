@@ -30,6 +30,8 @@
 #include "splitterpane.h"
 
 #include <QHBoxLayout>
+
+#include <algorithm>
 #include <QHeaderView>
 #include <QLabel>
 #include <QMetaProperty>
@@ -344,6 +346,20 @@ void NodePanel::shutdown()
 
 void NodePanel::refresh() { Q_EMIT refreshRequested(); }
 
+bool NodePanel::isLoaded() const
+{
+	const QList<AttributesSection *> sections = findChildren<AttributesSection *>();
+	return std::all_of(sections.cbegin(), sections.cend(),
+			   [](const AttributesSection *s) { return s->isLoaded(); });
+}
+
+void NodePanel::finishLoading()
+{
+	for(AttributesSection *s : findChildren<AttributesSection *>()) {
+		s->finishLoading();
+	}
+}
+
 void NodePanel::showEvent(QShowEvent *event)
 {
 	QWidget::showEvent(event);
@@ -606,6 +622,11 @@ void addAttributes(NodePanel *panel, const QString &title, const QList<component
 	auto *section = new AttributesSection(title, attrs, panel);
 	QObject::connect(panel, &NodePanel::refreshRequested, section, &AttributesSection::refresh);
 	QObject::connect(panel, &NodePanel::selected, section, &AttributesSection::autoRefresh);
+	QObject::connect(section, &AttributesSection::loaded, panel, [panel]() {
+		if(panel->isLoaded()) {
+			Q_EMIT panel->loaded();
+		}
+	});
 	panel->addSection(section);
 }
 
