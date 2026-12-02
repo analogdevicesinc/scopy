@@ -24,6 +24,7 @@
 //   M2K_URI=ip:127.0.0.1 ./scopy-adalm2000_test_spectrumhw
 // Skipped when M2K_URI is unset, so a plain ctest run never waits on a network timeout.
 
+#include "adalm2000spectrum_api.h"
 #include "m2kspectrumcontroller.h"
 #include "m2kanaloginsource.h"
 #include "m2kcomponentbuilder.h"
@@ -46,10 +47,13 @@
 #include <component/navigation.h>
 
 #include <QDir>
+#include <QSettings>
 #include <QTemporaryFile>
 #include <QTest>
 
 #include <gui/plotaxis.h>
+#include <gui/plotnavigator.hpp>
+#include <gui/plotwidget.h>
 #include <gui/waterfallplotwidget.h>
 #include <pluginbase/preferences.h>
 #include <qwt_axis.h>
@@ -165,6 +169,141 @@ private Q_SLOTS:
 			QCOMPARE(read(attr(ch, "trigger_mode")), QStringLiteral("EXTERNAL"));
 			QCOMPARE(read(attr(ch, "range")), QLatin1String(PLUS_25V));
 		}
+	}
+
+	void waterfallXAxisFollowsTheSpan()
+	{
+		M2kSpectrumController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		Adalm2000Spectrum_API api(&tool);
+		api.setWaterfall(true);
+		api.setLogFreq(true);
+		tool.ui()->run();
+		QTRY_VERIFY_WITH_TIMEOUT(
+			tool.ui()->store()->latestFloat(M2kSpectrumController::spectrumKey(0)).has_value(), 10000);
+
+		// Changed while running: the FFT's bin range moves only once data at the new rate
+		// arrives, which is when it used to take the waterfall axis back to 0..fs/2
+		api.setStartFreq(1e3);
+		api.setStopFreq(1e6);
+		const double nyquist = spec::sampleRateFor(1e6) / 2.0;
+		QTRY_VERIFY_WITH_TIMEOUT(
+			qFuzzyCompare(tool.ui()->store()->latestFloat(M2kSpectrumController::freqKey(0))->constLast(),
+				      static_cast<float>(nyquist)),
+			10000);
+		QTest::qWait(300);
+		tool.ui()->stop();
+		QTRY_VERIFY_WITH_TIMEOUT(!tool.ui()->engine()->isRunning(), 5000);
+
+		auto *wf = tool.ui()->findChild<WaterfallPlotWidget *>();
+		QVERIFY(wf);
+		QVERIFY(wf->xAxis()->logScale());
+		QCOMPARE(wf->xAxis()->max(), 1e6);
+		QVERIFY(wf->xAxis()->min() > 0.0);
+	}
+
+	// Checked while running: every waterfall row moves its time axis, which used to reset
+	// the spectrum's zoom and rebase the waterfall's onto the zoomed view. The acquisition
+	// tool's top/right axis sides must not reach these plots either.
+	void zoomStaysInSyncWhileRunning()
+	{
+		Preferences::GetInstance()->init("acquisition_plot_xaxis_label_position", QwtAxis::XTop);
+		Preferences::GetInstance()->init("acquisition_plot_yaxis_label_position", QwtAxis::YRight);
+		Preferences::GetInstance()->set("acquisition_plot_xaxis_label_position", QwtAxis::XTop);
+		Preferences::GetInstance()->set("acquisition_plot_yaxis_label_position", QwtAxis::YRight);
+
+		M2kSpectrumController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		Adalm2000Spectrum_API api(&tool);
+		api.setWaterfall(true);
+		tool.ui()->resize(1200, 900);
+		tool.ui()->show();
+		QVERIFY(QTest::qWaitForWindowExposed(tool.ui()));
+		tool.ui()->run();
+		QTRY_VERIFY_WITH_TIMEOUT(
+			tool.ui()->store()->latestFloat(M2kSpectrumController::spectrumKey(0)).has_value(), 10000);
+
+		auto *wf = tool.ui()->findChild<WaterfallPlotWidget *>();
+		PlotWidget *spec = nullptr;
+		for(PlotWidget *p : tool.ui()->findChildren<PlotWidget *>()) {
+			if(!qobject_cast<WaterfallPlotWidget *>(p)) {
+				spec = p;
+			}
+		}
+		QVERIFY(wf && spec && spec->selectedChannel());
+		QCOMPARE(wf->xAxis()->position(), int(QwtAxis::XBottom));
+		QCOMPARE(wf->yAxis()->position(), int(QwtAxis::YLeft));
+
+		auto range = [](PlotWidget *p, PlotAxis *a) { return p->plot()->axisScaleDiv(a->axisId()); };
+		auto wfRange = [&]() { return range(wf, wf->xAxis()); };
+		auto specRange = [&]() { return range(spec, spec->selectedChannel()->xAxis()); };
+		auto drag = [](PlotWidget *p) {
+			QWidget *canvas = p->plot()->canvas();
+			const int y = canvas->height() / 2;
+			QTest::mousePress(canvas, Qt::LeftButton, {}, QPoint(canvas->width() / 4, y));
+			QTest::mouseMove(canvas, QPoint(canvas->width() / 2, y + 10));
+			QTest::mouseRelease(canvas, Qt::LeftButton, {}, QPoint(canvas->width() / 2, y + 10));
+		};
+		auto undo = [](PlotWidget *p) {
+			QWidget *canvas = p->plot()->canvas();
+			QTest::mouseClick(canvas, Qt::RightButton, {}, canvas->rect().center());
+		};
+		const QwtScaleDiv full = wfRange();
+		QCOMPARE(specRange(), full);
+
+		for(PlotWidget *p : {spec, static_cast<PlotWidget *>(wf)}) {
+			drag(p);
+			QTest::qWait(500);
+			QVERIFY(wfRange().range() < full.range() * 0.9);
+			QCOMPARE(specRange(), wfRange());
+
+			undo(p);
+			QTest::qWait(300);
+			QCOMPARE(wfRange(), full);
+			QCOMPARE(specRange(), full);
+		}
+
+		tool.ui()->stop();
+		QTRY_VERIFY_WITH_TIMEOUT(!tool.ui()->engine()->isRunning(), 5000);
+	}
+
+	void apiSettingsRoundTrip()
+	{
+		QTemporaryFile file;
+		QVERIFY(file.open());
+		QSettings settings(file.fileName(), QSettings::IniFormat);
+		{
+			M2kSpectrumController tool(nullptr, m_ctx, m_uri);
+			tool.init(m_ctx);
+			Adalm2000Spectrum_API api(&tool);
+			api.setObjectName(QStringLiteral("spectrum"));
+			api.setStopFreq(1e6);
+			api.setLogFreq(true);
+			api.setUnits(1);
+			api.setWindow({1, 2});
+			api.setMarkerType(2);
+			api.save(settings);
+		}
+		M2kSpectrumController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		Adalm2000Spectrum_API api(&tool);
+		api.setObjectName(QStringLiteral("spectrum"));
+		api.load(settings);
+		QCOMPARE(api.stopFreq(), 1e6);
+		QVERIFY(api.logFreq());
+		QCOMPARE(api.units(), 1);
+		QCOMPARE(api.window(), (QList<int>{1, 2}));
+		QCOMPARE(api.markerType(), 2);
+	}
+
+	void manualMarkerFrequencyFromTheApi()
+	{
+		M2kSpectrumController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		Adalm2000Spectrum_API api(&tool);
+		api.setMarkerType(1);
+		api.setMarkerFrequency(0, 1, 1e6);
+		QCOMPARE(api.markers(0).at(1).toMap().value("frequency").toDouble(), 1e6);
 	}
 
 	void importedFileIsAReference()
