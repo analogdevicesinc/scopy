@@ -22,7 +22,9 @@
 #pragma once
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
+#include "component/attribute.h"
 #include "component/component_export.h"
 
 namespace scopy::component {
@@ -36,6 +38,8 @@ namespace scopy::component {
 // StreamConfig::enabledChannels refers to); -1 if the channel is not streamable.
 // Stream membership lives on the stream (Stream::channels()), so one channel may
 // belong to several streams (both directions, or several device buffers).
+// monitorAttribute is the attribute a monitor polls for the channel's live value, chosen by the
+// backend's builder (e.g. IIO "raw", else "input"); nullptr if the channel is not monitored.
 class COMPONENT_EXPORT Channel : public QObject
 {
 	Q_OBJECT
@@ -44,6 +48,7 @@ class COMPONENT_EXPORT Channel : public QObject
 	Q_PROPERTY(QString label READ label CONSTANT)
 	Q_PROPERTY(bool isOutput READ isOutput CONSTANT)
 	Q_PROPERTY(long streamIndex READ streamIndex CONSTANT)
+	Q_PROPERTY(scopy::component::Attribute *monitorAttribute READ monitorAttribute CONSTANT)
 public:
 	explicit Channel(QObject *parent = nullptr)
 		: QObject(parent)
@@ -56,6 +61,7 @@ public:
 	bool isOutput() const { return m_isOutput; }
 	long streamIndex() const { return m_streamIndex; }
 	bool isStreamable() const { return m_streamIndex >= 0; }
+	Attribute *monitorAttribute() const { return m_monitorAttribute; }
 
 	void setId(const QString &id)
 	{
@@ -66,6 +72,7 @@ public:
 	void setLabel(const QString &label) { m_label = label; }
 	void setIsOutput(bool isOutput) { m_isOutput = isOutput; }
 	void setStreamIndex(long streamIndex) { m_streamIndex = streamIndex; }
+	void setMonitorAttribute(Attribute *attr) { m_monitorAttribute = attr; }
 
 protected:
 	QString m_id;
@@ -73,6 +80,7 @@ protected:
 	QString m_label;
 	bool m_isOutput = false;
 	long m_streamIndex = -1;
+	QPointer<Attribute> m_monitorAttribute;
 };
 
 } // namespace scopy::component

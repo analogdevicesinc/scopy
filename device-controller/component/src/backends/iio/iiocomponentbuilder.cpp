@@ -199,6 +199,7 @@ void IIOComponentBuilder::buildChannels(IIODevice *dev, const AttrMap &devAttrs,
 		}
 		// Some drivers expose a channel attr's "_available" at device level.
 		applyAvailable(attrs, &devAttrs);
+		chan->setMonitorAttribute(pickMonitorAttribute(chan, attrs));
 
 		if(chOps->isScanElement(ch)) {
 			chan->setStreamIndex(chOps->index(ch));
@@ -275,6 +276,20 @@ IIOAttribute *IIOComponentBuilder::makeAttribute(QObject *parent, const QString 
 		attr->addWriteCapability(new IIOAttributeWriter(m_attrOps, handle, executor));
 	}
 	return attr;
+}
+
+IIOAttribute *IIOComponentBuilder::pickMonitorAttribute(const IIOChannel *chan, const AttrMap &attrs)
+{
+	if(chan->isOutput()) {
+		return nullptr;
+	}
+	for(const char *name : {"raw", "input"}) {
+		IIOAttribute *a = attrs.value(QString::fromLatin1(name));
+		if(a && a->readCapability()) {
+			return a;
+		}
+	}
+	return nullptr;
 }
 
 void IIOComponentBuilder::applyAvailable(const AttrMap &scope, const AttrMap *fallback)
