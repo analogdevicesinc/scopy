@@ -90,7 +90,6 @@ private:
 	void buildTree(QWidget *parent);
 	void expandDefault();
 	void onCurrentChanged(const QModelIndex &proxyIndex);
-	void onClicked(const QModelIndex &proxyIndex);
 	void onExpanded(const QModelIndex &proxyIndex);
 	void onFilterChanged(const QString &text);
 	void selectNode(QObject *node);

@@ -28,7 +28,6 @@
 #include "readpolicy.h"
 #include "sidesplitter.h"
 
-#include <QCursor>
 #include <climits>
 #include <QHeaderView>
 #include <QLabel>
@@ -178,7 +177,8 @@ void DCDebuggerTool::buildTree(QWidget *parent)
 	m_tree = new QTreeView(parent);
 	m_tree->setModel(m_proxy);
 	m_tree->setUniformRowHeights(true);
-	m_tree->setExpandsOnDoubleClick(false);
+	// Nodes open on double click or on their branch arrow; a click only selects.
+	m_tree->setExpandsOnDoubleClick(true);
 	m_tree->setSelectionBehavior(QAbstractItemView::SelectRows);
 	m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
 	m_tree->header()->setStretchLastSection(true);
@@ -190,7 +190,6 @@ void DCDebuggerTool::buildTree(QWidget *parent)
 
 	connect(m_tree->selectionModel(), &QItemSelectionModel::currentChanged, this,
 		[this](const QModelIndex &current) { onCurrentChanged(current); });
-	connect(m_tree, &QTreeView::clicked, this, &DCDebuggerTool::onClicked);
 	connect(m_tree, &QTreeView::expanded, this, &DCDebuggerTool::onExpanded);
 	connect(m_search->getLineEdit(), &QLineEdit::textChanged, this, &DCDebuggerTool::onFilterChanged);
 	connect(m_model, &ComponentTreeModel::rebuilt, this, &DCDebuggerTool::expandDefault);
@@ -324,20 +323,6 @@ void DCDebuggerTool::onCurrentChanged(const QModelIndex &proxyIndex)
 		panel->showAttributesPage();
 	}
 	m_panels->setCurrentWidget(panel);
-}
-
-void DCDebuggerTool::onClicked(const QModelIndex &proxyIndex)
-{
-	// A click on a group row (not on its branch arrow) collapses / expands it.
-	const QModelIndex idx = proxyIndex.siblingAtColumn(ComponentTreeModel::NameColumn);
-	if(!m_model->isGroup(m_proxy->mapToSource(idx))) {
-		return;
-	}
-	const QPoint pos = m_tree->viewport()->mapFromGlobal(QCursor::pos());
-	if(!m_tree->visualRect(proxyIndex).contains(pos)) {
-		return;
-	}
-	m_tree->setExpanded(idx, !m_tree->isExpanded(idx));
 }
 
 void DCDebuggerTool::onExpanded(const QModelIndex &proxyIndex)
