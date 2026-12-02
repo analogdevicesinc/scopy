@@ -58,6 +58,7 @@ private Q_SLOTS:
 	void goToOriginStaysOnTraceWithoutReads();
 	void traceTabHasNoCount();
 	void attributesGroupShowsTheOwnerPanel();
+	void doubleClickExpands();
 
 private:
 	Connection *m_conn = nullptr;
@@ -210,6 +211,40 @@ void TST_ToolTabs::attributesGroupShowsTheOwnerPanel()
 	QCOMPARE(int(m_tool->findChildren<NodePanel *>().size()), panels);
 	QCOMPARE(int(m_tool->findChildren<AttributesSection *>().size()), sections);
 	QCOMPARE(tree->currentIndex(), group);
+}
+
+void TST_ToolTabs::doubleClickExpands()
+{
+	auto *tree = m_tool->tabs()->widget(DCDebuggerTool::ExploreTab)->findChild<QTreeView *>();
+	QAbstractItemModel *model = tree->model();
+	QModelIndex dev;
+	std::function<void(const QModelIndex &)> find = [&](const QModelIndex &parent) {
+		for(int r = 0; r < model->rowCount(parent) && !dev.isValid(); ++r) {
+			const QModelIndex i = model->index(r, 0, parent);
+			if(i.data().toString() == QStringLiteral("dev0")) {
+				dev = i;
+				return;
+			}
+			find(i);
+		}
+	};
+	QTRY_VERIFY((find(QModelIndex()), dev.isValid()));
+	const QModelIndex group = model->index(0, 0, dev); // "Attributes (1)"
+	for(QModelIndex i = dev; i.isValid(); i = i.parent()) {
+		tree->expand(i);
+	}
+	tree->collapse(group);
+	tree->scrollTo(group);
+	QCoreApplication::processEvents();
+	QVERIFY(tree->visualRect(group).isValid());
+	const QPoint at = tree->visualRect(group).center();
+
+	// A click selects without expanding, a double click expands.
+	QTest::mouseClick(tree->viewport(), Qt::LeftButton, {}, at);
+	QCOMPARE(tree->currentIndex(), group);
+	QVERIFY(!tree->isExpanded(group));
+	QTest::mouseDClick(tree->viewport(), Qt::LeftButton, {}, at);
+	QTRY_VERIFY(tree->isExpanded(group));
 }
 
 QTEST_MAIN(TST_ToolTabs)
