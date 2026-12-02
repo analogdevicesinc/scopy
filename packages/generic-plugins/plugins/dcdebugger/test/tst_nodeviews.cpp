@@ -98,6 +98,7 @@ private Q_SLOTS:
 	void sameIdReplacesTheView();
 	void disabledViewIsNotShown();
 	void unregisteredViewIsGone();
+	void infoIsTheLastTab();
 
 private:
 	NodeViewRegistry *reg() const { return NodeViewRegistry::instance(); }
@@ -185,6 +186,20 @@ void TST_NodeViews::unregisteredViewIsGone()
 	reg()->unregisterFactory("custom");
 	QVERIFY(!reg()->factory("custom"));
 	QVERIFY(reg()->factoriesFor(dev, NodeKind::Device).isEmpty());
+}
+
+void TST_NodeViews::infoIsTheLastTab()
+{
+	Context ctx;
+	auto *dev = new Device(&ctx);
+	dev->setObjectName("dev0");
+	makeAttribute(dev, "sampling_frequency", "1000");
+	reg()->registerFactory(std::make_unique<LabelViewFactory>("custom", "Custom"));
+	std::unique_ptr<NodePanel> panel(createNodePanel(dev, NodeKind::Device, "dev0", {}, {}));
+	// Views, then Attributes, then Info; the attributes stay the current tab.
+	QCOMPARE(tabTitles(panel.get()), QStringList({"Custom", "Attributes", "Info"}));
+	auto *tabs = panel->findChild<QTabWidget *>();
+	QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("Attributes"));
 }
 
 QTEST_MAIN(TST_NodeViews)

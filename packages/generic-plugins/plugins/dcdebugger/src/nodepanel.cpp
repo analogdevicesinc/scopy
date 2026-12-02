@@ -674,6 +674,11 @@ NodePanel *scopy::dcdebugger::createNodePanel(QObject *node, NodeKind kind, cons
 		return panel;
 	}
 
+	// The views first: docks are tabbed in the order they are added (views, Attributes, Info).
+	for(NodeViewFactory *factory : NodeViewRegistry::instance()->factoriesFor(node, kind)) {
+		panel->setMainView(factory->title(), factory->create(node, kind, panel));
+	}
+
 	// The direct attributes of the node (or the attribute itself) in their tab; the info tab:
 	// general info, the members (but the attributes) and, for developers, the Qt properties.
 	QList<component::Attribute *> attrs;
@@ -707,9 +712,6 @@ NodePanel *scopy::dcdebugger::createNodePanel(QObject *node, NodeKind kind, cons
 	panel->addInfoSection(props);
 #endif
 
-	for(NodeViewFactory *factory : NodeViewRegistry::instance()->factoriesFor(node, kind)) {
-		panel->setMainView(factory->title(), factory->create(node, kind, panel));
-	}
 	return panel;
 }
 
