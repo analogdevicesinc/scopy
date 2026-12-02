@@ -88,10 +88,12 @@ component::Attribute *addAttr(QObject *owner, const QString &name, const QString
 	return attr;
 }
 
-void addReadOnlyAttr(QObject *owner, const QString &name, const QString &unit, void *resource,
-		     M2kAttributeReader::Getter getter, ICmdExecutor *exec)
+component::Attribute *addReadOnlyAttr(QObject *owner, const QString &name, const QString &unit, void *resource,
+				      M2kAttributeReader::Getter getter, ICmdExecutor *exec)
 {
-	addAttr(owner, name, unit)->addReadCapability(new M2kAttributeReader(resource, std::move(getter), exec));
+	component::Attribute *attr = addAttr(owner, name, unit);
+	attr->addReadCapability(new M2kAttributeReader(resource, std::move(getter), exec));
+	return attr;
 }
 
 void addWriteOnlyAttr(QObject *owner, const QString &name, const QString &unit, void *resource,
@@ -1054,6 +1056,7 @@ component::Channel *addPin(component::Device *dev, M2kDigital *dig, void *resour
 			writePinValue(dig, *state, pin);
 		},
 		exec));
+	chn->setMonitorAttribute(raw);
 
 	component::Attribute *outputMode = addReadWriteAttr(
 		chn, QStringLiteral("output_mode"), QString(), resource,
@@ -1122,6 +1125,7 @@ void addGroup(component::Device *dev, M2kDigital *dig, void *resource, int group
 			}
 		},
 		exec));
+	chn->setMonitorAttribute(value);
 
 	auto *direction = new component::Attribute(chn);
 	direction->setName(QStringLiteral("direction"));
@@ -1344,10 +1348,10 @@ void buildDmm(component::Context *ctx, DMM *dmm, const QString &id, void *resour
 		chn->setLabel(chn->name());
 		chn->setIsOutput(false);
 
-		addReadOnlyAttr(
+		chn->setMonitorAttribute(addReadOnlyAttr(
 			chn, QStringLiteral("value"), unit, resource,
 			[dmm, chnId]() { return QByteArray::number(dmm->readChannel(chnId).value, 'g', 12); },
-			executor);
+			executor));
 	}
 }
 
