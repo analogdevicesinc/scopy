@@ -67,6 +67,8 @@ public:
 	void setAnchor(QWidget *anchor);
 	void setParent(QWidget *parent);
 	void setDraggable(bool draggable);
+	// Opaque, bordered frame around the content, for settings popups
+	void setPopup(bool popup);
 	void setRelative(bool relative);
 	void setRelativeOffset(QPointF offset);
 	void setUpdateVisibility(bool update);
