@@ -34,15 +34,19 @@
 #include <QString>
 #include <QVector>
 
+class QLabel;
 class QWidget;
 
 namespace scopy {
 class CursorController;
 class CursorSettings;
+class InstrumentTemplate;
+class MenuSectionCollapseWidget;
 class PlotAxis;
 class PlotChannel;
 class PlotLegend;
 class PlotWidget;
+class TimeSamplingInfo;
 
 namespace adc {
 
@@ -62,6 +66,19 @@ class SCOPY_CORE_EXPORT AcqPlot : public QObject
 {
 	Q_OBJECT
 public:
+	// The rows createViewSection() builds.
+	enum ViewOption
+	{
+		ViewLabels = 0x01,
+		ViewLegend = 0x02,
+		ViewGrid = 0x04,
+		ViewGraticule = 0x08,
+		ViewBuffers = 0x10,
+		ViewCursors = 0x20,
+		ViewAll = 0x3f,
+	};
+	Q_DECLARE_FLAGS(ViewOptions, ViewOption)
+
 	// The widget comes from createPlotWidget(), which always builds one.
 	AcqPlot(const QString &name, AcqPlotKind kind, quint32 uuid, QWidget *parent = nullptr);
 	~AcqPlot() override;
@@ -125,6 +142,13 @@ public:
 	bool showLegend() const { return m_showLegend; }
 	void setShowLegend(bool on);
 
+	// Held by the widget's PlotScales, which start from the global show_grid /
+	// show_graticule preferences and follow them.
+	bool showGrid() const;
+	void setShowGrid(bool on);
+	bool showGraticule() const;
+	void setShowGraticule(bool on);
+
 	// This plot's own cursors, and the settings page that drives them. Created together
 	// on first use, because CursorController installs four draggable handles and a
 	// readout overlay whether or not they are visible.
@@ -157,14 +181,25 @@ public:
 	// What is drawn now; empty while nothing is.
 	QVector<double> bufferEdges() const;
 
+	// The top-right summary of the acquisition; a rate of 0 is left out as unknown.
+	void setAcqInfo(int samples, double sampleRate, bool running);
+
+	// A VIEW menu section with one switch per row in `rows`, bound both ways to the
+	// toggles above. Any tool showing this plot can put it on a menu page.
+	MenuSectionCollapseWidget *createViewSection(InstrumentTemplate *shell, ViewOptions rows = ViewAll,
+						     QWidget *parent = nullptr);
+
 public Q_SLOTS:
 	void replot();
 
 Q_SIGNALS:
 	void nameChanged(QString name);
+	void channelsChanged();
 	// So a settings page built before the toggle changed elsewhere can follow it.
 	void showLabelsChanged(bool on);
 	void showLegendChanged(bool on);
+	void showGridChanged(bool on);
+	void showGraticuleChanged(bool on);
 	void showCursorsChanged(bool on);
 	void showBufferStartsChanged(bool on);
 
@@ -207,9 +242,14 @@ private:
 	// Attached to the plot on first use; the plot deletes it if it goes first.
 	AcqBufferBand *m_bufferBand{nullptr};
 	const AcqChannel *m_bufferFrom{nullptr};
+	// Owned by the plot widget's PlotInfo.
+	scopy::TimeSamplingInfo *m_samplingInfo{nullptr};
+	QLabel *m_statusInfo{nullptr};
 };
 
 } // namespace adc
 } // namespace scopy
+
+Q_DECLARE_OPERATORS_FOR_FLAGS(scopy::adc::AcqPlot::ViewOptions)
 
 #endif // ACQPLOT_H

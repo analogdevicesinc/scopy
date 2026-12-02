@@ -126,9 +126,6 @@ private:
 	// The add-plot row and its page. One per rail, built by the constructor.
 	void createAddPlotRow();
 	QWidget *createPlotPage(AcqPlot *p, Entry &entry);
-	// The VIEW section on a plot's page: labels, legend, and the cursors switch with the
-	// CursorSettings page it drops down. All per plot, all held by the AcqPlot.
-	QWidget *createViewSection(AcqPlot *p, QWidget *parent);
 
 	QPointer<InstrumentTemplate> m_shell;
 	QPointer<scopy::acq::DataStore> m_store;

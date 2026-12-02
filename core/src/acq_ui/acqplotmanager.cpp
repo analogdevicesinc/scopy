@@ -152,12 +152,7 @@ AcqPlot *AcqPlotManager::addPlot(const QString &name, AcqPlotKind kind)
 	// No sizing is asked for. The dock area splits evenly and the reader drags the
 	// separators; the splitter's old fixed 2:1 could not be recomputed on removal
 	// anyway, so after deleting the first plot it lied.
-	DockWrapperInterface *dock = createDockWrapper(p->name());
-	// Again, explicitly: the KDDW wrapper's constructor sets the title through its own
-	// space-prepending override, so the name it was built with arrives indented twice.
-	dock->setTitle(p->name());
-	dock->setInnerWidget(p->plot());
-	m_dockArea->addDockWrapper(dock, DockableAreaInterface::Direction_BOTTOM);
+	DockWrapperInterface *dock = addDockWrapper(p->plot(), p->name(), DockableAreaInterface::Direction_BOTTOM);
 
 	m_plots.append(p);
 	m_rail->registerPlot(p);
@@ -167,7 +162,9 @@ AcqPlot *AcqPlotManager::addPlot(const QString &name, AcqPlotKind kind)
 	// follows a rename the way the FFT waterfall's does
 	// (src/freq/fftplotcomponent.cpp:128-130).
 	connect(p, &AcqPlot::nameChanged, this, [dock](const QString &n) { dock->setTitle(n); });
+	connect(p, &AcqPlot::channelsChanged, this, &AcqPlotManager::refreshPlotInfo);
 
+	refreshPlotInfo();
 	retargetTriggerHandle();
 	return p;
 }
@@ -220,6 +217,34 @@ void AcqPlotManager::removePlot(quint32 uuid)
 	// marker straight back onto the plot that just went.
 	retargetTriggerHandle();
 	markDirty();
+}
+
+DockWrapperInterface *AcqPlotManager::addDock(QWidget *w, const QString &title, DockableAreaInterface::Direction dir)
+{
+	// A plain holder: the dock layout caps a whole row at its smallest member's maximum
+	// height, so a fixed-height panel docked beside a plot would squash the plot.
+	QWidget *holder = new QWidget();
+	QVBoxLayout *lay = new QVBoxLayout(holder);
+	lay->setContentsMargins(0, 0, 0, 0);
+	lay->addWidget(w);
+	lay->addStretch();
+	DockWrapperInterface *dock = addDockWrapper(holder, title, dir);
+	// Stacked above or below the plots, a panel takes only the height its contents need
+	dock->setFitContentsHeight(dir == DockableAreaInterface::Direction_TOP ||
+				   dir == DockableAreaInterface::Direction_BOTTOM);
+	return dock;
+}
+
+DockWrapperInterface *AcqPlotManager::addDockWrapper(QWidget *w, const QString &title,
+						     DockableAreaInterface::Direction dir)
+{
+	DockWrapperInterface *dock = createDockWrapper(title);
+	// Explicitly: the KDDW wrapper's constructor sets the title through its own
+	// space-prepending override, so the name it was built with arrives indented twice.
+	dock->setTitle(title);
+	dock->setInnerWidget(w);
+	m_dockArea->addDockWrapper(dock, dir);
+	return dock;
 }
 
 // --- channels --------------------------------------------------------------
@@ -538,6 +563,7 @@ void AcqPlotManager::onStarted()
 	}
 	markDirty();
 	m_frameTimer->start();
+	refreshPlotInfo();
 }
 
 void AcqPlotManager::onStopped()
@@ -548,6 +574,7 @@ void AcqPlotManager::onStopped()
 	for(AcqChannel *ch : std::as_const(m_channels)) {
 		ch->onStopped();
 	}
+	refreshPlotInfo();
 	// One final flush, so the last cycle before the stop is not left unpainted.
 	flushIfDirty();
 }
@@ -558,7 +585,33 @@ void AcqPlotManager::flushIfDirty()
 		return;
 	}
 	m_dirty = false;
+	// The rates a producer declares can settle only once data flows (an FFT learns its
+	// input's rate on its first frame), so they are re-read with every frame.
+	refreshPlotInfo();
 	replot();
+}
+
+void AcqPlotManager::refreshPlotInfo()
+{
+	if(m_engine.isNull()) {
+		return;
+	}
+	const int samples = static_cast<int>(m_engine->bufferSize());
+	const bool running = m_engine->isRunning();
+	for(AcqPlot *p : std::as_const(m_plots)) {
+		double rate = 0.0;
+		for(AcqChannel *ch : p->channels()) {
+			if(!ch->isEnabled()) {
+				continue;
+			}
+			const std::optional<scopy::acq::StreamInfo> info = m_engine->streamInfo(ch->key());
+			if(info && info->sampleRate > 0.0) {
+				rate = info->sampleRate;
+				break;
+			}
+		}
+		p->setAcqInfo(samples, rate, running);
+	}
 }
 
 void AcqPlotManager::replot()
