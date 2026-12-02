@@ -19,6 +19,7 @@
  *
  */
 
+#include "attributessection.h"
 #include "componenttreemodel.h"
 #include "dcdebuggertool.h"
 #include "fakestream.h"
@@ -28,7 +29,9 @@
 
 #include <QAbstractProxyModel>
 #include <QLineEdit>
+#include <QLabel>
 #include <QMainWindow>
+#include <QSignalSpy>
 #include <QScrollArea>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -63,6 +66,10 @@ private Q_SLOTS:
 	void noAttributesNoAttributesTab();
 	void generalInfoHelpsTheUser();
 	void membersAreInTheInfoTab();
+	void editorsAreBuiltInSlicesWhileShown();
+	void hiddenSectionBuildsNothing();
+	void readsAskedEarlyApplyLater();
+	void filterAppliesToLaterEditors();
 	void cachedAttributeIsNotReadOnSelection_data();
 	void cachedAttributeIsNotReadOnSelection();
 	void cachedValueIsShown();
@@ -80,7 +87,13 @@ private Q_SLOTS:
 private:
 	static void setMode(const char *mode) { Preferences::set(ReadPolicy::PREF, QString::fromLatin1(mode)); }
 	int totalReads() const { return m_ra->reads + m_rb->reads; }
-	NodePanel *devicePanel() { return createNodePanel(m_dev, NodeKind::Device, "dev", {}, {}); }
+	// Built at once (the editors are otherwise built a few at a time while shown).
+	NodePanel *devicePanel()
+	{
+		NodePanel *panel = createNodePanel(m_dev, NodeKind::Device, "dev", {}, {});
+		panel->finishLoading();
+		return panel;
+	}
 	void showTool();
 	void selectNode(QObject *node);
 	QObject *currentNode() const;
@@ -259,6 +272,89 @@ void TST_NodePanel::membersAreInTheInfoTab()
 	auto *table = members->findChild<QTableWidget *>();
 	QCOMPARE(table->rowCount(), 1); // the attributes have their own tab
 	QCOMPARE(table->item(0, 0)->text(), QStringLiteral("voltage0"));
+	delete panel;
+}
+
+namespace {
+QList<Attribute *> manyAttributes(QObject *parent, int n, QList<FakeAttributeReader *> *readers = nullptr)
+{
+	QList<Attribute *> out;
+	for(int i = 0; i < n; ++i) {
+		FakeAttributeReader *r = nullptr;
+		out.append(makeAttribute(parent, QStringLiteral("attr%1").arg(i), "1", &r));
+		if(readers) {
+			readers->append(r);
+		}
+	}
+	return out;
+}
+} // namespace
+
+void TST_NodePanel::editorsAreBuiltInSlicesWhileShown()
+{
+	QObject owner;
+	const QList<Attribute *> attrs = manyAttributes(&owner, 300);
+	auto *dev = new Device(m_ctx);
+	for(Attribute *a : attrs) {
+		a->setParent(dev);
+	}
+	NodePanel *panel = createNodePanel(dev, NodeKind::Device, "many", {}, {});
+	auto *section = panel->findChild<AttributesSection *>();
+	QVERIFY(section);
+	QCOMPARE(section->count(), 0); // nothing built before it is shown
+	QVERIFY(!panel->isLoaded());
+	QVERIFY(panel->findChild<QLabel *>("attributesLoading"));
+	QSignalSpy loaded(panel, &NodePanel::loaded);
+	panel->show();
+	QVERIFY(QTest::qWaitForWindowExposed(panel));
+	QTRY_VERIFY_WITH_TIMEOUT(panel->isLoaded(), 10000);
+	QCOMPARE(section->count(), 300);
+	QCOMPARE(loaded.count(), 1);
+	QVERIFY(!panel->findChild<QLabel *>("attributesLoading"));
+	delete panel;
+}
+
+void TST_NodePanel::hiddenSectionBuildsNothing()
+{
+	AttributesSection section("Attributes", {m_a, m_b});
+	QTest::qWait(20);
+	QCOMPARE(section.count(), 0);
+	QCOMPARE(section.total(), 2);
+	QSignalSpy loaded(&section, &AttributesSection::loaded);
+	section.finishLoading();
+	QCOMPARE(section.count(), 2);
+	QVERIFY(section.isLoaded());
+	QCOMPARE(loaded.count(), 1);
+}
+
+void TST_NodePanel::readsAskedEarlyApplyLater()
+{
+	setMode(ReadPolicy::EVERY_SELECTION);
+	AttributesSection section("Attributes", {m_a, m_b});
+	section.refresh(); // nothing built yet
+	QCOMPARE(totalReads(), 0);
+	section.finishLoading();
+	// Each widget reads once on its own (lazy loading off), plus the refresh asked earlier.
+	QCOMPARE(m_ra->reads, 2);
+	QCOMPARE(m_rb->reads, 2);
+	section.refresh();
+	QCOMPARE(m_ra->reads, 3);
+}
+
+void TST_NodePanel::filterAppliesToLaterEditors()
+{
+	auto *dev = new Device(m_ctx);
+	manyAttributes(dev, 10);
+	NodePanel *panel = createNodePanel(dev, NodeKind::Device, "many", {}, {});
+	auto *filter = panel->findChild<QLineEdit *>("attributesFilter");
+	QVERIFY(filter);
+	filter->setText("attr1"); // attr1 only (attr10+ do not exist)
+	panel->finishLoading();
+	int visible = 0;
+	for(IIOWidget *w : panel->findChildren<IIOWidget *>()) {
+		visible += w->isVisibleTo(panel) ? 1 : 0;
+	}
+	QCOMPARE(visible, 1);
 	delete panel;
 }
 
