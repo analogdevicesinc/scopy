@@ -76,6 +76,8 @@ public:
 	// The next time the panel is shown it reads nothing (ReadPolicy suppressed), e.g. after a
 	// "go to origin" from the command log selected it while hidden.
 	void setNextShowPassive(bool passive) { m_nextShowPassive = passive; }
+	// Makes the "Attributes" tab (dock) current, if the panel has one.
+	void showAttributesPage();
 	// Every attribute editor is built (they are built a few at a time while shown).
 	bool isLoaded() const;
 	// Builds the remaining attribute editors now.

@@ -263,6 +263,22 @@ void NodePanel::showDefaultPage()
 #endif
 }
 
+void NodePanel::showAttributesPage()
+{
+	if(m_tabs) {
+		if(m_attrPage) {
+			m_tabs->setCurrentWidget(m_attrPage);
+		}
+		return;
+	}
+#ifdef USE_KDDOCKWIDGETS
+	if(auto *dock = dynamic_cast<KDDockWidgets::QtWidgets::DockWidget *>(m_attrDock)) {
+		dock->setAsCurrentTab();
+		dock->raise();
+	}
+#endif
+}
+
 void NodePanel::addSection(QWidget *section)
 {
 	auto *lay = static_cast<QVBoxLayout *>(page(false)->widget()->layout());
