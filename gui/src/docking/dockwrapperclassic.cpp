@@ -47,4 +47,9 @@ void DockWrapper::setActivated(bool isActivated) { setVisible(isActivated); }
 
 void DockWrapper::setTitle(const QString &title) { setWindowTitle(title); }
 
+void DockWrapper::setFitContentsHeight(bool fit)
+{
+	setSizePolicy(QSizePolicy::Preferred, fit ? QSizePolicy::Maximum : QSizePolicy::Preferred);
+}
+
 #include "moc_dockwrapperclassic.cpp"
