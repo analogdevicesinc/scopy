@@ -95,9 +95,12 @@ Q_SIGNALS:
 	void pathSelected(QObject *node);
 	// The last attribute editor was built.
 	void loaded();
+	// The Info page (tab or dock) was shown: its sections update from cached values.
+	void infoShown();
 
 protected:
 	void showEvent(QShowEvent *event) override;
+	bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
 	QPointer<QObject> m_node;
