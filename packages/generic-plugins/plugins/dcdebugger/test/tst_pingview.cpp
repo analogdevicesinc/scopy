@@ -128,6 +128,7 @@ private Q_SLOTS:
 	void lostShownOnlyWhenLost();
 	void survivesPingDestruction();
 	void nodePanelHasPingTab();
+	void ownerGetsThePingTab();
 	void nodePanelRefreshInPathRow();
 };
 
@@ -343,6 +344,18 @@ void TST_PingView::nodePanelHasPingTab()
 	auto *tabs = panel->findChild<QTabWidget *>();
 	QVERIFY(tabs);
 	QCOMPARE(tabs->tabText(0), QStringLiteral("Ping"));
+	delete panel;
+}
+
+void TST_PingView::ownerGetsThePingTab()
+{
+	// Pings are no tree nodes: their owner (the connection) shows the view, the Info tab lists it.
+	QObject owner;
+	auto *p = new FakePing(&owner);
+	NodePanel *panel = createNodePanel(&owner, NodeKind::Connection, "conn", {}, {});
+	QCOMPARE(panel->findChild<PingView *>()->ping(), p);
+	QCOMPARE(panel->viewTitles(), QStringList({"Ping"}));
+	QVERIFY(panel->findChild<QWidget *>("capabilitiesSection"));
 	delete panel;
 }
 

@@ -62,6 +62,7 @@ void ComponentTreeModel::clearTree()
 	m_watchers = nullptr;
 	m_objects.clear();
 	m_items.clear();
+	m_owners.clear();
 	removeRows(0, rowCount());
 }
 
@@ -143,6 +144,11 @@ void ComponentTreeModel::addChildren(QStandardItem *item, QObject *obj)
 	for(QObject *child : obj->children()) {
 		const NodeKind kind = ComponentNode::kindOf(child);
 		if(kind == NodeKind::Hidden) {
+			continue;
+		}
+		if(ComponentNode::isCapability(kind)) {
+			// Shown in the owner's Info tab; its commands lead to the owner.
+			m_owners.append({child, item});
 			continue;
 		}
 		const QString name = ComponentNode::groupOf(child, kind);
@@ -245,7 +251,20 @@ QList<QObject *> ComponentTreeModel::childObjects(const QModelIndex &index) cons
 QModelIndex ComponentTreeModel::indexOf(const QObject *obj) const
 {
 	QStandardItem *item = m_items.value(obj);
+	if(!item) {
+		item = ownerOf(obj);
+	}
 	return item ? item->index() : QModelIndex();
+}
+
+QStandardItem *ComponentTreeModel::ownerOf(const QObject *capability) const
+{
+	for(const auto &o : m_owners) {
+		if(o.first && o.first.data() == capability) {
+			return o.second;
+		}
+	}
+	return nullptr;
 }
 
 QModelIndex ComponentTreeModel::indexOfOrigin(const QString &path, const QString &backendId, quintptr object) const
@@ -264,6 +283,13 @@ QModelIndex ComponentTreeModel::indexOfOrigin(const QString &path, const QString
 		const QObject *obj = it.value().data();
 		if(obj && matches(obj)) {
 			return it.key()->index();
+		}
+	}
+	// A capability's command (ping, trigger, register): its owner.
+	for(const auto &o : m_owners) {
+		const QObject *obj = o.first.data();
+		if(obj && (quintptr(obj) == object || matches(obj))) {
+			return o.second->index();
 		}
 	}
 	return {};
