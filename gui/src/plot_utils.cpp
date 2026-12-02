@@ -35,6 +35,7 @@ PrefixFormatter::PrefixFormatter(const vector<pair<QString, double>> &prefixes, 
 	: QObject(parent)
 	, m_prefixes(prefixes)
 	, m_twoDecimalMode(false)
+	, m_trimZeroes(false)
 {
 	m_defaultPrefixIndex = find_if(m_prefixes.begin(), m_prefixes.end(),
 				       [](const pair<QString, double> &element) { return element.second == 1E0; }) -
