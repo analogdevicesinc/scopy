@@ -92,7 +92,7 @@ void FFTMarkerController::computeImageMarkers()
 	m_markerInfo.append(imag);
 }
 
-void FFTMarkerController::computeSingleToneMarkers()
+void FFTMarkerController::computeHarmonicMarkers()
 {
 	auto data = m_ch->m_ch->chData();
 	m_markerInfo.clear();
@@ -145,11 +145,10 @@ void FFTMarkerController::computePeaks()
 		  [](const PeakInfo a, const PeakInfo b) { return a.y > b.y; });
 }
 
-void FFTMarkerController::initFixedMarker()
+void FFTMarkerController::initManualMarkers()
 {
-	this->cacheMarkerInfo();
 	for(int i = 0; i < m_nrOfMarkers; i++) {
-		double initX = this->popCacheMarkerInfo();
+		double initX = manualMarkerStartX(i);
 		MarkerInfo mi = {.name = QString("F") + QString::number(i), .marker = m_markers[i], .peak = {initX, 0}};
 		this->m_markerInfo.append(mi);
 		PlotAxisHandle *handle =
@@ -158,10 +157,8 @@ void FFTMarkerController::initFixedMarker()
 			m_markerInfo[i].peak.x = v;
 			computeMarkers();
 		});
-		this->m_fixedHandles.append(handle);
+		this->m_manualHandles.append(handle);
 
 		handle->setPositionSilent(initX);
 	}
-
-	this->setFixedHandleVisible(this->m_handlesVisible);
 }
