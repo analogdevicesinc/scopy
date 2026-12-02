@@ -45,6 +45,10 @@ public:
 	virtual void load(QSettings &settings);
 	virtual void save(QSettings &settings);
 
+protected:
+	// Throws a JS Error; return right after.
+	void fail(const QString &function, int errnum, const QString &message);
+
 private:
 	template <typename T>
 	void save(QSettings &settings, const QString &prop, const QList<T> &list);
