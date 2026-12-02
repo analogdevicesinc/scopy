@@ -42,8 +42,8 @@ MarkerMenuControls buildMarkerMenu(QWidget *parent, bool withImage)
 
 	c.typeCombo = new MenuCombo("Marker Type", c.section);
 	c.typeCombo->combo()->addItem("Peak", PlotMarkerController::MC_PEAK);
-	c.typeCombo->combo()->addItem("Fixed", PlotMarkerController::MC_FIXED);
-	c.typeCombo->combo()->addItem("Single Tone", PlotMarkerController::MC_SINGLETONE);
+	c.typeCombo->combo()->addItem("Fixed", PlotMarkerController::MC_MANUAL);
+	c.typeCombo->combo()->addItem("Single Tone", PlotMarkerController::MC_HARMONICS);
 	if(withImage) {
 		c.typeCombo->combo()->addItem("Image", PlotMarkerController::MC_IMAGE);
 	}

@@ -305,7 +305,7 @@ QWidget *GRFFTChannelComponent::createMarkerMenu(QWidget *parent)
 
 	MenuOnOffSwitch *fixedMarkerEditBtn = c.fixedEditSwitch;
 	connect(fixedMarkerEditBtn->onOffswitch(), &QAbstractButton::toggled, this,
-		[this](bool b) { m_fftPlotComponentChannel->markerController()->setFixedHandleVisible(b); });
+		[this](bool b) { m_fftPlotComponentChannel->markerController()->setManualHandleVisible(b); });
 
 	connect(c.countSpin, &MenuSpinbox::valueChanged, this, [this](double cnt) {
 		m_fftPlotComponentChannel->markerController()->setNrOfMarkers(cnt);
@@ -317,12 +317,12 @@ QWidget *GRFFTChannelComponent::createMarkerMenu(QWidget *parent)
 			if(b) {
 				auto markerType = static_cast<PlotMarkerController::MarkerTypes>(
 					c.typeCombo->combo()->currentData().toInt());
-				m_fftPlotComponentChannel->markerController()->setFixedHandleVisible(
-					markerType == PlotMarkerController::MC_FIXED &&
+				m_fftPlotComponentChannel->markerController()->setManualHandleVisible(
+					markerType == PlotMarkerController::MC_MANUAL &&
 					fixedMarkerEditBtn->onOffswitch()->isChecked());
 				m_fftPlotComponentChannel->markerController()->setMarkerType(markerType);
 			} else {
-				m_fftPlotComponentChannel->markerController()->setFixedHandleVisible(false);
+				m_fftPlotComponentChannel->markerController()->setManualHandleVisible(false);
 				m_fftPlotComponentChannel->markerController()->setMarkerType(
 					PlotMarkerController::MC_NONE);
 			}
@@ -332,18 +332,18 @@ QWidget *GRFFTChannelComponent::createMarkerMenu(QWidget *parent)
 		[this, c, fixedMarkerEditBtn](int idx) {
 			auto markerType = static_cast<PlotMarkerController::MarkerTypes>(
 				c.typeCombo->combo()->currentData().toInt());
-			if(markerType == PlotMarkerController::MC_SINGLETONE) {
+			if(markerType == PlotMarkerController::MC_HARMONICS) {
 				c.countSpin->setMinValue(2);
 				if(c.countSpin->value() < 2)
 					c.countSpin->setValue(2);
 			} else {
 				c.countSpin->setMinValue(0);
 			}
-			m_fftPlotComponentChannel->markerController()->setFixedHandleVisible(
-				markerType == PlotMarkerController::MC_FIXED &&
+			m_fftPlotComponentChannel->markerController()->setManualHandleVisible(
+				markerType == PlotMarkerController::MC_MANUAL &&
 				fixedMarkerEditBtn->onOffswitch()->isChecked());
 			m_fftPlotComponentChannel->markerController()->setMarkerType(markerType);
-			fixedMarkerEditBtn->setVisible(markerType == PlotMarkerController::MC_FIXED);
+			fixedMarkerEditBtn->setVisible(markerType == PlotMarkerController::MC_MANUAL);
 		});
 
 	return c.section;
