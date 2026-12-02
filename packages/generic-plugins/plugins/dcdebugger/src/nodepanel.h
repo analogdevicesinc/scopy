@@ -32,6 +32,7 @@
 #include <QWidget>
 
 class QLabel;
+class QScrollArea;
 class QTableWidget;
 class QTabWidget;
 class QVBoxLayout;
@@ -45,8 +46,9 @@ class MenuSectionCollapseWidget;
 namespace scopy::dcdebugger {
 class DCDebugger_API;
 
-// Control widget shown right of the tree for the selected node. Built from sections; the
-// per-kind sections are added by createNodePanel().
+// Control widget shown right of the tree for the selected node, as tabs: the main views, then
+// "Attributes" (only when the node has some) and "Info" (general info, members, capabilities).
+// Built by createNodePanel().
 class NodePanel : public QWidget
 {
 	Q_OBJECT
@@ -59,11 +61,13 @@ public:
 
 	QObject *node() const { return m_node; }
 	NodeKind kind() const { return m_kind; }
+	// A section of the "Attributes" tab (created with the first one).
 	void addSection(QWidget *section);
-	// Puts `view` in a tab before the "Attributes" tab the sections move to; the attributes stay
-	// the current tab. May be called once per view. With docking (KDDockWidgets) every
-	// view and the attributes are docks instead, tabbed at first: they can be split side by side
-	// or floated.
+	// A section of the "Info" tab (created with the first one).
+	void addInfoSection(QWidget *section);
+	// Puts `view` in a tab before "Attributes" / "Info"; the attributes (else the info) stay the
+	// current tab. May be called once per view. With docking (KDDockWidgets) every view and page
+	// is a dock instead, tabbed at first: they can be split side by side or floated.
 	void setMainView(const QString &title, QWidget *view);
 	// Titles of the main views, in the order they were added.
 	QStringList viewTitles() const { return m_viewTitles; }
@@ -92,18 +96,41 @@ private:
 	NodeKind m_kind;
 	QString m_path; // "ip:192.168.2.1/iio/cf-ad9361-lpc", for the dock titles
 	QVBoxLayout *m_layout;
-	QWidget *m_sectionsArea;
 	QTabWidget *m_tabs = nullptr;
 	DockableAreaInterface *m_area = nullptr;
-	QList<DockWrapperInterface *> m_docks; // the attributes first, then the views
+	QList<DockWrapperInterface *> m_docks; // in the order they were added
 	QStringList m_viewTitles;
-	QVBoxLayout *m_sections;
+	// The "Attributes" and "Info" pages: a scrolled column of sections each.
+	QScrollArea *m_attrPage = nullptr;
+	QScrollArea *m_infoPage = nullptr;
+	DockWrapperInterface *m_attrDock = nullptr;
+	DockWrapperInterface *m_infoDock = nullptr;
 	bool m_nextShowPassive = false;
 
-	void addDock(const QString &title, QWidget *widget);
+	QScrollArea *page(bool info);
+	void addPage(const QString &title, QWidget *widget, int index);
+	void showDefaultPage();
+	DockWrapperInterface *addDock(const QString &title, QWidget *widget);
 };
 
-// Q_PROPERTY values (+ class and tags) of one component, read from its metaobject.
+// What a user wants to know about a node, by kind: its identity (name, label, id, uri, backend),
+// direction / access / unit, state and how many children of each kind it has.
+class GeneralInfoSection : public QWidget
+{
+	Q_OBJECT
+public:
+	GeneralInfoSection(QObject *node, NodeKind kind, QWidget *parent = nullptr);
+	void refresh();
+	// The rows shown: {label, value}.
+	static QList<QStringList> rowsOf(QObject *node, NodeKind kind);
+
+private:
+	QPointer<QObject> m_node;
+	NodeKind m_kind;
+	QTableWidget *m_table;
+};
+
+// Q_PROPERTY values (+ class) of one component, read from its metaobject; for developers.
 class PropertiesSection : public QWidget
 {
 	Q_OBJECT
