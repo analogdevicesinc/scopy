@@ -345,9 +345,16 @@ void TST_RawGeneratorView::singlePushesOnce()
 	cyclic->onOffswitch()->setChecked(false);
 	QVERIFY(single->isEnabled());
 	m_view->samples()->setColumns({{1, 2}, {3, 4}});
+	// The fake stream completes at once: Run is checked while the push runs, not after it.
+	bool runEnabledWhilePushing = true;
+	connect(m_view->generation(), &StreamGeneration::runningChanged, this, [&](bool running) {
+		if(running) {
+			runEnabledWhilePushing = run->isEnabled();
+		}
+	});
 	single->setChecked(true);
-	QVERIFY(!run->isEnabled());
 	QTRY_VERIFY(!single->isChecked());
+	QVERIFY(!runEnabledWhilePushing);
 	QCOMPARE(m_stream->pushes, 1);
 	QVERIFY(!m_stream->lastPushCyclic);
 	QVERIFY(run->isEnabled());
