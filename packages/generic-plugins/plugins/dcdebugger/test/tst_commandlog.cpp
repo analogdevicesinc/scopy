@@ -423,7 +423,7 @@ void TST_CommandLog::logSwitchFollowsMonitor()
 	FakeLink link(QStringLiteral("ip:a"));
 	auto *monitor = link.monitor();
 	CommandLogView view;
-	QCOMPARE(view.logSwitch()->label()->text(), QStringLiteral("Log commands"));
+	QCOMPARE(view.logSwitch()->label()->text(), QStringLiteral("Enable"));
 	// Unbound: nothing to switch.
 	QVERIFY(!view.logSwitch()->isEnabled());
 	QVERIFY(!logToggle(view)->isChecked());

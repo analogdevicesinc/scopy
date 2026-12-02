@@ -119,7 +119,7 @@ CommandLogView::CommandLogView(QWidget *parent)
 	paneLay->addWidget(m_tool);
 
 	// Top left: "Log commands" over "Follow", then the status; the actions on the right.
-	m_log = new MenuOnOffSwitch("Log commands", this);
+	m_log = new MenuOnOffSwitch("Enable", this);
 	m_log->setToolTip("Record the library calls of every command of this connection");
 	m_log->setEnabled(false); // until a monitor is bound
 	m_follow = new MenuOnOffSwitch("Follow", this);
