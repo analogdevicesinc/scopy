@@ -47,7 +47,8 @@ namespace scopy::dcdebugger {
 class DCDebugger_API;
 
 // Control widget shown right of the tree for the selected node, as tabs: the main views, then
-// "Attributes" (only when the node has some) and "Info" (general info, members, capabilities).
+// "Attributes" (only when the node has some) and "Info" (general info and members, always;
+// capabilities when there are some; Qt properties in dev mode).
 // Built by createNodePanel().
 class SCOPY_DCDEBUGGER_EXPORT NodePanel : public QWidget
 {
@@ -131,13 +132,19 @@ class GeneralInfoSection : public QWidget
 	Q_OBJECT
 public:
 	GeneralInfoSection(QObject *node, NodeKind kind, QWidget *parent = nullptr);
+	// A group of the tree (no component of its own): its name and how many members it has.
+	GeneralInfoSection(const QString &group, int members, QWidget *parent = nullptr);
 	void refresh();
 	// The rows shown: {label, value}.
 	static QList<QStringList> rowsOf(QObject *node, NodeKind kind);
 
 private:
+	void build();
+
 	QPointer<QObject> m_node;
 	NodeKind m_kind;
+	QString m_group;
+	int m_members = 0;
 	QTableWidget *m_table;
 };
 
