@@ -31,6 +31,7 @@ set(DCDEBUGGER_TESTS
     channelmonitorview
     commandlog
     pingview
+    triggerview
     nodepanel
     nodeviews
     tooltabs
