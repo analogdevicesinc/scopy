@@ -26,6 +26,7 @@
 #include "nodeviewregistry.h"
 #include "ping/pingview.h"
 #include "registers/registerview.h"
+#include "trigger/triggerview.h"
 
 #include <component/inputstream.h>
 #include <component/outputstream.h>
@@ -102,6 +103,24 @@ public:
 	QWidget *create(QObject *node, NodeKind, NodePanel *panel) override { return new RegisterView(node, panel); }
 };
 
+class TriggerViewFactory : public NodeViewFactory
+{
+public:
+	QString id() const override { return QStringLiteral("trigger"); }
+	QString title() const override { return QStringLiteral("Trigger"); }
+	bool supports(QObject *node, NodeKind kind) const override
+	{
+		return kind == NodeKind::Device && TriggerView::triggerableOf(node);
+	}
+	QWidget *create(QObject *node, NodeKind, NodePanel *panel) override
+	{
+		auto *view = new TriggerView(TriggerView::triggerableOf(node), panel);
+		QObject::connect(panel, &NodePanel::refreshRequested, view, &TriggerView::refresh);
+		QObject::connect(panel, &NodePanel::selected, view, &TriggerView::refresh);
+		return view;
+	}
+};
+
 } // namespace
 
 void scopy::dcdebugger::registerBuiltinNodeViews(NodeViewRegistry *registry)
@@ -112,4 +131,5 @@ void scopy::dcdebugger::registerBuiltinNodeViews(NodeViewRegistry *registry)
 	registry->registerFactory(std::make_unique<PingViewFactory>(), 100);
 	registry->registerFactory(std::make_unique<ChannelMonitorViewFactory>(), 45);
 	registry->registerFactory(std::make_unique<RegisterViewFactory>(), 40);
+	registry->registerFactory(std::make_unique<TriggerViewFactory>(), 10);
 }
