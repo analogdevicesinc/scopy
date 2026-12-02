@@ -186,9 +186,9 @@ void ScriptingTool::evaluateCode(QString code)
 	QJSValue val = ScopyJS::GetInstance()->engine()->evaluate(code, "");
 	int ret = EXIT_SUCCESS;
 	if(val.isError()) {
-		qWarning(CAT_SCRIPTINGTOOL) << "Exception:" << val.toString();
+		qWarning(CAT_SCRIPTINGTOOL).noquote() << "Exception:" << ScopyJS::errorText(val);
 		ret = EXIT_FAILURE;
-		output += timestamp + ": Exception:" + val.toString();
+		output += timestamp + ": Exception: " + ScopyJS::errorText(val);
 	} else if(!val.isUndefined()) {
 		qWarning(CAT_SCRIPTINGTOOL) << val.toString();
 		output += timestamp + ": " + val.toString();
