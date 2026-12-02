@@ -46,10 +46,10 @@ class MenuSectionCollapseWidget;
 namespace scopy::dcdebugger {
 class DCDebugger_API;
 
-// Control widget shown right of the tree for the selected node, as tabs: the main views, then
-// "Attributes" (only when the node has some) and "Info" (general info and members, always;
-// capabilities when there are some; Qt properties in dev mode).
-// Built by createNodePanel().
+// Control widget shown right of the tree for the selected node, as tabs: one per NodeViewFactory
+// that supports the node, in registry order (the views, "Attributes" only when the node has some,
+// "Info": general info and members, always; capabilities when there are some; Qt properties in
+// dev mode); the first one is current. Built by createNodePanel().
 class SCOPY_DCDEBUGGER_EXPORT NodePanel : public QWidget
 {
 	Q_OBJECT
@@ -57,20 +57,19 @@ class SCOPY_DCDEBUGGER_EXPORT NodePanel : public QWidget
 
 public:
 	NodePanel(QObject *node, NodeKind kind, const QString &title, const QList<PathTitle::Segment> &path,
-		  QWidget *parent = nullptr);
+		  const QList<QObject *> &childNodes = {}, QWidget *parent = nullptr);
 	~NodePanel() override;
 
 	QObject *node() const { return m_node; }
 	NodeKind kind() const { return m_kind; }
-	// A section of the "Attributes" tab (created with the first one).
-	void addSection(QWidget *section);
-	// A section of the "Info" tab (created with the first one).
-	void addInfoSection(QWidget *section);
-	// Puts `view` in a tab before "Attributes" / "Info"; the attributes (else the info) stay the
-	// current tab. May be called once per view. With docking (KDDockWidgets) every view and page
-	// is a dock instead, tabbed at first: they can be split side by side or floated.
+	QString title() const { return m_title; }
+	// The node's children in the tree (a group's members).
+	QList<QObject *> childNodes() const;
+	// Puts `view` in the next tab; the first tab stays current. May be called once per view.
+	// With docking (KDDockWidgets) every view is a dock instead, tabbed at first: they can be
+	// split side by side or floated.
 	void setMainView(const QString &title, QWidget *view);
-	// Titles of the main views, in the order they were added.
+	// Titles of the views (tabs), in the order they were added.
 	QStringList viewTitles() const { return m_viewTitles; }
 	// Stops the acquisitions / generations of the panel, docked or floating.
 	void shutdown();
@@ -106,22 +105,20 @@ protected:
 private:
 	QPointer<QObject> m_node;
 	NodeKind m_kind;
+	QString m_title;
+	QList<QPointer<QObject>> m_childNodes;
 	QString m_path; // "ip:192.168.2.1/iio/cf-ad9361-lpc", for the dock titles
 	QVBoxLayout *m_layout;
 	QTabWidget *m_tabs = nullptr;
 	DockableAreaInterface *m_area = nullptr;
 	QList<DockWrapperInterface *> m_docks; // in the order they were added
+	QList<QWidget *> m_pages;	       // the tabs (docks), in order
 	QStringList m_viewTitles;
-	// The "Attributes" and "Info" pages: a scrolled column of sections each.
-	QScrollArea *m_attrPage = nullptr;
-	QScrollArea *m_infoPage = nullptr;
-	DockWrapperInterface *m_attrDock = nullptr;
-	DockWrapperInterface *m_infoDock = nullptr;
 	bool m_nextShowPassive = false;
 
-	QScrollArea *page(bool info);
-	void addPage(const QString &title, QWidget *widget, int index);
-	void showDefaultPage();
+	// The tab (dock) index of the page named `objectName` (the "Attributes" / "Info" pages), or -1.
+	int tabOf(const QString &objectName) const;
+	void showFirstPage();
 	DockWrapperInterface *addDock(const QString &title, QWidget *widget);
 };
 
@@ -178,6 +175,13 @@ private:
 SCOPY_DCDEBUGGER_EXPORT NodePanel *createNodePanel(QObject *node, NodeKind kind, const QString &title,
 						   const QList<PathTitle::Segment> &path,
 						   const QList<QObject *> &children, QWidget *parent = nullptr);
+
+// The panel's own pages (the "attributes" / "info" view factories), a scrolled column of
+// sections each ("nodePanelAttributes" / "nodePanelInfo"). The attributes of the node (of a group
+// made only of attributes), nullptr without any; the info: general info, the members (but the
+// attributes), the capabilities and, for developers, the Qt properties.
+QWidget *createAttributesPage(QObject *node, NodeKind kind, NodePanel *panel);
+QWidget *createInfoPage(QObject *node, NodeKind kind, NodePanel *panel);
 
 QString variantToString(const QVariant &v);
 
