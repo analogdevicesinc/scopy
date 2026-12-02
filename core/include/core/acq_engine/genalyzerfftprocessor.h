@@ -28,10 +28,10 @@
 #include "processorblock.h"
 
 #include <cgenalyzer.h>
-#include <cgenalyzer_simplified_beta.h>
 
 #include <atomic>
 #include <mutex>
+#include <string>
 #include <vector>
 
 namespace scopy {
@@ -137,6 +137,8 @@ public:
 	// Window function applied by gn_fft/gn_rfft and by the analysis config.
 	GnWindow window() const;
 	void setWindow(GnWindow w);
+	// Equivalent noise bandwidth of the window, in bins.
+	static double enbwBins(GnWindow w);
 
 	// Real-mode dBFS reference: what a full-scale sinusoid measures. Ignored in
 	// complex mode, where gn_fft has no scaling argument.
@@ -162,6 +164,7 @@ public Q_SLOTS:
 	void setConfig(const scopy::acq::GenalyzerConfig &cfg);
 
 Q_SIGNALS:
+	// genalyzer's keys, plus "thd" in dBc when harmonics are analysed.
 	void analysisReady(const scopy::acq::GenalyzerResultsSnapshot &results);
 	void analysisFailed(const QString &reason);
 
@@ -213,15 +216,12 @@ private:
 	FFTMode m_lastModeForAxis{FFTMode::Complex};
 	// navg the staging buffers were last sized for; a change means resize.
 	int m_sizedForNavg{1};
-	// Frames the last transform actually averaged, which is below navg while the
-	// chunk history fills. The analysis config is built from it, so a change
-	// invalidates that config.
-	int m_configuredFrames{0};
 
-	// Analysis state
+	// Analysis state. genalyzer keeps its analysis objects in one process-wide map,
+	// so the key is unique per block; m_faConfigured says whether it is in the map.
 	GenalyzerConfig m_cfg;
-	gn_config m_gnConfig{nullptr}; // for auto-analysis
-	char *m_faKey{nullptr};	       // for fixed-tone analysis
+	const std::string m_faKey;
+	bool m_faConfigured{false};
 	GenalyzerResultsSnapshot m_lastResults;
 
 	// fftw3 (used internally by genalyzer) must not be called concurrently.
@@ -240,10 +240,8 @@ private:
 	int runComplexFFT(const QVector<float> &iSamples, const QVector<float> &qSamples, int navg);
 	int runRealFFT(const QVector<float> &samples, int navg);
 
-	void cleanupAutoConfig();
-	void cleanupFaConfig();
-	int configureAutoAnalysis();
-	int configureFixedToneAnalysis();
+	void dropAnalysisConfig();
+	int configureAnalysis();
 	void performAnalysis(FFTMode mode);
 
 	void publishResults(size_t results_size, char **rkeys, double *rvalues);

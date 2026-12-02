@@ -27,6 +27,7 @@ setup_scopy_tests(
 	pluginrepository
 	acqchanneldelete
 	acquisitionerrors
+	genalyzerfftprocessor
 )
 
 # test_translationsrepository
