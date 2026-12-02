@@ -26,7 +26,7 @@
 #include "plot_utils.hpp"
 #include "plotaxishandle.h"
 #include "qboxlayout.h"
-#include "qtextedit.h"
+#include <QLabel>
 #include "qwidget.h"
 #include "utils.h"
 #include <QObject>
@@ -37,6 +37,7 @@
 namespace scopy {
 
 class PlotComponentChannel;
+class MarkerLabel;
 class SCOPY_GUI_EXPORT PlotMarkerController : public QObject
 {
 	Q_OBJECT
@@ -45,8 +46,8 @@ public:
 	{
 		MC_NONE,
 		MC_PEAK,
-		MC_FIXED,
-		MC_SINGLETONE,
+		MC_MANUAL,
+		MC_HARMONICS,
 		MC_IMAGE
 	} MarkerTypes;
 
@@ -84,8 +85,8 @@ public Q_SLOTS:
 	void setAxes(QwtAxisId x, QwtAxisId y);
 	void setPlot(QwtPlot *);
 	void setComplex(bool b);
-	void setFixedHandleVisible(bool b);
-	void setFixedMarkerFrequency(int idx, double freq);
+	void setManualHandleVisible(bool b);
+	void setManualMarkerFrequency(int idx, double freq);
 
 Q_SIGNALS:
 	void markerInfoUpdated();
@@ -94,10 +95,10 @@ Q_SIGNALS:
 protected:
 	virtual int findPeakNearIdx(int idx, int range) = 0;
 	virtual void computeImageMarkers() = 0;
-	virtual void computeSingleToneMarkers() = 0;
+	virtual void computeHarmonicMarkers() = 0;
 	virtual void computePeaks() = 0;
-	virtual void initFixedMarker() = 0;
-	// The curve's value under a fixed marker. The default reads the PlotComponentChannel
+	virtual void initManualMarkers() = 0;
+	// The curve's value under a manual marker. The default reads the PlotComponentChannel
 	// this controller was built on; a controller built without one overrides it.
 	virtual double valueAt(double x);
 
@@ -111,18 +112,20 @@ protected:
 	QList<MarkerInfo> m_markerInfo;
 	QList<PeakInfo> m_peakInfo;
 	QList<PeakInfo> m_sortedPeakInfo;
-	QList<PlotAxisHandle *> m_fixedHandles;
+	QList<PlotAxisHandle *> m_manualHandles;
 
-	void cacheMarkerInfo();
-	double popCacheMarkerInfo();
-	bool m_handlesVisible;
+	// Where manual marker i starts: its previous position, else the i-th highest peak, else spread over the view
+	double manualMarkerStartX(int i);
 
 private:
-	void deinitFixedMarker();
+	void rebuildMarkers();
+	void cacheMarkerInfo();
+	void updateHandlesVisible();
 	void computePeakMarkers();
-	void computeFixedMarkerFrequency();
+	void computeManualMarkers();
 
 	bool m_enabled;
+	bool m_handlesVisible;
 
 	QList<double> m_markerCache;
 
@@ -144,12 +147,17 @@ public Q_SLOTS:
 	void deleteChannel(QString name);
 	void updateChannel(QString, QList<PlotMarkerController::MarkerInfo>);
 	int markerCount();
+	void setYUnit(const QString &unit);
+	// Shows every marker after the first relative to the first one
+	void setDelta(bool delta);
 
 private:
 	QScrollArea *m_scrollArea;
 	QWidget *m_panel;
 	QHBoxLayout *m_panelLayout;
-	QMap<QString, QWidget *> m_map;
+	QMap<QString, MarkerLabel *> m_map;
+	QString m_yUnit{"dBFS"};
+	bool m_delta{false};
 };
 
 class SCOPY_GUI_EXPORT MarkerLabel : public QWidget
@@ -161,12 +169,11 @@ public:
 	MarkerLabel(QString name, QPen c, QWidget *parent = nullptr);
 	~MarkerLabel();
 	QString name();
-	void updateInfo(QList<PlotMarkerController::MarkerInfo> m);
+	void updateInfo(const QList<PlotMarkerController::MarkerInfo> &m, const QString &yUnit, bool delta);
 
 private:
-	QVBoxLayout *m_lay;
 	QString m_name;
-	QTextEdit *m_txt;
+	QLabel *m_txt;
 	MetricPrefixFormatter *m_mpf;
 };
 } // namespace scopy

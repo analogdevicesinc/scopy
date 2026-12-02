@@ -43,9 +43,9 @@ public:
 protected:
 	int findPeakNearIdx(int idx, int range) override;
 	void computeImageMarkers() override;
-	void computeSingleToneMarkers() override;
+	void computeHarmonicMarkers() override;
 	void computePeaks() override;
-	void initFixedMarker() override;
+	void initManualMarkers() override;
 
 private:
 	FFTPlotComponentChannel *m_ch;
