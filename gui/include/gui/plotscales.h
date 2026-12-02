@@ -43,10 +43,15 @@ public:
 	void setGridEn(bool en);
 	bool getGridEn();
 
+	// Also hides the margin scales while on, which would otherwise draw over it.
 	void setGraticuleEn(bool en);
 	bool getGraticuleEn();
 
 	void setAxes(QwtAxisId x, QwtAxisId y);
+
+Q_SIGNALS:
+	void gridEnChanged(bool en);
+	void graticuleEnChanged(bool en);
 
 protected:
 	void initGrid();

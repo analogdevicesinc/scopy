@@ -22,42 +22,58 @@
 #ifndef GENALYZERPANEL_H
 #define GENALYZERPANEL_H
 
+#include "plot_utils.hpp"
 #include "scopy-gui_export.h"
 #include "utils.h"
 
-#include <QGridLayout>
-#include <QScrollBar>
-#include <QWidget>
-#include <QLabel>
-#include <QPen>
-#include <QScrollArea>
-#include <QHBoxLayout>
-#include <QVBoxLayout>
 #include <QColor>
+#include <QMap>
+#include <QStringList>
 #include <QTableWidget>
-#include <QDockWidget>
-#include <QMainWindow>
+#include <QVBoxLayout>
+#include <QVector>
+#include <QWidget>
 
 namespace scopy {
 
+// How a results view shows one genalyzer key
+struct SCOPY_GUI_EXPORT GenalyzerMetric
+{
+	QString key;
+	QString label;
+	QString unit;
+};
+
+// Label/value pairs laid out in as many column pairs as the width holds, so a wide dock
+// spreads them out and a narrow side panel keeps the plain list.
 class SCOPY_GUI_EXPORT GenalyzerChannelDisplay : public QTableWidget
 {
 	Q_OBJECT
 public:
 	GenalyzerChannelDisplay(const QString &channelName, QColor channelColor, QWidget *parent = nullptr);
-	void updateResults(size_t results_size, char **rkeys, double *rvalues);
+	void setResults(const QStringList &labels, const QStringList &values);
 	void setChannelColor(QColor color);
 	void setChannelName(const QString &name);
 	QString channelName() const;
 	QString getTableContent() const;
 	QString getSelectedContent() const;
+	QSize sizeHint() const override;
 
 protected:
 	void keyPressEvent(QKeyEvent *event) override;
+	void resizeEvent(QResizeEvent *event) override;
 
 private:
+	int pairsForWidth() const;
+	void relayout();
+	void setCell(int row, int col, const QString &text);
+
 	QString m_channelName;
 	QColor m_channelColor;
+	QStringList m_labels;
+	QStringList m_values;
+	int m_pairWidth{1};
+	int m_pairs{1};
 };
 
 class SCOPY_GUI_EXPORT GenalyzerPanel : public QWidget
@@ -68,20 +84,30 @@ public:
 	GenalyzerPanel(QWidget *parent = nullptr);
 	~GenalyzerPanel();
 
+	// The headline figures of a single-tone analysis
+	static const QList<GenalyzerMetric> &summaryMetrics();
+	// Shows only these keys, in this order, labelled and in their units. Empty, the default,
+	// shows every key as genalyzer names it.
+	void setMetrics(const QList<GenalyzerMetric> &metrics);
+
 public Q_SLOTS:
 	void updateResults(const QString &channelName, QColor channelColor, size_t results_size, char **rkeys,
 			   double *rvalues);
+	void setResults(const QString &channelName, QColor channelColor, const QStringList &keys,
+			const QVector<double> &values);
 	void clear();
 	void clearChannel(const QString &channelName);
 	void setChannelVisible(const QString &channelName, bool visible);
 	void renameChannel(const QString &oldName, const QString &newName);
 
 private:
-	QDockWidget *findOrCreateChannelDock(const QString &channelName, QColor channelColor);
+	QWidget *findOrCreateChannel(const QString &channelName, QColor channelColor);
+	QString formatValue(double value, const QString &unit) const;
 	QVBoxLayout *m_mainLayout;
-	QMainWindow *m_embeddedMainWindow;
-	QMap<QString, QDockWidget *> m_channelDocks;
-	QMap<QString, GenalyzerChannelDisplay *> m_channelDisplays;
+	QList<GenalyzerMetric> m_metrics;
+	MetricPrefixFormatter *m_mpf;
+	// Each channel's title over its display
+	QMap<QString, QWidget *> m_channels;
 };
 
 } // namespace scopy

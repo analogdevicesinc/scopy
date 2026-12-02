@@ -39,8 +39,8 @@ PlotScales::PlotScales(PlotWidget *plot)
 	, m_color(Style::getAttribute(json::theme::interactive_subtle_disabled))
 {
 	initGrid();
-	initGraticule();
 	initMarginScales();
+	initGraticule();
 }
 
 PlotScales::~PlotScales() {}
@@ -54,14 +54,13 @@ void PlotScales::setGridEn(bool en)
 		m_grid->detach();
 	}
 	m_plot->replot();
+	Q_EMIT gridEnChanged(en);
 }
 
 bool PlotScales::getGridEn() { return m_gridEn; }
 
 void PlotScales::initMarginScales()
 {
-	// margin scales are disabled only if graticule are enabled
-
 	m_marginScales = new QList<QwtPlotScaleItem *>();
 	for(QwtScaleDraw::Alignment scale :
 	    {QwtScaleDraw::BottomScale, QwtScaleDraw::TopScale, QwtScaleDraw::LeftScale, QwtScaleDraw::RightScale}) {
@@ -80,14 +79,6 @@ void PlotScales::initMarginScales()
 		m_marginScales->push_back(scaleItem);
 		scaleItem->setZ(200);
 	}
-
-	setMarginScalesEn(!Preferences::GetInstance()->get("show_graticule").toBool());
-	connect(Preferences::GetInstance(), &Preferences::preferenceChanged, this,
-		[this](QString preference, QVariant value) {
-			if(preference == "show_graticule") {
-				setMarginScalesEn(!value.toBool());
-			}
-		});
 }
 
 void PlotScales::setMarginScalesEn(bool en)
@@ -120,7 +111,9 @@ void PlotScales::setGraticuleEn(bool en)
 		m_y1Graticule->detach();
 		m_y2Graticule->detach();
 	}
+	setMarginScalesEn(!en);
 	m_plot->replot();
+	Q_EMIT graticuleEnChanged(en);
 }
 
 bool PlotScales::getGraticuleEn() { return m_graticuleEn; }

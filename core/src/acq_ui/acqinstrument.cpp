@@ -105,8 +105,10 @@ void AcqInstrument::setupTopRail()
 	connect(m_modeCombo->combo(), &QComboBox::currentIndexChanged, this,
 		[this](int i) { m_engine->setMode(static_cast<scopy::acq::AcquisitionEngine::Mode>(i)); });
 	// Depth claims are in samples, so the store follows the new chunk length by itself.
-	connect(m_bufferSpin, &gui::MenuSpinbox::valueChanged, this,
-		[this](double v) { m_engine->setBufferSize(static_cast<std::size_t>(v)); });
+	connect(m_bufferSpin, &gui::MenuSpinbox::valueChanged, this, [this](double v) {
+		m_engine->setBufferSize(static_cast<std::size_t>(v));
+		Q_EMIT bufferSizeChanged(static_cast<int>(v));
+	});
 
 	// Left enabled while running: the worker re-reads the fps ceiling every cycle.
 	m_it->setTargetFps(static_cast<int>(m_engine->maxFPS()));

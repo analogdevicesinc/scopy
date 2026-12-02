@@ -710,6 +710,20 @@ void Acquisition_API::setPlotLabels(int uuid, bool on)
 	}
 }
 
+void Acquisition_API::setPlotGrid(int uuid, bool on)
+{
+	if(AcqPlot *p = plot(uuid)) {
+		p->setShowGrid(on);
+	}
+}
+
+void Acquisition_API::setPlotGraticule(int uuid, bool on)
+{
+	if(AcqPlot *p = plot(uuid)) {
+		p->setShowGraticule(on);
+	}
+}
+
 void Acquisition_API::setPlotCursors(int uuid, bool on)
 {
 	if(AcqPlot *p = plot(uuid)) {

@@ -89,7 +89,7 @@ void TimeSamplingInfo::update(SamplingInfo info)
 	QString text;
 	text = QString("%1 samples").arg(QString::number(info.plotSize));
 
-	if(m_showSPS) {
+	if(m_showSPS && info.sampleRate > 0) {
 		text += QString(" at %2").arg(m_mpf->format(info.sampleRate, "sps", 2));
 	}
 

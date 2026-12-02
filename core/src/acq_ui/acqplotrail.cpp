@@ -29,7 +29,6 @@
 
 #include <gui/style.h>
 #include <gui/style_attributes.h>
-#include <gui/widgets/cursorsettings.h>
 #include <gui/widgets/menucombo.h>
 #include <gui/widgets/menucontrolbutton.h>
 #include <gui/widgets/menulineedit.h>
@@ -173,56 +172,6 @@ void AcqPlotRail::unregisterPlot(AcqPlot *p)
 	entry.row->deleteLater();
 }
 
-QWidget *AcqPlotRail::createViewSection(AcqPlot *p, QWidget *parent)
-{
-	MenuSectionCollapseWidget *section = m_shell->createMenuSection(tr("VIEW"), SO_VIEW, parent);
-
-	// All of these are per plot, so all are on the plot's own page rather than on a
-	// bottom-rail button shared by every plot — which is what the cursors used to be.
-	MenuOnOffSwitch *labelsSw = new MenuOnOffSwitch(tr("Show plot labels"), section);
-	labelsSw->onOffswitch()->setChecked(p->showLabels());
-	connect(labelsSw->onOffswitch(), &QAbstractButton::toggled, p, [p](bool on) { p->setShowLabels(on); });
-	section->add(labelsSw);
-
-	MenuOnOffSwitch *legendSw = new MenuOnOffSwitch(tr("Show legend"), section);
-	legendSw->onOffswitch()->setChecked(p->showLegend());
-	connect(legendSw->onOffswitch(), &QAbstractButton::toggled, p, [p](bool on) { p->setShowLegend(on); });
-	section->add(legendSw);
-
-	MenuOnOffSwitch *buffersSw = new MenuOnOffSwitch(tr("Show buffers"), section);
-	buffersSw->onOffswitch()->setChecked(p->showBufferStarts());
-	connect(buffersSw->onOffswitch(), &QAbstractButton::toggled, p, [p](bool on) { p->setShowBufferStarts(on); });
-	section->add(buffersSw);
-
-	MenuOnOffSwitch *cursorSw = new MenuOnOffSwitch(tr("Show cursors"), section);
-	cursorSw->onOffswitch()->setChecked(p->showCursors());
-	section->add(cursorSw);
-
-	// The cursor controls drop down under the switch rather than living in a hover off a
-	// bottom-rail button. Built on first toggle, not here: CursorSettings brings a
-	// CursorController with it, which installs four draggable handles and a readout
-	// overlay on the canvas, and a plot whose cursors are never asked for should not pay
-	// for that. Parented into the section, so it is freed with the page.
-	connect(cursorSw->onOffswitch(), &QAbstractButton::toggled, p, [p, section](bool on) {
-		p->setShowCursors(on);
-		if(CursorSettings *cs = p->cursorSettings(section)) {
-			// add() only on the first build — the section is a CompositeWidget and
-			// would otherwise hold the same widget twice.
-			if(cs->parentWidget() == section && !cs->property("acqAdded").toBool()) {
-				cs->setProperty("acqAdded", true);
-				// Its own setFixedWidth(200) would leave it narrower than the
-				// rail and off-centre against the switches above it.
-				cs->setFixedWidth(QWIDGETSIZE_MAX);
-				cs->setMinimumWidth(0);
-				section->add(cs);
-			}
-			cs->setVisible(on);
-		}
-	});
-
-	return section;
-}
-
 QWidget *AcqPlotRail::createPlotPage(AcqPlot *p, Entry &entry)
 {
 	QWidget *page = new QWidget();
@@ -242,7 +191,7 @@ QWidget *AcqPlotRail::createPlotPage(AcqPlot *p, Entry &entry)
 	plotSection->add(kindLabel);
 	lay->addWidget(plotSection);
 
-	lay->addWidget(createViewSection(p, page));
+	lay->addWidget(p->createViewSection(m_shell, AcqPlot::ViewAll, page));
 
 	MenuSectionCollapseWidget *addSection = m_shell->createMenuSection(tr("ADD CHANNEL"), SO_VIEW, page);
 
