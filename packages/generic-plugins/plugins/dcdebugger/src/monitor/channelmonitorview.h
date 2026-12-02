@@ -51,14 +51,13 @@ class Channel;
 namespace scopy::dcdebugger {
 class SideSplitter;
 
-// Table-only Monitor of a Device: polls one attribute, chosen by name in the Settings menu, of
-// every input channel that has it, and shows its raw value with min / max / mean over the
-// history window. No per-channel control and no scaling.
+// Table-only Monitor of a Device: polls the monitor attribute of its channels (the one the
+// backend's builder chose, Channel::monitorAttribute()) and shows its raw value with min / max /
+// mean over the history window. Channels without one are not listed. No scaling.
 class SCOPY_DCDEBUGGER_EXPORT ChannelMonitorView : public QWidget
 {
 	Q_OBJECT
 public:
-	static constexpr const char *DefaultAttribute = "raw";
 	static constexpr int DefaultPeriodMs = 1000;
 
 	explicit ChannelMonitorView(QObject *device, QWidget *parent = nullptr);
@@ -66,37 +65,33 @@ public:
 
 	AttributeMonitor *monitor() const { return m_monitor; }
 
-	// Input channels of `device` that have attributes; empty for anything but a Device.
-	static QList<component::Channel *> inputChannels(QObject *device);
-	// Sorted union of the attribute names of `channels`.
-	static QStringList attributeNames(const QList<component::Channel *> &channels);
+	// The attribute of `ch` polled: its monitor attribute when readable, else nullptr.
+	static component::Attribute *monitoredAttribute(const component::Channel *ch);
+	// Channels of `device` with a monitored attribute; empty for anything but a Device.
+	static QList<component::Channel *> monitoredChannels(QObject *device);
 
-	QString attributeName() const { return m_attribute; }
-	// Monitor keys of the channels that have the selected attribute, in table order.
+	// Monitor keys of the polled channels, in table order.
 	QStringList polledKeys() const;
-
-public Q_SLOTS:
-	// Polls `name` on every channel that has it; the history restarts.
-	void setAttributeName(const QString &name);
+	// The attribute polled on a channel (by key).
+	QString attributeOf(const QString &key) const;
 
 private:
 	struct Entry
 	{
 		QString key;
 		QString channel;
+		QString attribute;
 		QPointer<component::Channel> ch;
 	};
 
 	QWidget *buildSettings(QWidget *parent);
 	void buildTable();
-	void applyAttribute();
 	void updateTable();
 	void updateStatus();
 
 	QPointer<QObject> m_root;
 	AttributeMonitor *m_monitor;
 	QList<Entry> m_entries;
-	QString m_attribute;
 
 	ToolTemplate *m_tool;
 	SideSplitter *m_sides;
@@ -105,7 +100,6 @@ private:
 	QLabel *m_status;
 	gui::MenuSpinbox *m_period = nullptr;
 	gui::MenuSpinbox *m_history = nullptr;
-	MenuCombo *m_attrCombo = nullptr;
 	QTableWidget *m_table = nullptr;
 	QTimer *m_redraw;
 	bool m_dirty = false;
