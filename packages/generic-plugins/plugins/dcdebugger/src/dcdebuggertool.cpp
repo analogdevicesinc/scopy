@@ -270,12 +270,43 @@ QString DCDebuggerTool::panelKey(const QModelIndex &sourceIndex) const
 	return QStringLiteral("node:%1").arg(quintptr(m_model->objectAt(idx)), 0, 16);
 }
 
+QModelIndex DCDebuggerTool::attributesOwner(const QModelIndex &group) const
+{
+	if(!m_model->isGroup(group)) {
+		return {};
+	}
+	const QModelIndex owner = group.parent().siblingAtColumn(ComponentTreeModel::NameColumn);
+	QObject *node = owner.isValid() && !m_model->isGroup(owner) ? m_model->objectAt(owner) : nullptr;
+	if(!node) {
+		return {};
+	}
+	const QList<QObject *> children = m_model->childObjects(group);
+	const QList<component::Attribute *> own =
+		node->findChildren<component::Attribute *>(QString(), Qt::FindDirectChildrenOnly);
+	if(children.isEmpty() || children.size() != own.size()) {
+		return {};
+	}
+	for(QObject *c : children) {
+		auto *attr = qobject_cast<component::Attribute *>(c);
+		if(!attr || !own.contains(attr)) {
+			return {};
+		}
+	}
+	return owner;
+}
+
 void DCDebuggerTool::onCurrentChanged(const QModelIndex &proxyIndex)
 {
-	const QModelIndex src = m_proxy->mapToSource(proxyIndex).siblingAtColumn(ComponentTreeModel::NameColumn);
+	QModelIndex src = m_proxy->mapToSource(proxyIndex).siblingAtColumn(ComponentTreeModel::NameColumn);
 	if(!src.isValid()) {
 		m_panels->setCurrentWidget(m_emptyPanel);
 		return;
+	}
+	// A node's "Attributes" group shows the node's own panel on its attributes, instead of a
+	// second set of editors for the same attributes. The tree selection stays on the group.
+	const QModelIndex owner = attributesOwner(src);
+	if(owner.isValid()) {
+		src = owner;
 	}
 	const NodeKind kind = m_model->kindAt(src);
 	QObject *node = m_model->objectAt(src);
@@ -288,6 +319,9 @@ void DCDebuggerTool::onCurrentChanged(const QModelIndex &proxyIndex)
 		connect(panel, &NodePanel::pathSelected, this, &DCDebuggerTool::selectNode);
 		m_panels->addWidget(panel);
 		m_panelCache.insert(key, panel);
+	}
+	if(owner.isValid()) {
+		panel->showAttributesPage();
 	}
 	m_panels->setCurrentWidget(panel);
 }

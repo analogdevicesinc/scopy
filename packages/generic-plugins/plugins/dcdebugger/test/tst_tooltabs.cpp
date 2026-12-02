@@ -19,7 +19,9 @@
  *
  */
 
+#include "attributessection.h"
 #include "dcdebuggertool.h"
+#include "nodepanel.h"
 #include "fakestream.h"
 #include "log/commandlogview.h"
 #include "readpolicy.h"
@@ -29,6 +31,8 @@
 #include <QTabWidget>
 #include <QTreeView>
 #include <QtTest>
+
+#include <functional>
 
 #include <component/commandmonitor.h>
 #include <component/connection.h>
@@ -53,6 +57,7 @@ private Q_SLOTS:
 	void splittersCollapse();
 	void goToOriginStaysOnTraceWithoutReads();
 	void traceTabHasNoCount();
+	void attributesGroupShowsTheOwnerPanel();
 
 private:
 	Connection *m_conn = nullptr;
@@ -148,6 +153,63 @@ void TST_ToolTabs::traceTabHasNoCount()
 	QTabWidget *tabs = m_tool->tabs();
 	QVERIFY(tabs);
 	QCOMPARE(tabs->tabText(DCDebuggerTool::TraceTab), QStringLiteral("Trace"));
+}
+
+void TST_ToolTabs::attributesGroupShowsTheOwnerPanel()
+{
+	// The component tree of the Explore page (the Trace page has views of its own).
+	auto *tree = m_tool->tabs()->widget(DCDebuggerTool::ExploreTab)->findChild<QTreeView *>();
+	QVERIFY(tree);
+	QAbstractItemModel *model = tree->model();
+	std::function<QModelIndex(const QModelIndex &)> find = [&](const QModelIndex &parent) {
+		for(int r = 0; r < model->rowCount(parent); ++r) {
+			const QModelIndex i = model->index(r, 0, parent);
+			if(i.data().toString() == QStringLiteral("dev0")) {
+				return i;
+			}
+			if(const QModelIndex c = find(i); c.isValid()) {
+				return c;
+			}
+		}
+		return QModelIndex();
+	};
+	QTRY_VERIFY(find(QModelIndex()).isValid());
+	const QModelIndex dev = find(QModelIndex());
+	QModelIndex group;
+	for(int r = 0; r < model->rowCount(dev); ++r) {
+		if(model->index(r, 0, dev).data().toString().startsWith("Attributes")) {
+			group = model->index(r, 0, dev);
+		}
+	}
+	QVERIFY(group.isValid());
+
+	auto current = [this]() {
+		for(NodePanel *p : m_tool->findChildren<NodePanel *>()) {
+			if(p->isVisible()) {
+				return p;
+			}
+		}
+		return static_cast<NodePanel *>(nullptr);
+	};
+	tree->setCurrentIndex(dev);
+	QCoreApplication::processEvents();
+	NodePanel *panel = current();
+	QVERIFY(panel);
+	QCOMPARE(panel->node(), static_cast<QObject *>(m_dev));
+	auto *tabs = panel->findChild<QTabWidget *>();
+	QVERIFY(tabs);
+	tabs->setCurrentIndex(tabs->count() - 1); // Info
+	const int sections = int(m_tool->findChildren<AttributesSection *>().size());
+	const int panels = int(m_tool->findChildren<NodePanel *>().size());
+
+	// The group shows the device's own panel on its attributes: no second panel, no second editors.
+	tree->setCurrentIndex(group);
+	QCoreApplication::processEvents();
+	QCOMPARE(current(), panel);
+	QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("Attributes"));
+	QCOMPARE(int(m_tool->findChildren<NodePanel *>().size()), panels);
+	QCOMPARE(int(m_tool->findChildren<AttributesSection *>().size()), sections);
+	QCOMPARE(tree->currentIndex(), group);
 }
 
 QTEST_MAIN(TST_ToolTabs)
