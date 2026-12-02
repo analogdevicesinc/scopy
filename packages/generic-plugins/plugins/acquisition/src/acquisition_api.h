@@ -182,6 +182,10 @@ public:
 	Q_INVOKABLE void setPlotLegend(int uuid, bool on);
 	/// Show/hide a plot's axis labels.
 	Q_INVOKABLE void setPlotLabels(int uuid, bool on);
+	/// Show/hide a plot's grid.
+	Q_INVOKABLE void setPlotGrid(int uuid, bool on);
+	/// Show/hide a plot's graticule (the axes through the origin).
+	Q_INVOKABLE void setPlotGraticule(int uuid, bool on);
 	/// Show/hide a plot's cursors.
 	Q_INVOKABLE void setPlotCursors(int uuid, bool on);
 	/// Show/hide a strip of labelled blocks along the bottom of a plot, one per acquired buffer,
