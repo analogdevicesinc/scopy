@@ -29,10 +29,14 @@
 #include <QAbstractProxyModel>
 #include <QLineEdit>
 #include <QMainWindow>
+#include <QScrollArea>
+#include <QTabWidget>
+#include <QTableWidget>
 #include <QTreeView>
 #include <QtTest>
 
 #include <component/attribute.h>
+#include <component/channel.h>
 #include <component/commandmonitor.h>
 #include <component/connection.h>
 #include <component/context.h>
@@ -55,6 +59,10 @@ private Q_SLOTS:
 	void init();
 	void cleanup();
 	void generalInfoStartsExpanded();
+	void tabsAreAttributesThenInfo();
+	void noAttributesNoAttributesTab();
+	void generalInfoHelpsTheUser();
+	void membersAreInTheInfoTab();
 	void cachedAttributeIsNotReadOnSelection_data();
 	void cachedAttributeIsNotReadOnSelection();
 	void cachedValueIsShown();
@@ -164,16 +172,93 @@ void TST_NodePanel::generalInfoStartsExpanded()
 {
 	// A node with attributes used to get its "General info" collapsed.
 	NodePanel *panel = devicePanel();
-	// "Attributes (2)", and "General info" in DEV_MODE builds.
-	const auto sections = panel->findChildren<MenuSectionCollapseWidget *>();
+	auto *info = panel->findChild<MenuSectionCollapseWidget *>("generalInfoSection");
+	QVERIFY(info);
+	QVERIFY(!info->collapsed());
+	// The developers' properties: collapsed, in DEV_MODE builds only.
+	auto *props = panel->findChild<MenuSectionCollapseWidget *>("propertiesSection");
 #ifdef SCOPY_DEV_MODE
-	QCOMPARE(sections.size(), 2);
+	QVERIFY(props && props->collapsed());
 #else
-	QCOMPARE(sections.size(), 1);
+	QVERIFY(!props);
 #endif
-	for(MenuSectionCollapseWidget *s : sections) {
-		QVERIFY(!s->collapsed());
+	delete panel;
+}
+
+namespace {
+QStringList tabTitles(NodePanel *panel)
+{
+	QStringList out;
+	auto *tabs = panel->findChild<QTabWidget *>();
+	for(int i = 0; tabs && i < tabs->count(); ++i) {
+		out.append(tabs->tabText(i));
 	}
+	return out;
+}
+
+QStringList infoRow(NodePanel *panel, const QString &label)
+{
+	auto *section = panel->findChild<MenuSectionCollapseWidget *>("generalInfoSection");
+	auto *table = section ? section->findChild<QTableWidget *>() : nullptr;
+	for(int r = 0; table && r < table->rowCount(); ++r) {
+		if(table->item(r, 0)->text() == label) {
+			return {label, table->item(r, 1)->text()};
+		}
+	}
+	return {};
+}
+} // namespace
+
+void TST_NodePanel::tabsAreAttributesThenInfo()
+{
+	NodePanel *panel = devicePanel();
+	QCOMPARE(tabTitles(panel), QStringList({"Attributes", "Info"}));
+	auto *tabs = panel->findChild<QTabWidget *>();
+	QCOMPARE(tabs->currentWidget()->objectName(), QStringLiteral("nodePanelAttributes"));
+	QVERIFY(panel->findChild<QScrollArea *>("nodePanelInfo")
+			->isAncestorOf(panel->findChild<MenuSectionCollapseWidget *>("generalInfoSection")));
+	delete panel;
+}
+
+void TST_NodePanel::noAttributesNoAttributesTab()
+{
+	auto *bare = new Device(m_ctx);
+	bare->setName("bare");
+	NodePanel *panel = createNodePanel(bare, NodeKind::Device, "bare", {}, {});
+	QCOMPARE(tabTitles(panel), QStringList({"Info"}));
+	QVERIFY(!panel->findChild<QScrollArea *>("nodePanelAttributes"));
+	delete panel;
+}
+
+void TST_NodePanel::generalInfoHelpsTheUser()
+{
+	auto *ch = new Channel(m_dev);
+	ch->setId("voltage0");
+	NodePanel *panel = devicePanel();
+	QCOMPARE(infoRow(panel, "Type"), QStringList({"Type", "Device"}));
+	QCOMPARE(infoRow(panel, "Name"), QStringList({"Name", "dev"}));
+	QCOMPARE(infoRow(panel, "Attributes"), QStringList({"Attributes", "2"}));
+	QCOMPARE(infoRow(panel, "Channels"), QStringList({"Channels", "1 (1 input, 0 output)"}));
+	QVERIFY(infoRow(panel, "class").isEmpty()); // no class name
+	delete panel;
+
+	panel = createNodePanel(m_a, NodeKind::Attribute, "a", {}, {});
+	QCOMPARE(infoRow(panel, "Value"), QStringList({"Value", m_a->cachedValue()}));
+	QCOMPARE(infoRow(panel, "Access"), QStringList({"Access", "read only"}));
+	delete panel;
+}
+
+void TST_NodePanel::membersAreInTheInfoTab()
+{
+	auto *ch = new Channel(m_dev);
+	ch->setId("voltage0");
+	NodePanel *panel = createNodePanel(m_dev, NodeKind::Device, "dev", {}, {m_a, m_b, ch});
+	auto *members = panel->findChild<QWidget *>("membersSection");
+	QVERIFY(members);
+	QVERIFY(panel->findChild<QScrollArea *>("nodePanelInfo")->isAncestorOf(members));
+	auto *table = members->findChild<QTableWidget *>();
+	QCOMPARE(table->rowCount(), 1); // the attributes have their own tab
+	QCOMPARE(table->item(0, 0)->text(), QStringLiteral("voltage0"));
 	delete panel;
 }
 
