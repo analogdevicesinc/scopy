@@ -49,7 +49,7 @@ class DCDebugger_API;
 // Control widget shown right of the tree for the selected node, as tabs: the main views, then
 // "Attributes" (only when the node has some) and "Info" (general info, members, capabilities).
 // Built by createNodePanel().
-class NodePanel : public QWidget
+class SCOPY_DCDEBUGGER_EXPORT NodePanel : public QWidget
 {
 	Q_OBJECT
 	friend class DCDebugger_API;
@@ -76,6 +76,10 @@ public:
 	// The next time the panel is shown it reads nothing (ReadPolicy suppressed), e.g. after a
 	// "go to origin" from the command log selected it while hidden.
 	void setNextShowPassive(bool passive) { m_nextShowPassive = passive; }
+	// Every attribute editor is built (they are built a few at a time while shown).
+	bool isLoaded() const;
+	// Builds the remaining attribute editors now.
+	void finishLoading();
 
 public Q_SLOTS:
 	// The Refresh button: everything re-reads from the device.
@@ -87,6 +91,8 @@ Q_SIGNALS:
 	// The panel was shown (node selected): sections update, reading only what ReadPolicy allows.
 	void selected();
 	void pathSelected(QObject *node);
+	// The last attribute editor was built.
+	void loaded();
 
 protected:
 	void showEvent(QShowEvent *event) override;
