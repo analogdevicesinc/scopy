@@ -33,6 +33,8 @@ public:
 
 	virtual void setActivated(bool) = 0;
 	virtual void setTitle(const QString &title) = 0;
+	// The dock takes its contents' height instead of a share of the area, e.g. for readouts.
+	virtual void setFitContentsHeight(bool fit) = 0;
 
 protected:
 	DockWrapperInterface() = default;
