@@ -149,11 +149,15 @@ QString scopy::dcdebugger::variantToString(const QVariant &v)
 }
 
 NodePanel::NodePanel(QObject *node, NodeKind kind, const QString &title, const QList<PathTitle::Segment> &path,
-		     QWidget *parent)
+		     const QList<QObject *> &childNodes, QWidget *parent)
 	: QWidget(parent)
 	, m_node(node)
 	, m_kind(kind)
+	, m_title(title)
 {
+	for(QObject *c : childNodes) {
+		m_childNodes.append(c);
+	}
 	QStringList names;
 	for(const PathTitle::Segment &s : path) {
 		names.append(s.first);
@@ -209,58 +213,36 @@ NodePanel::NodePanel(QObject *node, NodeKind kind, const QString &title, const Q
 	}
 }
 
-QScrollArea *NodePanel::page(bool info)
+QList<QObject *> NodePanel::childNodes() const
 {
-	QScrollArea *&page = info ? m_infoPage : m_attrPage;
-	if(page) {
-		return page;
-	}
-	page = new QScrollArea(this);
-	page->setObjectName(info ? "nodePanelInfo" : "nodePanelAttributes");
-	page->setWidgetResizable(true);
-	page->setFrameShape(QFrame::NoFrame);
-	auto *content = new QWidget(page);
-	auto *lay = new QVBoxLayout(content);
-	lay->setContentsMargins(0, 0, 0, 0);
-	lay->setSpacing(10);
-	lay->addStretch();
-	page->setWidget(content);
-	if(info) {
-		page->installEventFilter(this);
-	}
-	// Views first, then Attributes, then Info.
-	const int index = int(m_viewTitles.size()) + (info && m_attrPage ? 1 : 0);
-	addPage(info ? QStringLiteral("Info") : QStringLiteral("Attributes"), page, index);
-	return page;
-}
-
-void NodePanel::addPage(const QString &title, QWidget *widget, int index)
-{
-	if(m_area) {
-		DockWrapperInterface *dock = addDock(title, widget);
-		if(widget == m_attrPage) {
-			m_attrDock = dock;
-		} else if(widget == m_infoPage) {
-			m_infoDock = dock;
+	QList<QObject *> out;
+	for(const QPointer<QObject> &c : m_childNodes) {
+		if(c) {
+			out.append(c);
 		}
-	} else {
-		m_tabs->insertTab(index, widget, title);
 	}
-	showDefaultPage();
+	return out;
 }
 
-void NodePanel::showDefaultPage()
+int NodePanel::tabOf(const QString &objectName) const
 {
-	// The attributes, else the info, stay the current tab as views are added.
+	for(int i = 0; i < m_pages.size(); ++i) {
+		if(m_pages[i]->objectName() == objectName) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+void NodePanel::showFirstPage()
+{
 	if(m_tabs) {
-		if(QWidget *current = m_attrPage ? m_attrPage : m_infoPage) {
-			m_tabs->setCurrentWidget(current);
-		}
+		m_tabs->setCurrentIndex(0);
 		return;
 	}
 #ifdef USE_KDDOCKWIDGETS
-	DockWrapperInterface *current = m_attrDock ? m_attrDock : m_infoDock;
-	if(auto *dock = dynamic_cast<KDDockWidgets::QtWidgets::DockWidget *>(current)) {
+	if(auto *dock = m_docks.isEmpty() ? nullptr
+					  : dynamic_cast<KDDockWidgets::QtWidgets::DockWidget *>(m_docks.first())) {
 		dock->setAsCurrentTab();
 	}
 #endif
@@ -268,30 +250,20 @@ void NodePanel::showDefaultPage()
 
 void NodePanel::showAttributesPage()
 {
+	const int i = tabOf(QStringLiteral("nodePanelAttributes"));
+	if(i < 0) {
+		return;
+	}
 	if(m_tabs) {
-		if(m_attrPage) {
-			m_tabs->setCurrentWidget(m_attrPage);
-		}
+		m_tabs->setCurrentIndex(i);
 		return;
 	}
 #ifdef USE_KDDOCKWIDGETS
-	if(auto *dock = dynamic_cast<KDDockWidgets::QtWidgets::DockWidget *>(m_attrDock)) {
+	if(auto *dock = dynamic_cast<KDDockWidgets::QtWidgets::DockWidget *>(m_docks.value(i))) {
 		dock->setAsCurrentTab();
 		dock->raise();
 	}
 #endif
-}
-
-void NodePanel::addSection(QWidget *section)
-{
-	auto *lay = static_cast<QVBoxLayout *>(page(false)->widget()->layout());
-	lay->insertWidget(lay->count() - 1, section);
-}
-
-void NodePanel::addInfoSection(QWidget *section)
-{
-	auto *lay = static_cast<QVBoxLayout *>(page(true)->widget()->layout());
-	lay->insertWidget(lay->count() - 1, section);
 }
 
 NodePanel::~NodePanel()
@@ -305,10 +277,17 @@ NodePanel::~NodePanel()
 void NodePanel::setMainView(const QString &title, QWidget *view)
 {
 	// No minimum of its own: a large view (plots, menus) scrolls inside its tab instead of
-	// growing the panel, which would scroll even on the attributes tab.
-	auto *page = new SplitterPane(view, this);
-	addPage(title, page, int(m_viewTitles.size()));
+	// growing the panel, which would scroll even on the attributes tab. A scroll area (the
+	// "Attributes" / "Info" pages) scrolls already.
+	QWidget *page = qobject_cast<QScrollArea *>(view) ? view : new SplitterPane(view, this);
+	m_pages.append(page);
+	if(m_area) {
+		addDock(title, page);
+	} else {
+		m_tabs->addTab(page, title);
+	}
 	m_viewTitles.append(title);
+	showFirstPage();
 }
 
 DockWrapperInterface *NodePanel::addDock(const QString &title, QWidget *widget)
@@ -381,7 +360,7 @@ void NodePanel::finishLoading()
 
 bool NodePanel::eventFilter(QObject *watched, QEvent *event)
 {
-	if(watched == m_infoPage && event->type() == QEvent::Show) {
+	if(event->type() == QEvent::Show && watched->objectName() == QLatin1String("nodePanelInfo")) {
 		Q_EMIT infoShown();
 	}
 	return QWidget::eventFilter(watched, event);
@@ -666,9 +645,32 @@ QList<component::Attribute *> attributesOf(const QList<QObject *> &objects)
 	return out;
 }
 
-void addAttributes(NodePanel *panel, const QString &title, const QList<component::Attribute *> &attrs)
+// A scrolled column of sections, the panel's "Attributes" / "Info" page.
+QScrollArea *makePage(const QString &objectName, QWidget *parent)
 {
-	auto *section = new AttributesSection(title, attrs, panel);
+	auto *page = new QScrollArea(parent);
+	page->setObjectName(objectName);
+	page->setWidgetResizable(true);
+	page->setFrameShape(QFrame::NoFrame);
+	auto *content = new QWidget(page);
+	auto *lay = new QVBoxLayout(content);
+	lay->setContentsMargins(0, 0, 0, 0);
+	lay->setSpacing(10);
+	lay->addStretch();
+	page->setWidget(content);
+	return page;
+}
+
+void addToPage(QScrollArea *page, QWidget *section)
+{
+	auto *lay = static_cast<QVBoxLayout *>(page->widget()->layout());
+	lay->insertWidget(lay->count() - 1, section);
+}
+
+void addAttributes(QScrollArea *page, NodePanel *panel, const QString &title,
+		   const QList<component::Attribute *> &attrs)
+{
+	auto *section = new AttributesSection(title, attrs, page);
 	QObject::connect(panel, &NodePanel::refreshRequested, section, &AttributesSection::refresh);
 	QObject::connect(panel, &NodePanel::selected, section, &AttributesSection::autoRefresh);
 	QObject::connect(section, &AttributesSection::loaded, panel, [panel]() {
@@ -676,80 +678,98 @@ void addAttributes(NodePanel *panel, const QString &title, const QList<component
 			Q_EMIT panel->loaded();
 		}
 	});
-	panel->addSection(section);
+	addToPage(page, section);
 }
 
 // Shown even when empty with `always` (the members); else only when there are some.
-void addMembers(NodePanel *panel, const QString &title, const QList<QObject *> &members, bool always = false)
+void addMembers(QScrollArea *page, NodePanel *panel, const QString &title, const QList<QObject *> &members,
+		bool always = false)
 {
 	if(members.isEmpty() && !always) {
 		return;
 	}
-	auto *section = new ChildrenSection(title, members, panel);
+	auto *section = new ChildrenSection(title, members, page);
 	QObject::connect(panel, &NodePanel::refreshRequested, section, &ChildrenSection::refresh);
 	QObject::connect(panel, &NodePanel::selected, section, &ChildrenSection::refresh);
 	QObject::connect(panel, &NodePanel::infoShown, section, &ChildrenSection::refresh);
-	panel->addInfoSection(section);
+	addToPage(page, section);
 }
 } // namespace
 
-NodePanel *scopy::dcdebugger::createNodePanel(QObject *node, NodeKind kind, const QString &title,
-					      const QList<PathTitle::Segment> &path, const QList<QObject *> &children,
-					      QWidget *parent)
+QWidget *scopy::dcdebugger::createAttributesPage(QObject *node, NodeKind kind, NodePanel *panel)
 {
-	auto *panel = new NodePanel(node, kind, title, path, parent);
-	if(kind == NodeKind::Group) {
-		// A group of attributes is edited in place; any other group lists its members.
-		const QList<component::Attribute *> attrs = attributesOf(children);
-		if(!attrs.isEmpty() && attrs.size() == children.size()) {
-			addAttributes(panel, QStringLiteral("Attributes (%1)").arg(attrs.size()), attrs);
-		}
-		auto *info = new GeneralInfoSection(title, int(children.size()), panel);
-		panel->addInfoSection(info);
-		addMembers(panel, "Members", children, true);
-		return panel;
-	}
-
-	// The views first: docks are tabbed in the order they are added (views, Attributes, Info).
-	for(NodeViewFactory *factory : NodeViewRegistry::instance()->factoriesFor(node, kind)) {
-		panel->setMainView(factory->title(), factory->create(node, kind, panel));
-	}
-
-	// The direct attributes of the node (or the attribute itself) in their tab; the info tab:
-	// general info, the members (but the attributes) and, for developers, the Qt properties.
 	QList<component::Attribute *> attrs;
-	if(auto *attr = qobject_cast<component::Attribute *>(node)) {
+	QString title;
+	if(kind == NodeKind::Group) {
+		// A group of attributes is edited in place; any other group lists its members (Info).
+		const QList<QObject *> children = panel->childNodes();
+		attrs = attributesOf(children);
+		if(attrs.size() != children.size()) {
+			return nullptr;
+		}
+	} else if(auto *attr = qobject_cast<component::Attribute *>(node)) {
 		attrs.append(attr);
-	} else {
+		title = QStringLiteral("Attribute");
+	} else if(node) {
 		attrs = node->findChildren<component::Attribute *>(QString(), Qt::FindDirectChildrenOnly);
 	}
-	if(!attrs.isEmpty()) {
-		addAttributes(panel,
-			      kind == NodeKind::Attribute ? QStringLiteral("Attribute")
-							  : QStringLiteral("Attributes (%1)").arg(attrs.size()),
-			      attrs);
+	if(attrs.isEmpty()) {
+		return nullptr;
 	}
-	auto *info = new GeneralInfoSection(node, kind, panel);
+	if(title.isEmpty()) {
+		title = QStringLiteral("Attributes (%1)").arg(attrs.size());
+	}
+	QScrollArea *page = makePage(QStringLiteral("nodePanelAttributes"), panel);
+	addAttributes(page, panel, title, attrs);
+	return page;
+}
+
+QWidget *scopy::dcdebugger::createInfoPage(QObject *node, NodeKind kind, NodePanel *panel)
+{
+	QScrollArea *page = makePage(QStringLiteral("nodePanelInfo"), panel);
+	// Its sections refresh (from cached values) each time it is shown.
+	page->installEventFilter(panel);
+	const QList<QObject *> children = panel->childNodes();
+	if(kind == NodeKind::Group) {
+		addToPage(page, new GeneralInfoSection(panel->title(), int(children.size()), page));
+		addMembers(page, panel, "Members", children, true);
+		return page;
+	}
+
+	auto *info = new GeneralInfoSection(node, kind, page);
 	QObject::connect(panel, &NodePanel::refreshRequested, info, &GeneralInfoSection::refresh);
 	QObject::connect(panel, &NodePanel::selected, info, &GeneralInfoSection::refresh);
 	QObject::connect(panel, &NodePanel::infoShown, info, &GeneralInfoSection::refresh);
-	panel->addInfoSection(info);
+	addToPage(page, info);
 	QList<QObject *> members;
 	for(QObject *c : children) {
 		if(!qobject_cast<component::Attribute *>(c)) {
 			members.append(c);
 		}
 	}
-	addMembers(panel, "Members", members, true);
-	addMembers(panel, "Capabilities", ComponentNode::capabilitiesOf(node));
+	addMembers(page, panel, "Members", members, true);
+	addMembers(page, panel, "Capabilities", ComponentNode::capabilitiesOf(node));
 #ifdef SCOPY_DEV_MODE
-	auto *props = new PropertiesSection(node, panel);
+	auto *props = new PropertiesSection(node, page);
 	QObject::connect(panel, &NodePanel::refreshRequested, props, &PropertiesSection::refresh);
 	QObject::connect(panel, &NodePanel::selected, props, &PropertiesSection::refresh);
 	QObject::connect(panel, &NodePanel::infoShown, props, &PropertiesSection::refresh);
-	panel->addInfoSection(props);
+	addToPage(page, props);
 #endif
+	return page;
+}
 
+NodePanel *scopy::dcdebugger::createNodePanel(QObject *node, NodeKind kind, const QString &title,
+					      const QList<PathTitle::Segment> &path, const QList<QObject *> &children,
+					      QWidget *parent)
+{
+	auto *panel = new NodePanel(node, kind, title, path, children, parent);
+	// One tab per supporting factory, in registry order: the views, Attributes, Info.
+	for(NodeViewFactory *factory : NodeViewRegistry::instance()->factoriesFor(node, kind)) {
+		if(QWidget *view = factory->create(node, kind, panel)) {
+			panel->setMainView(factory->title(), view);
+		}
+	}
 	return panel;
 }
 

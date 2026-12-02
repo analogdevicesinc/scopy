@@ -85,9 +85,6 @@ NodeViewFactory *NodeViewRegistry::factory(const QString &id) const
 QList<NodeViewFactory *> NodeViewRegistry::factoriesFor(QObject *node, NodeKind kind) const
 {
 	QList<NodeViewFactory *> out;
-	if(!node) {
-		return out;
-	}
 	for(const Entry &e : m_entries) {
 		if(isEnabled(e.factory->id()) && e.factory->supports(node, kind)) {
 			out.append(e.factory.get());

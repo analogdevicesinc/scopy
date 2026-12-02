@@ -129,6 +129,31 @@ public:
 	}
 };
 
+// The panel's own pages: every node has them (Attributes only with attributes).
+class AttributesViewFactory : public NodeViewFactory
+{
+public:
+	QString id() const override { return QStringLiteral("attributes"); }
+	QString title() const override { return QStringLiteral("Attributes"); }
+	bool supports(QObject *, NodeKind) const override { return true; }
+	QWidget *create(QObject *node, NodeKind kind, NodePanel *panel) override
+	{
+		return createAttributesPage(node, kind, panel);
+	}
+};
+
+class InfoViewFactory : public NodeViewFactory
+{
+public:
+	QString id() const override { return QStringLiteral("info"); }
+	QString title() const override { return QStringLiteral("Info"); }
+	bool supports(QObject *, NodeKind) const override { return true; }
+	QWidget *create(QObject *node, NodeKind kind, NodePanel *panel) override
+	{
+		return createInfoPage(node, kind, panel);
+	}
+};
+
 } // namespace
 
 void scopy::dcdebugger::registerBuiltinNodeViews(NodeViewRegistry *registry)
@@ -136,8 +161,10 @@ void scopy::dcdebugger::registerBuiltinNodeViews(NodeViewRegistry *registry)
 	// The node's own instrument first, then what its children offer.
 	registry->registerFactory(std::make_unique<RawAcquisitionViewFactory>(), 100);
 	registry->registerFactory(std::make_unique<RawGeneratorViewFactory>(), 100);
-	registry->registerFactory(std::make_unique<PingViewFactory>(), 100);
-	registry->registerFactory(std::make_unique<ChannelMonitorViewFactory>(), 45);
-	registry->registerFactory(std::make_unique<RegisterViewFactory>(), 40);
-	registry->registerFactory(std::make_unique<TriggerViewFactory>(), 10);
+	registry->registerFactory(std::make_unique<AttributesViewFactory>(), 95);
+	registry->registerFactory(std::make_unique<PingViewFactory>(), 95);
+	registry->registerFactory(std::make_unique<ChannelMonitorViewFactory>(), 50);
+	registry->registerFactory(std::make_unique<RegisterViewFactory>(), 50);
+	registry->registerFactory(std::make_unique<TriggerViewFactory>(), 45);
+	registry->registerFactory(std::make_unique<InfoViewFactory>(), -100);
 }

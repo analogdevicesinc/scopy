@@ -37,8 +37,9 @@ namespace scopy::dcdebugger {
 class NodePanel;
 
 // A main view a node panel can show (acquisition, monitor, ...): matched against the node, built
-// when its panel is. Implemented by the debugger for its own views, and by any plugin that wants a
-// view of its own nodes (register it in the plugin's init()).
+// when its panel is. Implemented by the debugger for its own views and pages ("Attributes",
+// "Info"), and by any plugin that wants a view of its own nodes (register it in the plugin's
+// init()). The panel shows them as tabs (docks) in registry order; the first one is current.
 class SCOPY_DCDEBUGGER_EXPORT NodeViewFactory
 {
 public:
@@ -48,9 +49,11 @@ public:
 	virtual QString id() const = 0;
 	// The tab / dock title.
 	virtual QString title() const = 0;
-	// By tag, metaobject or children; never by backend type.
+	// By tag, metaobject or children; never by backend type. node == nullptr for a group (its
+	// members in NodePanel::childNodes()).
 	virtual bool supports(QObject *node, NodeKind kind) const = 0;
-	// Parented to the panel; may connect to its refreshRequested / selected signals.
+	// Parented to the panel; may connect to its refreshRequested / selected signals. nullptr: no
+	// tab after all (e.g. the "Attributes" page of a node without attributes).
 	virtual QWidget *create(QObject *node, NodeKind kind, NodePanel *panel) = 0;
 };
 
