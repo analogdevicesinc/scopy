@@ -66,10 +66,18 @@ class PingViewFactory : public NodeViewFactory
 public:
 	QString id() const override { return QStringLiteral("ping"); }
 	QString title() const override { return QStringLiteral("Ping"); }
-	bool supports(QObject *node, NodeKind) const override { return qobject_cast<component::Ping *>(node); }
+	// The Ping itself, or its owner (the connection): pings are not tree nodes.
+	static component::Ping *pingOf(QObject *node)
+	{
+		if(auto *ping = qobject_cast<component::Ping *>(node)) {
+			return ping;
+		}
+		return node ? node->findChild<component::Ping *>(QString(), Qt::FindDirectChildrenOnly) : nullptr;
+	}
+	bool supports(QObject *node, NodeKind kind) const override { return kind != NodeKind::Group && pingOf(node); }
 	QWidget *create(QObject *node, NodeKind, NodePanel *panel) override
 	{
-		auto *view = new PingView(qobject_cast<component::Ping *>(node), panel);
+		auto *view = new PingView(pingOf(node), panel);
 		QObject::connect(panel, &NodePanel::refreshRequested, view, &PingView::refresh);
 		QObject::connect(panel, &NodePanel::selected, view, &PingView::refresh);
 		return view;

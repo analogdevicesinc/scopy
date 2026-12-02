@@ -30,6 +30,16 @@
 #include <component/context.h>
 #include <component/device.h>
 #include <component/tags.h>
+#include <component/trigger.h>
+
+namespace {
+class FakeTrigger : public scopy::component::Trigger
+{
+public:
+	using Trigger::Trigger;
+	QString name() const override { return QStringLiteral("trigger0"); }
+};
+} // namespace
 
 using namespace scopy;
 using namespace scopy::component;
@@ -42,6 +52,7 @@ private Q_SLOTS:
 	void init();
 	void cleanup();
 	void rootIsConnection();
+	void capabilitiesAreNotNodes();
 	void childrenAreGrouped();
 	void groupsAreOrdered();
 	void pathSkipsGroups();
@@ -196,6 +207,22 @@ void TST_ComponentTree::indexOfOriginFindsTheIssuer()
 	QCOMPARE(m_model->indexOfOrigin(QStringLiteral("ctx/dev0"), {}, 0), m_model->indexOf(m_dev));
 	QVERIFY(!m_model->indexOfOrigin(o.path, QStringLiteral("capi"), 0).isValid());
 	QVERIFY(!m_model->indexOfOrigin(QStringLiteral("nope"), {}, 0).isValid());
+}
+
+void TST_ComponentTree::capabilitiesAreNotNodes()
+{
+	auto *trig = new FakeTrigger(m_dev);
+	m_model->rebuild();
+	const QModelIndex dev = m_model->indexOf(m_dev);
+	QVERIFY(!child(dev, "Capabilities (1)").isValid());
+	QCOMPARE(m_model->childObjects(dev).size(), 5); // unchanged: the trigger is no child row
+	// Its commands lead to the owner.
+	QCOMPARE(m_model->indexOf(trig), dev);
+	const CommandOrigin o = CommandMonitor::originOf(trig);
+	QCOMPARE(m_model->indexOfOrigin(o.path, o.backendId, quintptr(trig)), dev);
+	QCOMPARE(ComponentNode::capabilitiesOf(m_dev), QList<QObject *>({trig}));
+	delete trig;
+	QVERIFY(!m_model->indexOf(trig).isValid());
 }
 
 QTEST_GUILESS_MAIN(TST_ComponentTree)

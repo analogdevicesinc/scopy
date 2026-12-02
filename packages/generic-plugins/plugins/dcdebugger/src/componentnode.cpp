@@ -183,6 +183,34 @@ int ComponentNode::groupOrder(const QString &group)
 	return idx < 0 ? order.size() : idx;
 }
 
+bool ComponentNode::isCapability(NodeKind kind)
+{
+	switch(kind) {
+	case NodeKind::Trigger:
+	case NodeKind::Triggerable:
+	case NodeKind::RegisterReader:
+	case NodeKind::RegisterWriter:
+	case NodeKind::Ping:
+		return true;
+	default:
+		return false;
+	}
+}
+
+QList<QObject *> ComponentNode::capabilitiesOf(const QObject *node)
+{
+	QList<QObject *> out;
+	if(!node) {
+		return out;
+	}
+	for(QObject *child : node->children()) {
+		if(isCapability(kindOf(child))) {
+			out.append(child);
+		}
+	}
+	return out;
+}
+
 QString ComponentNode::className(const QObject *obj)
 {
 	return obj ? shortName(obj->metaObject()->className()) : QString();
@@ -252,6 +280,16 @@ QString ComponentNode::value(const QObject *obj, NodeKind kind)
 		const QString state = stream->isOpen() ? QStringLiteral("open") : QStringLiteral("closed");
 		return on.isEmpty() ? state : state + " [" + on.join(", ") + "]";
 	}
+	case NodeKind::Triggerable: {
+		auto *t = static_cast<const Triggerable *>(obj);
+		return t->hasTrigger() ? QStringLiteral("trigger: ") + t->assignedTriggerName()
+				       : QStringLiteral("no trigger");
+	}
+	case NodeKind::Ping: {
+		auto *p = static_cast<const Ping *>(obj);
+		return p->isMonitoring() ? QStringLiteral("every %1 ms").arg(p->intervalMs())
+					 : QStringLiteral("stopped");
+	}
 	case NodeKind::RegisterReader:
 	case NodeKind::RegisterWriter:
 		return QStringLiteral("addr %1 bit / value %2 bit")
@@ -288,6 +326,17 @@ QString ComponentNode::info(const QObject *obj, NodeKind kind)
 									   : QStringLiteral(" (ro)"));
 	case NodeKind::Other:
 		return className(obj);
+	// Capabilities: where they are used.
+	case NodeKind::Trigger:
+		return QStringLiteral("Trigger source");
+	case NodeKind::Triggerable:
+		return QStringLiteral("Accepts a trigger (Trigger tab)");
+	case NodeKind::RegisterReader:
+		return QStringLiteral("Register reads (Registers tab)");
+	case NodeKind::RegisterWriter:
+		return QStringLiteral("Register writes (Registers tab)");
+	case NodeKind::Ping:
+		return QStringLiteral("Reachability check (Ping tab)");
 	default:
 		break;
 	}
