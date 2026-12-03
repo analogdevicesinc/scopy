@@ -35,6 +35,7 @@
 #include <component/commandmonitor.h>
 #include <component/connection.h>
 #include <component/stream.h>
+#include <component/trigger.h>
 #include <style.h>
 
 using namespace scopy;
@@ -198,6 +199,9 @@ void ComponentTreeModel::watch(QObject *obj, NodeKind kind, QStandardItem *value
 	case NodeKind::OutputStream:
 		connect(static_cast<Stream *>(obj), &Stream::openedChanged, m_watchers, refresh);
 		connect(static_cast<Stream *>(obj), &Stream::enabledChannelsChanged, m_watchers, refresh);
+		break;
+	case NodeKind::Triggerable:
+		connect(static_cast<Triggerable *>(obj), &Triggerable::assignedTriggerChanged, m_watchers, refresh);
 		break;
 	default:
 		break;

@@ -39,8 +39,9 @@ class MenuCombo;
 namespace scopy::dcdebugger {
 
 // Trigger tab of a device with a Triggerable: the trigger its acquisition is gated by, picked from
-// the Trigger sources of its context, or None. Follows the Triggerable (refresh / assignments made
-// elsewhere); a failed assignment shows the error and the combo goes back to what is assigned.
+// the Trigger sources of its context, or None. Shows the Triggerable's last known assignment and
+// follows it (reads / assignments made elsewhere); a failed assignment shows the error and the
+// combo goes back to what is assigned. Nothing blocks on the device: reads go through its executor.
 class SCOPY_DCDEBUGGER_EXPORT TriggerView : public QWidget
 {
 	Q_OBJECT
@@ -57,10 +58,12 @@ public:
 	component::Triggerable *triggerable() const { return m_triggerable; }
 
 public Q_SLOTS:
-	// Re-reads the sources and the assigned trigger.
+	// Re-reads the assigned trigger (asynchronously) and lists the sources again.
 	void refresh();
 
 private:
+	// The sources and the last known assignment; no I/O.
+	void populate();
 	void assign(int index);
 	void setStatus(const QString &text, bool error = false);
 

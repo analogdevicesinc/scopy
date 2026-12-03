@@ -281,7 +281,11 @@ QString ComponentNode::value(const QObject *obj, NodeKind kind)
 		return on.isEmpty() ? state : state + " [" + on.join(", ") + "]";
 	}
 	case NodeKind::Triggerable: {
+		// The last known assignment (read by the Trigger tab): no I/O from the model.
 		auto *t = static_cast<const Triggerable *>(obj);
+		if(!t->isAssignmentKnown()) {
+			return QString();
+		}
 		return t->hasTrigger() ? QStringLiteral("trigger: ") + t->assignedTriggerName()
 				       : QStringLiteral("no trigger");
 	}
