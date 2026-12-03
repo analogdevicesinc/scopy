@@ -114,7 +114,10 @@ RegisterMapTool::RegisterMapTool(QWidget *parent)
 		->changeSize(0, 0, QSizePolicy::Fixed, QSizePolicy::Fixed);
 
 	QObject::connect(searchBarWidget, &SearchBarWidget::requestSearch, this, [this](QString searchParam) {
-		deviceList->value(registerDeviceList->currentText())->applyFilters(searchParam);
+		DeviceRegisterMap *regMap = deviceList->value(registerDeviceList->currentText());
+		if(regMap) {
+			regMap->applyFilters(searchParam);
+		}
 	});
 
 	initTutorialProperties();
@@ -142,12 +145,62 @@ void RegisterMapTool::addDevice(QString devName, RegisterMapTemplate *registerMa
 
 	if(first) {
 		// the first regmap is set active
-		activeRegisterMap = devName;
 		first = false;
-		deviceList->value(devName)->show();
-		toggleSettingsMenu(devName, true);
-		toggleSearchBarEnabled(deviceList->value(devName)->hasTemplate());
+		showRegisterMap(devName);
 	}
+}
+
+bool RegisterMapTool::hasDevice(const QString &devName) const { return deviceList->contains(devName); }
+
+int RegisterMapTool::deviceCount() const { return deviceList->size(); }
+
+bool RegisterMapTool::removeDevice(const QString &devName)
+{
+	if(!deviceList->contains(devName)) {
+		return false;
+	}
+
+	const bool wasActive = (devName == activeRegisterMap);
+	if(wasActive) {
+		toggleSettingsMenu(devName, false);
+		activeRegisterMap = "";
+	}
+
+	DeviceRegisterMap *regMap = deviceList->take(devName);
+	regMap->hide();
+	regMap->deleteLater();
+
+	registerDeviceList->blockSignals(true);
+	registerDeviceList->removeItem(registerDeviceList->findText(devName));
+	registerDeviceList->blockSignals(false);
+
+	if(wasActive) {
+		if(registerDeviceList->count() > 0) {
+			showRegisterMap(registerDeviceList->currentText());
+		} else {
+			first = true;
+			toggleSearchBarEnabled(false);
+		}
+	}
+	return true;
+}
+
+void RegisterMapTool::clear()
+{
+	const QStringList names = deviceList->keys();
+	for(const QString &name : names) {
+		removeDevice(name);
+	}
+	activeRegisterMap = "";
+	first = true;
+}
+
+void RegisterMapTool::showRegisterMap(const QString &registerName)
+{
+	activeRegisterMap = registerName;
+	deviceList->value(registerName)->show();
+	toggleSettingsMenu(registerName, true);
+	toggleSearchBarEnabled(deviceList->value(registerName)->hasTemplate());
 }
 
 void RegisterMapTool::toggleSettingsMenu(QString registerName, bool toggle)
@@ -182,6 +235,9 @@ void RegisterMapTool::initTutorialProperties()
 
 void RegisterMapTool::startTutorial()
 {
+	if(!deviceList->contains(activeRegisterMap)) {
+		return; // empty tool, nothing to show
+	}
 	settingsMenu->setChecked(true);
 
 	QWidget *parent = Util::findContainingWindow(this);
@@ -209,6 +265,9 @@ void RegisterMapTool::startTutorial()
 
 void RegisterMapTool::startSimpleTutorial()
 {
+	if(!deviceList->contains(activeRegisterMap)) {
+		return; // empty tool, nothing to show
+	}
 	settingsMenu->setChecked(true);
 
 	QWidget *parent = Util::findContainingWindow(this);
@@ -241,14 +300,13 @@ void RegisterMapTool::tutorialAborted()
 
 void RegisterMapTool::updateActiveRegisterMap(QString registerName)
 {
+	if(!deviceList->contains(registerName)) {
+		return;
+	}
 	if(activeRegisterMap != "" && registerName != activeRegisterMap) {
 		deviceList->value(activeRegisterMap)->hide();
 		toggleSettingsMenu(activeRegisterMap, false);
-		deviceList->value(registerName)->show();
-		toggleSettingsMenu(registerName, true);
-		toggleSearchBarEnabled(deviceList->value(registerName)->hasTemplate());
-
-		activeRegisterMap = registerName;
+		showRegisterMap(registerName);
 	}
 }
 

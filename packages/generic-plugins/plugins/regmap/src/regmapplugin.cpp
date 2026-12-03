@@ -44,6 +44,7 @@
 #include <component/regmap/registerstrategies.h>
 #include <pluginbase/preferences.h>
 #include <gui/preferenceshelper.h>
+#include <core/deviceimpl.h>
 #include <core/deviceinfopage.h>
 #include <widgets/menucollapsesection.h>
 #include <widgets/menusectionwidget.h>
@@ -55,6 +56,8 @@
 #include "utils.hpp"
 #include "utils.hpp"
 #include <pluginbase/scopyjs.h>
+
+#include <algorithm>
 
 #if defined __APPLE__
 #include <QApplication>
@@ -173,55 +176,34 @@ bool RegmapPlugin::onConnect()
 	if(!ctx)
 		return false;
 
-	m_deviceList = new QList<component::iio::IIODevice *>();
-	const QList<component::iio::IIODevice *> devices =
-		ctx->findChildren<component::iio::IIODevice *>(Qt::FindDirectChildrenOnly);
-
-	for(component::iio::IIODevice *dev : devices) {
-		if(dev->findChild<component::iio::IIORegisterReader *>()) {
-			qDebug(CAT_REGMAP) << "DEVICE FOUND " << dev->name();
-			m_deviceList->push_back(dev);
-		}
-	}
 	m_registerMapWidget = new QWidget();
 	QVBoxLayout *layout = new QVBoxLayout(m_registerMapWidget);
 	layout->setContentsMargins(0, 0, 0, 0);
 	m_registerMapWidget->setLayout(layout);
+	registerMapTool = new RegisterMapTool();
+	layout->addWidget(registerMapTool);
 
-	if(m_deviceList && !m_deviceList->isEmpty()) {
-		QFileInfoList xmlFiles = Utils::setXmlPath();
-		registerMapTool = new RegisterMapTool();
-		layout->addWidget(registerMapTool);
+	reconfigure();
 
-		for(int i = 0; i < m_deviceList->size(); ++i) {
-			component::iio::IIODevice *dev = m_deviceList->at(i);
-
-			QString devName = dev->name();
-			qDebug(CAT_REGMAP) << "CONNECTING TO DEVICE : " << devName;
-			const QString templatePath = genericTemplatePath(devName, xmlFiles);
-			if(!templatePath.isEmpty()) {
-				qDebug(CAT_REGMAP) << "TEMPLATE FOUND FOR DEVICE : " << devName << templatePath;
-			}
-			// the device controller owns the strategies
-			const component::RegisterStrategies strategies = component::registerStrategies(dev);
-			generateDevice(templatePath, devName, strategies.read, strategies.write);
-		}
-
-		m_toolList[0]->setEnabled(true);
-		m_toolList[0]->setTool(m_registerMapWidget);
-
-		for(auto &tool : m_toolList) {
-			tool->setEnabled(true);
-			tool->setRunBtnVisible(true);
-		}
-
-		Q_EMIT toolListChanged();
-
-		initApi();
-		return true;
+	if(registerMapTool->deviceCount() == 0) {
+		delete m_registerMapWidget;
+		m_registerMapWidget = nullptr;
+		registerMapTool = nullptr;
+		return false;
 	}
 
-	return false;
+	m_toolList[0]->setEnabled(true);
+	m_toolList[0]->setTool(m_registerMapWidget);
+
+	for(auto &tool : m_toolList) {
+		tool->setEnabled(true);
+		tool->setRunBtnVisible(true);
+	}
+
+	Q_EMIT toolListChanged();
+
+	initApi();
+	return true;
 }
 
 bool RegmapPlugin::onDisconnect()
@@ -236,12 +218,222 @@ bool RegmapPlugin::onDisconnect()
 		tme->setEnabled(false);
 		tme->setRunBtnVisible(false);
 		tme->setRunning(false);
-		tme->tool()->deleteLater();
+		if(tme->tool()) {
+			tme->tool()->deleteLater();
+		}
 		tme->setTool(nullptr);
 	}
+	// registerMapTool is a child of m_registerMapWidget, deleted above
+	m_registerMapWidget = nullptr;
+	registerMapTool = nullptr;
 
 	Q_EMIT toolListChanged();
 
+	return true;
+}
+
+bool RegmapPlugin::reconfigureRegisterMap()
+{
+	// before onConnect or after onDisconnect: onConnect pulls the configuration anyway
+	if(!registerMapTool || m_reconfiguring) {
+		return false;
+	}
+	qInfo(CAT_REGMAP) << "Reconfigure requested";
+	reconfigure();
+	return true;
+}
+
+void RegmapPlugin::reconfigure()
+{
+	m_reconfiguring = true;
+	QList<RegisterMapToolConfig> provided;
+	if(m_device) {
+		provided = m_device->requestRegisterMapConfiguration();
+	}
+	// plugin-configured devices first, then the generic map for the rest
+	QList<RegisterMapToolConfig> entries = resolveProviders(provided);
+	QSet<QString> covered;
+	for(const RegisterMapToolConfig &entry : std::as_const(entries)) {
+		covered.insert(entry.target);
+	}
+	entries = inContextOrder(genericConfiguration(covered) + entries);
+
+	clearToolConfiguration();
+	for(const RegisterMapToolConfig &entry : std::as_const(entries)) {
+		configureTool(entry);
+	}
+	m_reconfiguring = false;
+}
+
+bool RegmapPlugin::configureTool(const RegisterMapToolConfig &entry)
+{
+	if(!registerMapTool) {
+		return false;
+	}
+	component::RegisterStrategies strategies;
+	if(!findStrategies(entry, strategies)) {
+		return false;
+	}
+	if(entry.provider == name()) {
+		qInfo(CAT_REGMAP) << entry.target << ": generic";
+	} else {
+		qInfo(CAT_REGMAP) << entry.target << "configured by" << entry.provider;
+	}
+	return setupDevice(entry, strategies);
+}
+
+void RegmapPlugin::clearToolConfiguration(const QString &device)
+{
+	if(!registerMapTool) {
+		return;
+	}
+	if(device.isEmpty()) {
+		registerMapTool->clear();
+	} else {
+		registerMapTool->removeDevice(device);
+	}
+}
+
+int RegmapPlugin::providerPriority(const QString &provider)
+{
+	Plugin *p = m_device ? m_device->getPluginByName(provider) : nullptr;
+	return p ? p->metadata().value("priority").toInt() : 0;
+}
+
+QList<RegisterMapToolConfig> RegmapPlugin::resolveProviders(const QList<RegisterMapToolConfig> &provided)
+{
+	QList<RegisterMapToolConfig> resolved;
+	QMap<QString, int> providerPrio; // target -> priority of the provider that configured it
+
+	for(const RegisterMapToolConfig &entry : provided) {
+		if(entry.target.isEmpty()) {
+			continue;
+		}
+		const int prio = providerPriority(entry.provider);
+		int idx = -1;
+		for(int i = 0; i < resolved.size(); i++) {
+			if(resolved[i].target == entry.target) {
+				idx = i;
+				break;
+			}
+		}
+
+		if(idx < 0) {
+			resolved.append(entry);
+			providerPrio.insert(entry.target, prio);
+		} else if(prio > providerPrio.value(entry.target)) {
+			resolved[idx] = entry;
+			providerPrio.insert(entry.target, prio);
+		} else {
+			qInfo(CAT_REGMAP) << "Ignoring" << entry.provider << "for" << entry.target << ":"
+					  << resolved[idx].provider << "has a higher priority";
+		}
+	}
+	return resolved;
+}
+
+QList<RegisterMapToolConfig> RegmapPlugin::genericConfiguration(const QSet<QString> &covered)
+{
+	QList<RegisterMapToolConfig> entries;
+	component::ContextHandle ctx = component::Controller::context(m_param);
+	if(!ctx) {
+		return entries;
+	}
+
+	const QFileInfoList xmlFiles = Utils::setXmlPath();
+	const QList<component::iio::IIODevice *> devices =
+		ctx->findChildren<component::iio::IIODevice *>(Qt::FindDirectChildrenOnly);
+	for(component::iio::IIODevice *dev : devices) {
+		// a device a plugin configures gets nothing from the generic map
+		if(covered.contains(dev->name()) || !dev->findChild<component::iio::IIORegisterReader *>()) {
+			continue;
+		}
+		RegisterMapToolConfig entry;
+		entry.target = dev->name();
+		entry.templatePath = genericTemplatePath(dev->name(), xmlFiles);
+		entry.access = RegisterMapToolConfig::IIO;
+		entry.provider = name();
+		entries.append(entry);
+	}
+	return entries;
+}
+
+QList<RegisterMapToolConfig> RegmapPlugin::inContextOrder(QList<RegisterMapToolConfig> entries)
+{
+	QStringList order;
+	component::ContextHandle ctx = component::Controller::context(m_param);
+	if(ctx) {
+		for(component::iio::IIODevice *dev :
+		    ctx->findChildren<component::iio::IIODevice *>(Qt::FindDirectChildrenOnly)) {
+			order.append(dev->name());
+		}
+	}
+	// devices only a provider knows (not in the context) go last, in the order they were given
+	auto rank = [&order](const RegisterMapToolConfig &entry) {
+		const int idx = order.indexOf(entry.target);
+		return idx < 0 ? order.size() : idx;
+	};
+	std::stable_sort(
+		entries.begin(), entries.end(),
+		[&rank](const RegisterMapToolConfig &a, const RegisterMapToolConfig &b) { return rank(a) < rank(b); });
+	return entries;
+}
+
+bool RegmapPlugin::findStrategies(const RegisterMapToolConfig &entry, component::RegisterStrategies &strategies)
+{
+	strategies = {};
+
+	switch(entry.access) {
+	case RegisterMapToolConfig::IIO: {
+		component::ContextHandle ctx = component::Controller::context(m_param);
+		if(!ctx) {
+			return false;
+		}
+		for(component::iio::IIODevice *dev :
+		    ctx->findChildren<component::iio::IIODevice *>(Qt::FindDirectChildrenOnly)) {
+			if(dev->name() == entry.target) {
+				// the device's pair for this address space; the device controller owns it
+				strategies = component::registerStrategies(dev, entry.addressSpace.value_or(0));
+				return strategies.read != nullptr;
+			}
+		}
+		qWarning(CAT_REGMAP) << "No IIO device" << entry.target << "for the register map";
+		return false;
+	}
+	case RegisterMapToolConfig::File:
+		if(entry.filePath.isEmpty() || !QFileInfo::exists(entry.filePath)) {
+			qWarning(CAT_REGMAP)
+				<< "Register values file" << entry.filePath << "not found for device" << entry.target;
+			return false;
+		}
+		strategies = component::fileRegisterStrategies(entry.filePath);
+		return true;
+	case RegisterMapToolConfig::None:
+		return true;
+	}
+	qWarning(CAT_REGMAP) << "Unsupported access" << entry.access << "for device" << entry.target;
+	return false;
+}
+
+bool RegmapPlugin::setupDevice(const RegisterMapToolConfig &entry, const component::RegisterStrategies &strategies)
+{
+	if(registerMapTool->hasDevice(entry.target)) {
+		registerMapTool->removeDevice(entry.target);
+	}
+
+	RegisterMapTemplate *registerMapTemplate = nullptr;
+	if(!entry.templatePath.isEmpty()) {
+		registerMapTemplate = new RegisterMapTemplate();
+		if(!RegisterMapTemplateLoader::load(entry.templatePath, registerMapTemplate)) {
+			// the device still gets read/write, without a table
+			delete registerMapTemplate;
+			registerMapTemplate = nullptr;
+		}
+	}
+
+	RegisterMapValues *registerMapValues = new RegisterMapValues(strategies.read, strategies.write, entry.target);
+
+	registerMapTool->addDevice(entry.target, registerMapTemplate, registerMapValues);
 	return true;
 }
 
@@ -264,25 +456,6 @@ QString RegmapPlugin::displayName() { return REGMAP_PLUGIN_DISPLAY_NAME; }
 QString RegmapPlugin::pkgName() { return REGMAP_PKG_NAME; }
 
 QWidget *RegmapPlugin::getTool() { return m_registerMapWidget; }
-
-void RegmapPlugin::generateDevice(QString xmlPath, QString devName, component::IRegisterReadStrategy *readStrategy,
-				  component::IRegisterWriteStrategy *writeStrategy)
-{
-
-	RegisterMapTemplate *registerMapTemplate = nullptr;
-	if(!xmlPath.isEmpty()) {
-		registerMapTemplate = new RegisterMapTemplate(this);
-		if(!RegisterMapTemplateLoader::load(xmlPath, registerMapTemplate)) {
-			// the device still gets read/write, without a table
-			delete registerMapTemplate;
-			registerMapTemplate = nullptr;
-		}
-	}
-
-	RegisterMapValues *registerMapValues = new RegisterMapValues(readStrategy, writeStrategy, devName);
-
-	registerMapTool->addDevice(devName, registerMapTemplate, registerMapValues);
-}
 
 QString RegmapPlugin::genericTemplatePath(const QString &deviceName, const QFileInfoList &files)
 {

@@ -502,6 +502,40 @@ Plugin *DeviceImpl::getPluginByName(const QString &pluginName)
 	return nullptr;
 }
 
+QList<RegisterMapToolConfig> DeviceImpl::requestRegisterMapConfiguration(const QVariantMap &query)
+{
+	QList<RegisterMapToolConfig> configs;
+	for(Plugin *p : std::as_const(m_plugins)) {
+		IRegisterMapConfigProvider *provider =
+			qobject_cast<IRegisterMapConfigProvider *>(dynamic_cast<QObject *>(p));
+		if(!provider) {
+			continue;
+		}
+		QList<RegisterMapToolConfig> answer = provider->registerMapConfiguration(query);
+		for(RegisterMapToolConfig &config : answer) {
+			config.provider = p->name();
+			configs.append(config);
+		}
+		qDebug(CAT_DEVICEIMPL) << p->name() << "configured" << answer.size() << "register map entries";
+	}
+	return configs;
+}
+
+bool DeviceImpl::requestRegisterMapReconfigure()
+{
+	bool reconfigured = false;
+	for(Plugin *p : std::as_const(m_plugins)) {
+		IRegisterMapTool *tool = qobject_cast<IRegisterMapTool *>(dynamic_cast<QObject *>(p));
+		if(!tool) {
+			continue;
+		}
+		const bool done = tool->reconfigureRegisterMap();
+		qDebug(CAT_DEVICEIMPL) << p->name() << (done ? "reconfigured" : "not reconfigured (not connected)");
+		reconfigured = reconfigured || done;
+	}
+	return reconfigured;
+}
+
 QList<Plugin *> DeviceImpl::plugins() const { return m_plugins; }
 
 void DeviceImpl::showPage()

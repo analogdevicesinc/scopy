@@ -28,6 +28,7 @@
 #include <QObject>
 #include <pluginbase/plugin.h>
 #include <pluginbase/pluginbase.h>
+#include <pluginbase/registermaptoolconfig.h>
 #include <component/controller.h>
 
 namespace scopy {
@@ -41,10 +42,11 @@ class AD936X_ADVANCED_API;
 class FMCOMMS5_API;
 class FMCOMMS5_ADVANCED_API;
 
-class SCOPY_AD936X_EXPORT Ad936xPlugin : public QObject, public PluginBase
+class SCOPY_AD936X_EXPORT Ad936xPlugin : public QObject, public PluginBase, public IRegisterMapConfigProvider
 {
 	Q_OBJECT
 	SCOPY_PLUGIN;
+	Q_INTERFACES(scopy::IRegisterMapConfigProvider)
 
 	friend class AD936X_API;
 	friend class AD936X_ADVANCED_API;
@@ -60,6 +62,10 @@ public:
 	void initMetadata() override;
 	QString description() override;
 	QString displayName() override;
+
+	// IRegisterMapConfigProvider: ad9361-phy* with this package's template, the cf-ad9361-* HDL cores with
+	// regmap's core templates in the AXI address space. Uses only the parameter and the IIO context.
+	QList<RegisterMapToolConfig> registerMapConfiguration(const QVariantMap &query = {}) override;
 
 public Q_SLOTS:
 	bool onConnect() override;
