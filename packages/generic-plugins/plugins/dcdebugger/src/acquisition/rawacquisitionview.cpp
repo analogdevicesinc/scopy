@@ -354,14 +354,14 @@ void RawAcquisitionView::buildDataTable()
 	m_dataTable = new QTableView(this);
 	m_dataTable->setObjectName("rawAcquisitionTable");
 	m_dataTable->setModel(m_dataModel);
-	m_dataTable->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+	fitColumns(m_dataTable);
 	m_dataTable->verticalHeader()->setDefaultSectionSize(22);
 	m_dataTable->setSelectionMode(QAbstractItemView::ContiguousSelection);
 	// A header click selects the whole row / column (for Ctrl+C).
 	m_dataTable->horizontalHeader()->setSectionsClickable(true);
 	m_dataTable->verticalHeader()->setSectionsClickable(true);
 	m_dataTable->setToolTip("The last buffer (raw codes); Ctrl+C copies the selection");
-	Style::setStyle(m_dataTable, style::properties::widget::tableViewWidget);
+	Style::setStyle(m_dataTable, style::properties::dcdebugger::sampleTable);
 	// Scroll bars that stay grabbable on long tables.
 	Style::setStyle(m_dataTable->verticalScrollBar(), style::properties::dcdebugger::grabScrollBar);
 	Style::setStyle(m_dataTable->horizontalScrollBar(), style::properties::dcdebugger::grabScrollBar);
