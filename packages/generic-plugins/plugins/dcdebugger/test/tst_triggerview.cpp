@@ -172,9 +172,9 @@ void TST_TriggerView::registeredForTriggerableDevices()
 	QVERIFY(f->supports(m_device, NodeKind::Device));
 	QVERIFY(!f->supports(m_device, NodeKind::Context));
 	QVERIFY(!f->supports(m_root, NodeKind::Device));
-	// Low priority: after the other views of a device, before the Attributes / Info pages.
+	// Low priority: after the other views of a device, before the Info page.
 	const QList<NodeViewFactory *> all = NodeViewRegistry::instance()->factories();
-	QCOMPARE(all.at(all.size() - 3)->id(), QStringLiteral("trigger"));
+	QCOMPARE(all.at(all.size() - 2)->id(), QStringLiteral("trigger"));
 }
 
 QTEST_MAIN(TST_TriggerView)
