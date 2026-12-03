@@ -343,7 +343,7 @@ void RawGeneratorView::buildTable()
 	m_table = new QTableView(this);
 	m_table->setObjectName("rawGeneratorTable");
 	m_table->setModel(m_model);
-	m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+	fitColumns(m_table);
 	m_table->verticalHeader()->setDefaultSectionSize(22);
 	m_table->setSelectionMode(QAbstractItemView::ContiguousSelection);
 	// A header click selects the whole row / column (for Ctrl+C).
@@ -353,7 +353,7 @@ void RawGeneratorView::buildTable()
 				 QAbstractItemView::AnyKeyPressed);
 	m_table->setToolTip("Raw codes; double click to edit, Ctrl+C copies the selection, Ctrl+V pastes "
 			    "spreadsheet cells from the current one");
-	Style::setStyle(m_table, style::properties::widget::tableViewWidget);
+	Style::setStyle(m_table, style::properties::dcdebugger::sampleTable);
 	// Scroll bars that stay grabbable on long tables.
 	Style::setStyle(m_table->verticalScrollBar(), style::properties::dcdebugger::grabScrollBar);
 	Style::setStyle(m_table->horizontalScrollBar(), style::properties::dcdebugger::grabScrollBar);

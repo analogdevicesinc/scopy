@@ -30,6 +30,7 @@
 #include <functional>
 
 class QObject;
+class QTableView;
 
 namespace scopy::component {
 class Attribute;
@@ -59,6 +60,10 @@ component::Context *contextOf(QObject *obj);
 
 // "voltage0" or "voltage0 (label)" for a member channel id of `stream`.
 QString streamChannelName(QObject *stream, const QString &id, bool output);
+
+// The columns fill the table while their names fit; past that they keep their names' width and
+// the table scrolls horizontally. Follows the table's resizes and its model's columns.
+void fitColumns(QTableView *table);
 
 } // namespace scopy::dcdebugger
 
