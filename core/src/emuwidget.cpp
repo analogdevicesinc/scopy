@@ -137,6 +137,7 @@ EmuWidget::EmuWidget(QWidget *parent)
 		[this](QString option) { enGenericOptWidget(option); });
 	connect(m_enDemoBtn, &QPushButton::clicked, this, &EmuWidget::onEnableDemoClicked);
 
+#if QT_CONFIG(process)
 	m_emuProcess = new QProcess(this);
 	connect(m_emuProcess, QOverload<int, QProcess::ExitStatus>::of(&QProcess::finished), this,
 		[this](int exitCode, QProcess::ExitStatus) {
@@ -149,6 +150,7 @@ EmuWidget::EmuWidget(QWidget *parent)
 			stopEnableBtn("Enable");
 			setEnableDemo(false);
 		});
+#endif
 	init();
 }
 
@@ -221,6 +223,7 @@ void EmuWidget::onEnableDemoClicked()
 			stopEnableBtn("Enable");
 			return;
 		}
+#if QT_CONFIG(process)
 		// The emulator exits right away on startup errors (e.g. port already in use).
 		if(m_emuProcess->waitForFinished(EMU_STARTUP_CHECK_MS)) {
 			QString err = QString(m_emuProcess->readAllStandardError()).trimmed();
@@ -230,6 +233,7 @@ void EmuWidget::onEnableDemoClicked()
 			stopEnableBtn("Enable");
 			return;
 		}
+#endif
 		stopEnableBtn("Disable");
 
 		if(m_uriEdit->text().isEmpty()) {
@@ -306,11 +310,13 @@ QString EmuWidget::findEmuPath(const QString &emuName)
 	}
 	// Search the emulator in system.
 	emuPath = emuName;
+#if QT_CONFIG(process)
 	if(startIioEmuProcess(emuPath)) {
 		qInfo(CAT_EMU_ADD_PAGE) << emuName << "from system!";
 		m_emuProcess->waitForFinished(1000);
 		return emuPath;
 	}
+#endif
 
 	return "";
 }
@@ -358,6 +364,12 @@ void EmuWidget::stopEnableBtn(QString btnText)
 
 bool EmuWidget::startIioEmuProcess(QString processPath, QStringList arg)
 {
+#if !QT_CONFIG(process)
+	Q_UNUSED(processPath)
+	Q_UNUSED(arg)
+	setStatusMessage("The emulator isn't available in the web version yet.");
+	return false;
+#else
 	m_emuProcess->setProgram(processPath);
 	m_emuProcess->setWorkingDirectory(m_workingDir);
 	m_emuProcess->setArguments(arg);
@@ -371,11 +383,14 @@ bool EmuWidget::startIioEmuProcess(QString processPath, QStringList arg)
 		qDebug(CAT_EMU_ADD_PAGE) << "Process " << m_emuPath << "started";
 	}
 	return started;
+#endif
 }
 
 void EmuWidget::killEmuProcess()
 {
+#if QT_CONFIG(process)
 	m_emuProcess->kill();
+#endif
 	stopEnableBtn("Enable");
 	setEnableDemo(false);
 }
