@@ -36,7 +36,6 @@
 #include <stylehelper.h>
 #include <toolbuttons.h>
 #include <tutorialbuilder.h>
-#include <xmlfilemanager.hpp>
 
 #include <style_properties.h>
 

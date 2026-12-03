@@ -51,6 +51,8 @@ QString RegisterModel::getNotes() const { return notes; }
 
 QVector<BitFieldModel *> *RegisterModel::getBitFields() const { return bitFields; }
 
+void RegisterModel::setBitFields(QVector<BitFieldModel *> *newBitFields) { bitFields = newBitFields; }
+
 RegisterMapTemplate *RegisterModel::registerMapTemaplate() const { return m_registerMapTemaplate; }
 
 void RegisterModel::setRegisterMapTemaplate(RegisterMapTemplate *newRegisterMapTemaplate)

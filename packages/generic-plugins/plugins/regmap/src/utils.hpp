@@ -30,7 +30,6 @@ class QPushButton;
 class QLayout;
 
 namespace scopy::regmap {
-class JsonFormatedElement;
 
 class Utils : public QObject
 {
@@ -42,22 +41,13 @@ public:
 	static uint32_t convertQStringToUint32(QString value);
 	static uint32_t getBitMask(int offset, int width);
 	static void removeLayoutMargins(QLayout *layout);
+	// every template file in the regmap-xml folders, of a format RegisterMapTemplateLoader reads
 	static QFileInfoList setXmlPath();
 
 	static int getBitsPerRowDetailed();
 
-	static JsonFormatedElement *getJsonTemplate(QString xml);
-
-	static void applyJsonConfig();
-	static JsonFormatedElement *getTemplate(QString devName);
-
 private:
 	static const int bitsPerRowDetailed = 3;
-	static QMap<QString, JsonFormatedElement *> *spiJson;
-	static QMap<QString, JsonFormatedElement *> *axiJson;
-	static void getConfigurationFromJson(QString filePath);
-	static void populateJsonTemplateMap(QJsonArray jsonArray, bool isAxi);
-	static void processXmlFiles();
 
 signals:
 };

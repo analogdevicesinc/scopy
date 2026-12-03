@@ -28,6 +28,7 @@
 #include "pluginbase/pluginbase.h"
 #include "scopy-regmap_export.h"
 
+#include <QFileInfoList>
 #include <QObject>
 
 #include <pluginbase/plugin.h>
@@ -46,7 +47,6 @@ class IIODevice;
 namespace regmap {
 
 class RegisterMapTool;
-class JsonFormatedElement;
 class RegMap_API;
 
 class SCOPY_REGMAP_EXPORT RegmapPlugin : public QObject, public PluginBase
@@ -72,7 +72,7 @@ public:
 	QWidget *getTool();
 
 	void generateDevice(QString xmlPath, QString devName, component::IRegisterReadStrategy *readStrategy,
-			    component::IRegisterWriteStrategy *writeStrategy, int bitsPerRow = 8);
+			    component::IRegisterWriteStrategy *writeStrategy);
 
 public Q_SLOTS:
 	bool onConnect() override;
@@ -83,6 +83,8 @@ private:
 	QList<component::iio::IIODevice *> *m_deviceList = nullptr;
 	RegisterMapTool *registerMapTool;
 	void initApi();
+	// the template whose file name is the device name, ignoring case; empty if there is none
+	static QString genericTemplatePath(const QString &deviceName, const QFileInfoList &files);
 	RegMap_API *m_api = nullptr;
 };
 } // namespace regmap
