@@ -310,7 +310,7 @@ build_with_autotools() {
 build_libsigrokdecode() {
 	echo "### Building libsigrokdecode - branch $LIBSIGROKDECODE_BRANCH"
 	pushd $STAGING_AREA/libsigrokdecode
-	build_with_autotools $1
+	build_with_autotools ON
 	popd
 }
 
@@ -318,14 +318,14 @@ build_libsigrok() {
 	echo "### Building libsigrok - branch $LIBSIGROK_BRANCH"
 	pushd $STAGING_AREA/libsigrok
 	CURRENT_BUILD_CONFIGURE_OPTS="--disable-all-drivers --disable-bindings"
-	build_with_autotools $1
+	build_with_autotools ON
 	popd
 }
 
 build_sigrok-cli() {
 	echo "### Building sigrok-cli - branch $SIGROKCLI_BRANCH"
 	pushd $STAGING_AREA/sigrok-cli
-	build_with_autotools $1
+	build_with_autotools ON
 	popd
 }
 

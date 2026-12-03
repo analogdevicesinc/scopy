@@ -65,7 +65,7 @@ jobs:
                                         sudo chown -R runner:runner scopy && \
                                         cd $HOME/scopy && \
                                         sudo apt-get update && sudo apt-get install -y squashfs-tools patchelf && \
-                                        ./ci/arm/arm_native_build_process.sh download_cmake generate_appimage
+                                        ./ci/arm/arm_native_build_process.sh download_cmake clone build_libsigrokdecode build_libsigrok build_sigrok-cli generate_appimage
                                         '
         - name: Set short git commit SHA
           shell: bash
