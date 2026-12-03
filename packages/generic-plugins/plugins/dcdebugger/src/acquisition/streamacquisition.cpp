@@ -115,8 +115,10 @@ void StreamAcquisition::stop()
 void StreamAcquisition::shutdown()
 {
 	m_stopRequested = true;
+	// Closed in the background, not waited for: no nested event loop, no UI blocked on I/O. The
+	// stream (in the component tree) outlives this object, so it is the callback's context.
 	if(m_stream && m_stream->isOpen()) {
-		QCoro::waitFor(m_stream->closeAsync());
+		QCoro::connect(m_stream->closeAsync(), m_stream.data(), [](const auto &) {});
 	}
 	m_busy = false;
 	setRunning(false);
@@ -124,6 +126,12 @@ void StreamAcquisition::shutdown()
 
 void StreamAcquisition::open()
 {
+	if(!m_stream) {
+		// Gone (context destroyed) while a command was in flight.
+		m_busy = false;
+		setRunning(false);
+		return;
+	}
 	if(m_enabled.isEmpty()) {
 		Q_EMIT errorOccurred("No channel enabled");
 		setRunning(false);
@@ -160,6 +168,12 @@ void StreamAcquisition::open()
 
 void StreamAcquisition::refill()
 {
+	if(!m_stream) {
+		// Gone (context destroyed) while a command was in flight.
+		m_busy = false;
+		setRunning(false);
+		return;
+	}
 	m_busy = true;
 	QCoro::connect(m_stream->refillAsync(), this, [this](const CommandResponse<void> &r) {
 		m_busy = false;
