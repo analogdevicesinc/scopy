@@ -24,6 +24,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QSurfaceFormat>
 #include <style.h>
 
 #include <csignal>
@@ -104,13 +105,16 @@ int main(int argc, char *argv[])
 	::signal(SIGPIPE, SIG_IGN);
 #endif
 
+	QSurfaceFormat fmt = QSurfaceFormat::defaultFormat();
+	// A swap waiting for the display refresh blocks the GUI thread, capping the plots at the
+	// refresh rate. The plots throttle their own repaints.
+	fmt.setSwapInterval(0);
 #ifdef __APPLE__
 	// this forces a newer version of OpenGL to work with Qt3DExtras
-	QSurfaceFormat fmt;
 	fmt.setProfile(QSurfaceFormat::CoreProfile);
 	fmt.setVersion(3, 2);
-	QSurfaceFormat::setDefaultFormat(fmt);
 #endif
+	QSurfaceFormat::setDefaultFormat(fmt);
 
 	QCoreApplication::setOrganizationName("ADI");
 	QCoreApplication::setOrganizationDomain("analog.com");
