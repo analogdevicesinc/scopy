@@ -1,0 +1,81 @@
+name: WebAssembly Qt6 Scopy Build
+
+on:
+    workflow_call:
+      inputs:
+        docker_tag:
+          required: true
+          type: string
+      secrets:
+        CLOUDSMITH_SERVICE_SLUG:
+          required: true
+
+env:
+  BUILD_HOST: wasm
+  USERNAME: github-actions
+  CI_SCRIPT: "ON"
+
+permissions:
+  id-token: write
+  contents: read
+  checks: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    name: WebAssembly Qt6 (Emscripten, libiio v1)
+
+    steps:
+        - name: check storage space
+          run: df -h
+
+        - uses: actions/checkout@v6
+          with:
+            fetch-depth: '0'
+
+        - name: Generate Cloudsmith OIDC Token
+          uses: cloudsmith-io/cloudsmith-cli-action@18665afcce9f859312b61989671af9af7402e4fb # v2.0.2
+          with:
+            oidc-namespace: 'adi'
+            oidc-service-slug: ${{ secrets.CLOUDSMITH_SERVICE_SLUG }}
+            oidc-auth-only: 'true'
+
+        - name: Docker login to Cloudsmith
+          run: docker login docker.cloudsmith.io -u token -p "$CLOUDSMITH_API_KEY"
+
+        - name: Pull Docker image
+          run: docker pull docker.cloudsmith.io/adi/scopy-dockers/scopy2-wasm-qt6:${{ inputs.docker_tag }}
+
+        - name: Build Scopy
+          run: |
+            docker run --rm \
+              --user root \
+              -e CI_SCRIPT=ON \
+              -e GITHUB_WORKSPACE=$GITHUB_WORKSPACE \
+              -e BUILD_HOST=$BUILD_HOST \
+              -e USERNAME=$USERNAME \
+              -e SCOPY_DEBUG_FLAGS= \
+              -v $GITHUB_WORKSPACE:$GITHUB_WORKSPACE \
+              -w $GITHUB_WORKSPACE \
+              docker.cloudsmith.io/adi/scopy-dockers/scopy2-wasm-qt6:${{ inputs.docker_tag }} \
+              bash -c "git config --global --add safe.directory $GITHUB_WORKSPACE && $GITHUB_WORKSPACE/ci/wasm/wasm_build_process.sh build_scopy"
+
+        - name: Set commit sha
+          run: |
+            git config --global --add safe.directory $GITHUB_WORKSPACE
+            echo "commit_sha=$(git rev-parse --short ${{ github.sha }})" >> "$GITHUB_ENV"
+
+        - name: Collect the web build
+          run: |
+            mkdir dist
+            cp build/scopy.html build/scopy.js build/scopy.wasm build/scopy.data build/qtloader.js build/qtlogo.svg dist/
+            cp wasm/serve.py wasm/proxy.py wasm/requirements.txt wasm/README.md dist/
+
+        - uses: actions/upload-artifact@v7
+          with:
+            name: scopy-wasm-qt6-${{ env.commit_sha }}
+            path: ${{ github.workspace }}/dist
+            if-no-files-found: error
+
+        - name: check storage space
+          run: df -h
