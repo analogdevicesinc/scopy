@@ -57,6 +57,8 @@ ci/arm/sysroot
 ci/x86_64/staging
 ci/x86_64/scopy.AppDir
 ci/windows/staging
+ci/wasm/staging_wasm
+wasm/.venv/
 windows/*
 core/include/scopy-core_config.h
 core/include/scopy-core_export.h
