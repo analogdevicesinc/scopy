@@ -35,6 +35,7 @@
 #include <QFile>
 #include <QTextStream>
 #include <QTimer>
+#include <cerrno>
 #include <cmath>
 #include <core/decoder/decodermanager.h>
 #include <core/decoder/decoderpanel.h>
@@ -122,6 +123,24 @@ AcqInstrumentController *Acquisition_API::ctrl() const
 	return m_current->controllers().first();
 }
 
+AcqInstrumentController *Acquisition_API::requireCtrl(const QString &fn)
+{
+	AcqInstrumentController *c = ctrl();
+	if(!c) {
+		fail(fn, ENODEV, "no Acquisition instrument, connect a device first");
+	}
+	return c;
+}
+
+bool Acquisition_API::requireStopped(const QString &fn, AcqInstrumentController *c)
+{
+	if(c->ui()->engine()->isRunning()) {
+		fail(fn, EBUSY, "engine is running, call acq.stop() first");
+		return false;
+	}
+	return true;
+}
+
 Block *Acquisition_API::block(const QString &name) const
 {
 	AcqInstrumentController *c = ctrl();
@@ -167,6 +186,54 @@ decoder::DecoderEditor *Acquisition_API::decoderEditor(const QString &uid) const
 	return c && c->decoders() ? c->decoders()->editor(uid) : nullptr;
 }
 
+Block *Acquisition_API::requireBlock(const QString &fn, const QString &name)
+{
+	if(!requireCtrl(fn)) {
+		return nullptr;
+	}
+	Block *b = block(name);
+	if(!b) {
+		fail(fn, ENOENT, QString("no block '%1', see acq.getSources() / acq.getProcessors()").arg(name));
+	}
+	return b;
+}
+
+AcqPlot *Acquisition_API::requirePlot(const QString &fn, int uuid)
+{
+	if(!requireCtrl(fn)) {
+		return nullptr;
+	}
+	AcqPlot *p = plot(uuid);
+	if(!p) {
+		fail(fn, ENOENT, QString("no plot %1, see acq.getPlots()").arg(uuid));
+	}
+	return p;
+}
+
+AcqChannel *Acquisition_API::requireChannel(const QString &fn, int uid)
+{
+	if(!requireCtrl(fn)) {
+		return nullptr;
+	}
+	AcqChannel *ch = channel(uid);
+	if(!ch) {
+		fail(fn, ENOENT, QString("no plot channel %1, see acq.getPlotChannels()").arg(uid));
+	}
+	return ch;
+}
+
+decoder::DecoderEditor *Acquisition_API::requireDecoder(const QString &fn, const QString &uid)
+{
+	if(!requireCtrl(fn)) {
+		return nullptr;
+	}
+	decoder::DecoderEditor *e = decoderEditor(uid);
+	if(!e) {
+		fail(fn, ENOENT, QString("no decoder '%1', see acq.getDecoders()").arg(uid));
+	}
+	return e;
+}
+
 // ---- devices ------------------------------------------------------------------
 
 QStringList Acquisition_API::getDevices()
@@ -188,6 +255,7 @@ bool Acquisition_API::setDevice(const QString &uri)
 			return true;
 		}
 	}
+	fail(__func__, ENOENT, QString("no device '%1', see acq.getDevices()").arg(uri));
 	return false;
 }
 
@@ -195,7 +263,7 @@ bool Acquisition_API::setDevice(const QString &uri)
 
 void Acquisition_API::run()
 {
-	if(AcqInstrumentController *c = ctrl()) {
+	if(AcqInstrumentController *c = requireCtrl(__func__)) {
 		c->ui()->run();
 	}
 }
@@ -209,15 +277,15 @@ void Acquisition_API::stop()
 
 void Acquisition_API::single()
 {
-	if(AcqInstrumentController *c = ctrl()) {
+	if(AcqInstrumentController *c = requireCtrl(__func__)) {
 		c->single();
 	}
 }
 
 bool Acquisition_API::singleAndWait(int timeoutMs)
 {
-	AcqInstrumentController *c = ctrl();
-	if(!c || c->ui()->engine()->isRunning()) {
+	AcqInstrumentController *c = requireCtrl(__func__);
+	if(!c || !requireStopped(__func__, c)) {
 		return false;
 	}
 	// A previous run's stop is posted from the worker, queued; delivered now, it cannot end
@@ -248,8 +316,8 @@ bool Acquisition_API::isRunning()
 bool Acquisition_API::setMode(const QString &mode)
 {
 	// Refused like the UI greys the combo: the engine does not expect a mode change mid-run.
-	AcqInstrumentController *c = ctrl();
-	if(!c || c->ui()->engine()->isRunning()) {
+	AcqInstrumentController *c = requireCtrl(__func__);
+	if(!c || !requireStopped(__func__, c)) {
 		return false;
 	}
 	if(mode.compare("continuous", Qt::CaseInsensitive) == 0) {
@@ -257,6 +325,7 @@ bool Acquisition_API::setMode(const QString &mode)
 	} else if(mode.compare("triggered", Qt::CaseInsensitive) == 0) {
 		c->ui()->setMode(static_cast<int>(AcquisitionEngine::Mode::Triggered));
 	} else {
+		fail(__func__, EINVAL, QString("unknown mode '%1', use 'continuous' or 'triggered'").arg(mode));
 		return false;
 	}
 	return true;
@@ -273,13 +342,22 @@ QString Acquisition_API::getMode()
 
 bool Acquisition_API::setBufferSize(int n)
 {
-	AcqInstrumentController *c = ctrl();
+	AcqInstrumentController *c = requireCtrl(__func__);
+	if(!c || !requireStopped(__func__, c)) {
+		return false;
+	}
 	// The spinbox clamps but takes any value typed in, so the documented range is enforced here.
-	if(!c || c->ui()->engine()->isRunning() || n < 16 || n > (1 << 20) || (n & (n - 1))) {
+	if(n < 16 || n > (1 << 20) || (n & (n - 1))) {
+		fail(__func__, EINVAL, QString("%1 is not a power of 2 between 16 and 1048576").arg(n));
 		return false;
 	}
 	c->ui()->setBufferSize(n);
-	return static_cast<int>(c->ui()->engine()->bufferSize()) == n;
+	const int got = static_cast<int>(c->ui()->engine()->bufferSize());
+	if(got != n) {
+		fail(__func__, EIO, QString("engine kept buffer size %1").arg(got));
+		return false;
+	}
+	return true;
 }
 
 int Acquisition_API::getBufferSize()
@@ -331,7 +409,7 @@ QVariantMap Acquisition_API::getBlockInfo(const QString &name)
 
 bool Acquisition_API::setBlockEnabled(const QString &name, bool en)
 {
-	Block *b = block(name);
+	Block *b = requireBlock(__func__, name);
 	if(!b) {
 		return false;
 	}
@@ -341,10 +419,20 @@ bool Acquisition_API::setBlockEnabled(const QString &name, bool en)
 
 bool Acquisition_API::setBlockInputs(const QString &name, const QString &keys)
 {
-	ProcessorBlock *proc = qobject_cast<ProcessorBlock *>(block(name));
+	Block *b = requireBlock(__func__, name);
+	if(!b) {
+		return false;
+	}
+	ProcessorBlock *proc = qobject_cast<ProcessorBlock *>(b);
+	if(!proc) {
+		fail(__func__, EINVAL, QString("'%1' is a source, inputs apply to processors only").arg(name));
+		return false;
+	}
 	// The worker reads watchedKeys() of every enabled block, so the retarget contract is
 	// "stopped or disabled", as the block's own settings panel enforces.
-	if(!proc || (proc->isEnabled() && ctrl()->ui()->engine()->isRunning())) {
+	if(proc->isEnabled() && ctrl()->ui()->engine()->isRunning()) {
+		fail(__func__, EBUSY,
+		     QString("engine is running with '%1' enabled, call acq.stop() or disable it first").arg(name));
 		return false;
 	}
 	QList<DataKey> list;
@@ -353,7 +441,11 @@ bool Acquisition_API::setBlockInputs(const QString &name, const QString &keys)
 	}
 	proc->setWatchedKeys(list);
 	// Blocks may reject a list (the FFT takes at most two keys) without saying so.
-	return proc->watchedKeys() == list;
+	if(proc->watchedKeys() != list) {
+		fail(__func__, EINVAL, QString("'%1' rejected inputs '%2'").arg(name, keys));
+		return false;
+	}
+	return true;
 }
 
 QStringList Acquisition_API::getSourceChannels(const QString &source)
@@ -364,8 +456,18 @@ QStringList Acquisition_API::getSourceChannels(const QString &source)
 
 bool Acquisition_API::setSourceChannelEnabled(const QString &source, const QString &channel, bool en)
 {
-	SourceBlock *src = qobject_cast<SourceBlock *>(block(source));
-	if(!src || !src->channelIds().contains(channel)) {
+	Block *b = requireBlock(__func__, source);
+	if(!b) {
+		return false;
+	}
+	SourceBlock *src = qobject_cast<SourceBlock *>(b);
+	if(!src) {
+		fail(__func__, EINVAL, QString("'%1' is a processor, channels apply to sources only").arg(source));
+		return false;
+	}
+	if(!src->channelIds().contains(channel)) {
+		fail(__func__, ENOENT,
+		     QString("no channel '%1' on '%2', see acq.getSourceChannels()").arg(channel, source));
 		return false;
 	}
 	src->enableChannel(channel, en);
@@ -408,13 +510,28 @@ QVariantMap Acquisition_API::getDecoderInfo(const QString &decoderId)
 
 QString Acquisition_API::addDecoder(const QString &decoderId)
 {
-	AcqInstrumentController *c = ctrl();
-	return c && c->decoders() ? c->decoders()->addDecoder(decoderId) : QString();
+	AcqInstrumentController *c = requireCtrl(__func__);
+	if(!c) {
+		return {};
+	}
+	if(!c->decoders()) {
+		fail(__func__, ENODEV, "protocol decoders are not available");
+		return {};
+	}
+	if(!c->decoders()->catalog() || !c->decoders()->catalog()->decoders().contains(decoderId)) {
+		fail(__func__, ENOENT, QString("unknown decoder '%1', see acq.getDecoderIds()").arg(decoderId));
+		return {};
+	}
+	const QString uid = c->decoders()->addDecoder(decoderId);
+	if(uid.isEmpty()) {
+		fail(__func__, EIO, QString("decoder manager failed to add '%1'").arg(decoderId));
+	}
+	return uid;
 }
 
 void Acquisition_API::removeDecoder(const QString &uid)
 {
-	if(decoderEditor(uid)) {
+	if(requireDecoder(__func__, uid)) {
 		ctrl()->decoders()->removeDecoder(uid);
 	}
 }
@@ -437,20 +554,49 @@ QVariantList Acquisition_API::getDecoders()
 
 bool Acquisition_API::setDecoderChannel(const QString &uid, const QString &role, const QString &key)
 {
-	decoder::DecoderEditor *e = decoderEditor(uid);
-	return e && e->setChannel(role, key);
+	decoder::DecoderEditor *e = requireDecoder(__func__, uid);
+	if(!e) {
+		return false;
+	}
+	// The editor answers false for an unknown role and for a key it does not offer alike.
+	if(!e->setChannel(role, key)) {
+		fail(__func__, ENOENT,
+		     QString("decoder '%1' has no channel '%2', or '%3' is not a bit stream key; see "
+			     "acq.getDecoderInfo() and acq.getKeys()")
+			     .arg(uid, role, key));
+		return false;
+	}
+	return true;
 }
 
 bool Acquisition_API::setDecoderOption(const QString &uid, const QString &option, const QString &value)
 {
-	decoder::DecoderEditor *e = decoderEditor(uid);
-	return e && e->setOption(option, value);
+	decoder::DecoderEditor *e = requireDecoder(__func__, uid);
+	if(!e) {
+		return false;
+	}
+	// The editor answers false for an unknown option and for a value it does not accept alike.
+	if(!e->setOption(option, value)) {
+		fail(__func__, EINVAL,
+		     QString("decoder '%1' has no option '%2', or '%3' is not a valid value for it; see "
+			     "acq.getDecoderInfo()")
+			     .arg(uid, option, value));
+		return false;
+	}
+	return true;
 }
 
 bool Acquisition_API::setDecoderSampleRate(const QString &uid, double hz)
 {
-	decoder::DecoderEditor *e = decoderEditor(uid);
-	return e && e->setSampleRate(hz);
+	decoder::DecoderEditor *e = requireDecoder(__func__, uid);
+	if(!e) {
+		return false;
+	}
+	if(!e->setSampleRate(hz)) {
+		fail(__func__, EINVAL, QString("%1 Hz is out of range for decoder '%2'").arg(hz).arg(uid));
+		return false;
+	}
+	return true;
 }
 
 // ---- datastore ----------------------------------------------------------------
@@ -593,9 +739,13 @@ QVariantList Acquisition_API::getAnnotations(const QString &key, int max)
 
 bool Acquisition_API::saveCsv(const QString &keys, int n, const QString &path)
 {
-	AcqInstrumentController *c = ctrl();
+	AcqInstrumentController *c = requireCtrl(__func__);
+	if(!c) {
+		return false;
+	}
 	QFile f(path);
-	if(!c || !f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+	if(!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+		fail(__func__, EIO, QString("cannot open '%1': %2").arg(path, f.errorString()));
 		return false;
 	}
 	const QStringList names = keys.split(',', Qt::SkipEmptyParts);
@@ -625,10 +775,12 @@ bool Acquisition_API::saveCsv(const QString &keys, int n, const QString &path)
 
 void Acquisition_API::claimDepth(const QString &key, int chunks)
 {
-	if(AcqInstrumentController *c = ctrl()) {
-		c->ui()->store()->claimDepth(DataKey(key), "js",
-					     DataStore::Claim::chunks(static_cast<std::size_t>(std::max(chunks, 1))));
+	AcqInstrumentController *c = requireCtrl(__func__);
+	if(!c) {
+		return;
 	}
+	c->ui()->store()->claimDepth(DataKey(key), "js",
+				     DataStore::Claim::chunks(static_cast<std::size_t>(std::max(chunks, 1))));
 }
 
 void Acquisition_API::releaseDepth(const QString &key)
@@ -673,7 +825,7 @@ QVariantList Acquisition_API::getPlots()
 
 int Acquisition_API::addPlot(const QString &name, const QString &kind)
 {
-	AcqInstrumentController *c = ctrl();
+	AcqInstrumentController *c = requireCtrl(__func__);
 	if(!c) {
 		return -1;
 	}
@@ -684,51 +836,53 @@ int Acquisition_API::addPlot(const QString &name, const QString &kind)
 
 void Acquisition_API::removePlot(int uuid)
 {
-	if(AcqInstrumentController *c = ctrl()) {
-		c->plots()->removePlot(static_cast<quint32>(uuid));
+	if(requirePlot(__func__, uuid)) {
+		ctrl()->plots()->removePlot(static_cast<quint32>(uuid));
 	}
 }
 
 void Acquisition_API::setPlotName(int uuid, const QString &name)
 {
-	if(AcqPlot *p = plot(uuid)) {
+	if(AcqPlot *p = requirePlot(__func__, uuid)) {
 		p->setName(name);
 	}
 }
 
 void Acquisition_API::setPlotLegend(int uuid, bool on)
 {
-	if(AcqPlot *p = plot(uuid)) {
+	if(AcqPlot *p = requirePlot(__func__, uuid)) {
 		p->setShowLegend(on);
 	}
 }
 
 void Acquisition_API::setPlotLabels(int uuid, bool on)
 {
-	if(AcqPlot *p = plot(uuid)) {
+	if(AcqPlot *p = requirePlot(__func__, uuid)) {
 		p->setShowLabels(on);
 	}
 }
 
 void Acquisition_API::setPlotCursors(int uuid, bool on)
 {
-	if(AcqPlot *p = plot(uuid)) {
+	if(AcqPlot *p = requirePlot(__func__, uuid)) {
 		p->setShowCursors(on);
 	}
 }
 
 void Acquisition_API::setPlotBufferStarts(int uuid, bool on)
 {
-	if(AcqPlot *p = plot(uuid)) {
+	if(AcqPlot *p = requirePlot(__func__, uuid)) {
 		p->setShowBufferStarts(on);
 	}
 }
 
 void Acquisition_API::setPlotSize(int n)
 {
-	if(AcqInstrumentController *c = ctrl()) {
-		c->plots()->setPlotSize(n);
+	AcqInstrumentController *c = requireCtrl(__func__);
+	if(!c) {
+		return;
 	}
+	c->plots()->setPlotSize(n);
 }
 
 int Acquisition_API::getPlotSize()
@@ -763,43 +917,52 @@ QVariantList Acquisition_API::getPlotChannels()
 
 int Acquisition_API::addPlotChannel(int plotUuid, const QString &kind, const QString &yKey, const QString &xKey)
 {
-	AcqInstrumentController *c = ctrl();
-	ReprKind k;
-	if(!c || !reprKindFromString(kind, k)) {
+	AcqPlot *p = requirePlot(__func__, plotUuid);
+	if(!p) {
 		return -1;
 	}
-	AcqChannel *ch = c->plots()->addChannel(plot(plotUuid), k, DataKey(yKey), DataKey(xKey));
+	ReprKind k;
+	if(!reprKindFromString(kind, k)) {
+		fail(__func__, EINVAL,
+		     QString("unknown kind '%1', use 'curve', 'digital', 'annotations' or 'waterfall'").arg(kind));
+		return -1;
+	}
+	AcqChannel *ch = ctrl()->plots()->addChannel(p, k, DataKey(yKey), DataKey(xKey));
 	return ch ? ch->uid() : -1;
 }
 
 void Acquisition_API::removePlotChannel(int uid)
 {
-	AcqChannel *ch = channel(uid);
-	if(ch) {
+	if(AcqChannel *ch = requireChannel(__func__, uid)) {
 		ctrl()->plots()->removeChannel(ch);
 	}
 }
 
 void Acquisition_API::setPlotChannelEnabled(int uid, bool en)
 {
-	if(AcqChannel *ch = channel(uid)) {
+	if(AcqChannel *ch = requireChannel(__func__, uid)) {
 		ch->setEnabled(en);
 	}
 }
 
 void Acquisition_API::setPlotChannelName(int uid, const QString &name)
 {
-	if(AcqChannel *ch = channel(uid)) {
+	if(AcqChannel *ch = requireChannel(__func__, uid)) {
 		ch->setName(name);
 	}
 }
 
 void Acquisition_API::setPlotChannelColor(int uid, const QString &color)
 {
-	AcqChannel *ch = channel(uid);
-	if(ch && QColor::isValidColorName(color)) {
-		ch->setColor(QColor(color));
+	AcqChannel *ch = requireChannel(__func__, uid);
+	if(!ch) {
+		return;
 	}
+	if(!QColor::isValidColorName(color)) {
+		fail(__func__, EINVAL, QString("invalid color '%1', use '#rrggbb' or an SVG name").arg(color));
+		return;
+	}
+	ch->setColor(QColor(color));
 }
 
 // ---- plot channel axes --------------------------------------------------------
@@ -817,17 +980,31 @@ static AcqAxis *axisOf(AcqChannel *ch, const QString &axis)
 
 void Acquisition_API::setAxisRange(int uid, const QString &axis, double min, double max)
 {
-	if(AcqAxis *a = axisOf(channel(uid), axis)) {
-		a->setAutoscale(false);
-		a->setInterval(min, max);
+	AcqChannel *ch = requireChannel(__func__, uid);
+	if(!ch) {
+		return;
 	}
+	AcqAxis *a = axisOf(ch, axis);
+	if(!a) {
+		fail(__func__, EINVAL, QString("unknown axis '%1', use 'x' or 'y'").arg(axis));
+		return;
+	}
+	a->setAutoscale(false);
+	a->setInterval(min, max);
 }
 
 void Acquisition_API::setAxisAutoscale(int uid, const QString &axis, bool on)
 {
-	if(AcqAxis *a = axisOf(channel(uid), axis)) {
-		a->setAutoscale(on);
+	AcqChannel *ch = requireChannel(__func__, uid);
+	if(!ch) {
+		return;
 	}
+	AcqAxis *a = axisOf(ch, axis);
+	if(!a) {
+		fail(__func__, EINVAL, QString("unknown axis '%1', use 'x' or 'y'").arg(axis));
+		return;
+	}
+	a->setAutoscale(on);
 }
 
 QVariantMap Acquisition_API::getAxis(int uid, const QString &axis)
