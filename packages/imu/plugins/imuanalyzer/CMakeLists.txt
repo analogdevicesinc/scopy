@@ -69,8 +69,9 @@ find_package(
 	3DInput
 )
 
-add_library(
-	${PROJECT_NAME} SHARED
+scopy_add_plugin(
+	${PROJECT_NAME}
+	SOURCES
 	${PROJECT_SOURCES}
 	include/imuanalyzer/imuanalyzerinterface.hpp
 	include/imuanalyzer/scenerenderer.hpp
@@ -79,7 +80,6 @@ add_library(
 	include/imuanalyzer/imuanalyzersettings.hpp
 	src/datavisualizer.cpp
 	include/imuanalyzer/datavisualizer.hpp
-	# ${PROJECT_RESOURCES}
 )
 
 generate_export_header(

@@ -94,15 +94,19 @@ find_package(
 find_package(gnuradio-scopy REQUIRED PATH_SUFFIXES scopy)
 find_package(gnuradio-m2k REQUIRED PATH_SUFFIXES m2k)
 
-qt_add_resources(PROJECT_RESOURCES resources/resources.qrc)
-
 option(ENABLE_MATIO "Enable MATLAB support for ADALM2000 SignalGenerator" ON)
 if(ENABLE_MATIO)
 	find_library(MATIO_LIBRARIES REQUIRED NAMES matio)
 	add_definitions(-DMATLAB_SUPPORT_SIGGEN)
 endif()
 
-add_library(${PROJECT_NAME} SHARED ${PROJECT_SOURCES} ${PROJECT_RESOURCES})
+scopy_add_plugin(
+	${PROJECT_NAME}
+	SOURCES
+	${PROJECT_SOURCES}
+	QRC
+	resources/resources.qrc
+)
 
 generate_export_header(
 	${PROJECT_NAME} EXPORT_FILE_NAME ${CMAKE_CURRENT_SOURCE_DIR}/include/${SCOPY_MODULE}/${PROJECT_NAME}_export.h

@@ -20,6 +20,105 @@
 
 # cmake/PackageUtils.cmake
 
+function(scopy_plugin_is_static plugin result)
+	if(SCOPY_STATIC_PLUGINS STREQUAL "ALL" OR "${plugin}" IN_LIST SCOPY_STATIC_PLUGINS)
+		set(${result} ON PARENT_SCOPE)
+	else()
+		set(${result} OFF PARENT_SCOPE)
+	endif()
+endfunction()
+
+function(scopy_add_plugin target)
+	cmake_parse_arguments(
+		ARG
+		""
+		"CLASS_NAME"
+		"SOURCES;QRC"
+		${ARGN}
+	)
+	get_filename_component(plugin ${CMAKE_CURRENT_SOURCE_DIR} NAME)
+	# if the plugin has CLASS_NAME passed when calling scopy_add_plugin(), it is static-capable
+	set(is_static OFF)
+	if(ARG_CLASS_NAME)
+		set_property(GLOBAL APPEND PROPERTY SCOPY_STATIC_CAPABLE_PLUGINS ${plugin})
+		scopy_plugin_is_static(${plugin} is_static)
+	endif()
+
+	# dynamic lib path
+	if(NOT is_static)
+		if(ARG_QRC)
+			qt_add_resources(resources ${ARG_QRC})
+		endif()
+		add_library(${target} SHARED ${ARG_SOURCES} ${resources})
+		return()
+	endif()
+
+	# static lib path
+	add_library(${target} STATIC ${ARG_SOURCES} ${ARG_QRC})
+	target_compile_definitions(${target} PRIVATE QT_STATICPLUGIN)
+	string(MAKE_C_IDENTIFIER ${target} target_id)
+	string(TOUPPER ${target_id} export_prefix)
+	target_compile_definitions(${target} PUBLIC ${export_prefix}_STATIC_DEFINE)
+
+	set(init "")
+	set(qrc_index 0)
+	foreach(qrc ${ARG_QRC})
+		set(resource_name ${target_id})
+		if(qrc_index GREATER 0)
+			set(resource_name ${target_id}_${qrc_index})
+		endif()
+		set_target_properties(${target} PROPERTIES AUTORCC ON)
+		set_source_files_properties(${qrc} PROPERTIES AUTORCC_OPTIONS "--name;${resource_name}")
+		string(APPEND init "\tQ_INIT_RESOURCE(${resource_name});\n")
+		math(EXPR qrc_index "${qrc_index} + 1")
+	endforeach()
+	get_filename_component(package_dir ${CMAKE_CURRENT_SOURCE_DIR}/../.. ABSOLUTE)
+	get_filename_component(package_name ${package_dir} NAME)
+	string(APPEND init
+	       "\tscopy::PluginRepository::registerStaticPluginPackage(\"${ARG_CLASS_NAME}\", \"${package_name}\");\n"
+	)
+
+	set(init_file ${CMAKE_CURRENT_BINARY_DIR}/${target}_static.cpp)
+	file(
+		CONFIGURE
+		OUTPUT
+		${init_file}
+		CONTENT
+		"#include <QtPlugin>
+#include <core/pluginrepository.h>
+
+Q_IMPORT_PLUGIN(${ARG_CLASS_NAME})
+
+static int scopy_init_static_plugin()
+{
+${init}\treturn 0;
+}
+static const int scopy_static_plugin_initialized = scopy_init_static_plugin();
+"
+	)
+	set_property(GLOBAL APPEND PROPERTY SCOPY_STATIC_PLUGIN_TARGETS ${target})
+	set_property(GLOBAL APPEND PROPERTY SCOPY_STATIC_PLUGIN_INIT_FILES ${init_file})
+endfunction()
+
+function(scopy_check_static_plugin plugin)
+	get_property(capable GLOBAL PROPERTY SCOPY_STATIC_CAPABLE_PLUGINS)
+	if("${plugin}" IN_LIST capable)
+		return()
+	endif()
+	if("${plugin}" IN_LIST SCOPY_STATIC_PLUGINS OR (SCOPY_STATIC_PLUGINS STREQUAL "ALL" AND EMSCRIPTEN))
+		message(
+			FATAL_ERROR
+				"Plugin ${plugin} can't be linked statically: give its scopy_add_plugin() call the plugin class (CLASS_NAME, in the plugin CMakeLists), or disable it with -DENABLE_PLUGIN_<NAME>=OFF"
+		)
+	endif()
+	if(SCOPY_STATIC_PLUGINS STREQUAL "ALL")
+		message(
+			STATUS
+				"Plugin ${plugin} is not static-capable yet (no CLASS_NAME in its scopy_add_plugin() call), built as a module"
+		)
+	endif()
+endfunction()
+
 function(add_subdirectories_with_options base_dir output_dir prefix)
 	file(GLOB CHILDREN RELATIVE ${base_dir} ${base_dir}/*)
 
@@ -55,6 +154,9 @@ function(add_subdirectories_with_options base_dir output_dir prefix)
 						PROPERTY BUILDSYSTEM_TARGETS
 					)
 					set_property(GLOBAL APPEND PROPERTY SCOPY_PACKAGE_TARGETS ${child_targets})
+					if(prefix STREQUAL "ENABLE_PLUGIN")
+						scopy_check_static_plugin(${child})
+					endif()
 				else()
 					message(NOTICE "No CMakeLists.txt in subdirectory: ${base_dir}/${child}")
 				endif()
@@ -128,12 +230,17 @@ function(install_plugins SRC_DIR INSTALL_DEST TARGET_PREFIX)
 	foreach(plugin ${PLUGIN_DIRS})
 		set(target_name "${TARGET_PREFIX}-${plugin}")
 		if(TARGET ${target_name})
-			install(
-				TARGETS ${target_name}
-				RUNTIME DESTINATION ${INSTALL_DEST}
-				LIBRARY DESTINATION ${INSTALL_DEST}
-				ARCHIVE DESTINATION ${INSTALL_DEST}
-			)
+			get_target_property(target_type ${target_name} TYPE)
+			if(target_type STREQUAL "STATIC_LIBRARY")
+				message(STATUS "Skipping install for ${target_name} (static plugin, linked into scopy)")
+			else()
+				install(
+					TARGETS ${target_name}
+					RUNTIME DESTINATION ${INSTALL_DEST}
+					LIBRARY DESTINATION ${INSTALL_DEST}
+					ARCHIVE DESTINATION ${INSTALL_DEST}
+				)
+			endif()
 		else()
 			message(STATUS "Skipping install for ${target_name} (target not defined)")
 		endif()

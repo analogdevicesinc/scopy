@@ -85,8 +85,13 @@ else()
 	message(FATAL_ERROR "FFTW3F not found! Please install fftw3f or set FFTW3F_INCLUDE_DIR and FFTW3F_LIBRARY.")
 endif()
 
-qt_add_resources(PROJECT_RESOURCES res/resources.qrc)
-add_library(${PROJECT_NAME} SHARED ${PROJECT_SOURCES} ${PROJECT_RESOURCES})
+scopy_add_plugin(
+	${PROJECT_NAME}
+	SOURCES
+	${PROJECT_SOURCES}
+	QRC
+	res/resources.qrc
+)
 
 generate_export_header(
 	${PROJECT_NAME} EXPORT_FILE_NAME ${CMAKE_CURRENT_SOURCE_DIR}/include/${SCOPY_MODULE}/${PROJECT_NAME}_export.h

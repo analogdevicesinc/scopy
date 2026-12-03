@@ -21,6 +21,7 @@
 
 #include "pluginstab.h"
 
+#include <QHBoxLayout>
 #include <QScrollArea>
 #include <QVBoxLayout>
 #include <cardwidget.h>
@@ -71,7 +72,7 @@ void PluginsTab::addCards()
 {
 	const QList<PluginInfo> plugins = PluginRepository::getPluginsInfo();
 	for(const PluginInfo &p : plugins) {
-		QString pkgName = PkgManager::reverseSearch(p.filePath()).baseName().toUpper();
+		QString pkgName = PluginRepository::packageName(p.filePath()).toUpper();
 		QString id = p.name() + "_" + pkgName + "_" + QString::number(m_uuid++);
 		QString subtitle = (pkgName.isEmpty()) ? pkgName : "from " + pkgName;
 		CardWidget *pluginCard = createPluginCard(id, p.name(), subtitle, p.description());
@@ -81,7 +82,14 @@ void PluginsTab::addCards()
 		} else {
 			label = createStatusLabel("Unloaded", "error");
 		}
-		pluginCard->layout()->addWidget(label);
+		const bool isStatic = PluginRepository::isStatic(p.filePath());
+		QWidget *statusRow = new QWidget(pluginCard);
+		QHBoxLayout *statusLay = new QHBoxLayout(statusRow);
+		statusLay->setContentsMargins(0, 0, 0, 0);
+		statusLay->addWidget(label);
+		statusLay->addWidget(createStatusLabel(isStatic ? "Static library" : "Dynamic library", "true"));
+		statusLay->addStretch();
+		pluginCard->layout()->addWidget(statusRow);
 		Style::setStyle(pluginCard, style::properties::widget::cardWidget, false);
 		m_pluginsGrid->addWidget(pluginCard, pluginCard->id());
 	}

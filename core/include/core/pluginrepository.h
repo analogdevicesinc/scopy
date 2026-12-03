@@ -57,6 +57,10 @@ public:
 	static Plugin *getCompatiblePluginByName(const QString &param, const QString &category,
 						 const QString &pluginName);
 
+	static void registerStaticPluginPackage(const QString &pluginClass, const QString &packageName);
+	static QString packageName(const QString &pluginFile);
+	static bool isStatic(const QString &pluginFile);
+
 private:
 	static PluginRepository *pinstance_;
 	PluginManager *pm;

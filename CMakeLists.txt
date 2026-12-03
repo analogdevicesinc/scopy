@@ -64,6 +64,9 @@ include(GNUInstallDirs)
 
 find_package(QT NAMES Qt6 REQUIRED COMPONENTS Widgets)
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets LinguistTools)
+
+set(SCOPY_STATIC_PLUGINS "" CACHE STRING "Plugins linked statically (names, or ALL)")
+
 find_package(KDDockWidgets-qt6 QUIET)
 if(KDDockWidgets-qt6_FOUND)
 	message(STATUS "Using KDDockWidgets")
@@ -348,6 +351,36 @@ if(ANDROID)
 		target_include_directories(${PROJECT_NAME} PRIVATE ${JNI_INCLUDE_DIRS})
 	endif()
 	target_link_libraries(${PROJECT_NAME} PRIVATE EGL GLESv2 unwind)
+endif()
+
+get_property(SCOPY_STATIC_PLUGIN_TARGETS GLOBAL PROPERTY SCOPY_STATIC_PLUGIN_TARGETS)
+get_property(SCOPY_STATIC_PLUGIN_INIT_FILES GLOBAL PROPERTY SCOPY_STATIC_PLUGIN_INIT_FILES)
+get_property(SCOPY_STATIC_CAPABLE_PLUGINS GLOBAL PROPERTY SCOPY_STATIC_CAPABLE_PLUGINS)
+foreach(plugin ${SCOPY_STATIC_PLUGINS})
+	if(NOT plugin STREQUAL "ALL" AND NOT "${plugin}" IN_LIST SCOPY_STATIC_CAPABLE_PLUGINS)
+		message(
+			WARNING
+				"SCOPY_STATIC_PLUGINS: no enabled plugin named '${plugin}' (check the name and ENABLE_PLUGIN_<NAME>)"
+		)
+	endif()
+endforeach()
+if(SCOPY_STATIC_PLUGIN_TARGETS)
+	if(CMAKE_VERSION VERSION_LESS 3.24)
+		message(
+			FATAL_ERROR
+				"Static plugins (SCOPY_STATIC_PLUGINS) need CMake 3.24 or newer for $<LINK_LIBRARY:...>"
+		)
+	endif()
+	if(NOT CMAKE_LINK_LIBRARY_USING_WHOLE_ARCHIVE_SUPPORTED
+	   AND NOT CMAKE_CXX_LINK_LIBRARY_USING_WHOLE_ARCHIVE_SUPPORTED
+	)
+		message(
+			FATAL_ERROR
+				"This toolchain has no WHOLE_ARCHIVE link feature, needed to link the static plugins"
+		)
+	endif()
+	target_sources(${PROJECT_NAME} PRIVATE ${SCOPY_STATIC_PLUGIN_INIT_FILES})
+	target_link_libraries(${PROJECT_NAME} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${SCOPY_STATIC_PLUGIN_TARGETS}>")
 endif()
 
 # Compiler options

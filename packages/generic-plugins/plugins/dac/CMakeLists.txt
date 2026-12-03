@@ -67,8 +67,15 @@ foreach(_csv ${CSVS})
 	file(COPY ${_csv} DESTINATION ${DAC_CSV_BUILD_PATH})
 endforeach()
 
-qt_add_resources(PROJECT_RESOURCES resources/resources.qrc)
-add_library(${PROJECT_NAME} SHARED ${PROJECT_SOURCES} ${PROJECT_RESOURCES})
+scopy_add_plugin(
+	${PROJECT_NAME}
+	CLASS_NAME
+	DACPlugin
+	SOURCES
+	${PROJECT_SOURCES}
+	QRC
+	resources/resources.qrc
+)
 
 generate_export_header(
 	${PROJECT_NAME} EXPORT_FILE_NAME ${CMAKE_CURRENT_SOURCE_DIR}/include/${SCOPY_MODULE}/${PROJECT_NAME}_export.h
