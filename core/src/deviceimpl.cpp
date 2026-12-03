@@ -87,7 +87,10 @@ void DeviceImpl::onStateChanged(DeviceState_t state)
 		acquireViews(declaredBackends());
 		break;
 	case DEV_IDLE:
+#ifndef __EMSCRIPTEN__
+		// releasing the context causes a use after free on wasm
 		releaseContext();
+#endif
 		break;
 	default:
 		break;

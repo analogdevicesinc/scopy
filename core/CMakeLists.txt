@@ -180,6 +180,11 @@ if(NOT GENALYZER_LIB)
 	message(FATAL_ERROR "libgenalyzer not found — required for GenalyzerFFTProcessor (acq_engine)")
 endif()
 
+find_path(GENALYZER_INCLUDE_DIR cgenalyzer.h HINTS ${CMAKE_PREFIX_PATH} PATH_SUFFIXES include)
+if(GENALYZER_INCLUDE_DIR)
+	target_include_directories(${PROJECT_NAME} PUBLIC ${GENALYZER_INCLUDE_DIR})
+endif()
+
 target_link_libraries(
 	${PROJECT_NAME}
 	PUBLIC ${SCOPY_QT_LIBRARIES}
