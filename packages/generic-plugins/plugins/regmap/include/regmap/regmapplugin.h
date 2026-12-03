@@ -33,15 +33,16 @@
 #include <pluginbase/plugin.h>
 #include <pluginbase/pluginbase.h>
 
-#include <readwrite/iregisterreadstrategy.hpp>
-#include <readwrite/iregisterwritestrategy.hpp>
-
 namespace Ui {}
 
 namespace scopy {
-namespace component::iio {
+namespace component {
+class IRegisterReadStrategy;
+class IRegisterWriteStrategy;
+namespace iio {
 class IIODevice;
 }
+} // namespace component
 namespace regmap {
 
 class RegisterMapTool;
@@ -70,8 +71,8 @@ public:
 
 	QWidget *getTool();
 
-	void generateDevice(QString xmlPath, QString devName, IRegisterReadStrategy *readStrategy,
-			    IRegisterWriteStrategy *writeStrategy, int bitsPerRow = 8);
+	void generateDevice(QString xmlPath, QString devName, component::IRegisterReadStrategy *readStrategy,
+			    component::IRegisterWriteStrategy *writeStrategy, int bitsPerRow = 8);
 
 public Q_SLOTS:
 	bool onConnect() override;

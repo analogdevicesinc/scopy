@@ -53,6 +53,7 @@ public:
 	explicit RegisterMapTool(QWidget *parent = nullptr);
 	~RegisterMapTool();
 
+	// the register map takes ownership of the template and the values
 	void addDevice(QString devName, RegisterMapTemplate *registerMapTemplate = nullptr,
 		       RegisterMapValues *registerMapValues = nullptr);
 

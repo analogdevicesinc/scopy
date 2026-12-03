@@ -35,13 +35,14 @@ RegMap_API::~RegMap_API() {}
 void RegMap_API::write(const QString &addr, const QString &val)
 {
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap) {
+	if(!devRegMap || !devRegMap->registerMapValues) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
 		return;
 	}
 	uint32_t address = Utils::convertQStringToUint32(addr);
 	uint32_t value = Utils::convertQStringToUint32(val);
-	Q_EMIT devRegMap->registerMapValues->requestWrite(address, value);
+	// a real sync call: waits for a busy register, then writes and reads back
+	QCoro::waitFor(devRegMap->registerMapValues->writeThenReadWhenIdle(address, value));
 }
 
 void RegMap_API::writeBitField(const QString &addr, const QString &val)
@@ -104,15 +105,14 @@ QList<QString> RegMap_API::search(QString searchParam)
 void RegMap_API::readInterval(QString startAddr, QString stopAddr)
 {
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap) {
+	if(!devRegMap || !devRegMap->registerMapValues) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
 		return;
 	}
 	uint32_t start = Utils::convertQStringToUint32(startAddr);
 	uint32_t stop = Utils::convertQStringToUint32(stopAddr);
-	for(int i = start; i <= stop; i++) {
-		Q_EMIT devRegMap->requestRead(i);
-	}
+	// a real sync call: waits for busy registers, then reads the range in one strategy call
+	QCoro::waitFor(devRegMap->registerMapValues->readRange(start, stop, true));
 }
 
 bool RegMap_API::enableAutoread(bool enable)
@@ -147,7 +147,8 @@ void RegMap_API::registerDump(const QString &filePath)
 		qWarning(CAT_REGMAP_API) << "No active device register map";
 		return;
 	}
-	Q_EMIT devRegMap->registerMapValues->registerDump(filePath);
+	// writes the Ok values read so far
+	QCoro::waitFor(devRegMap->registerMapValues->dump(filePath));
 }
 
 void RegMap_API::setPath(const QString &filePath)
@@ -167,19 +168,33 @@ void RegMap_API::writeFromFile(const QString &filePath)
 		qWarning(CAT_REGMAP_API) << "Register map settings not initialized";
 		return;
 	}
+	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
+	if(!devRegMap || !devRegMap->registerMapValues) {
+		qWarning(CAT_REGMAP_API) << "No active device register map";
+		return;
+	}
 	setPath(filePath);
-	Q_EMIT m_regMapPlugin->registerMapTool->settings->writeListOfValuesButton->clicked();
+	// a real sync call: every line is written, in file order, in one range and read back
+	QCoro::waitFor(devRegMap->registerMapValues->writeFromFile(filePath, true));
 }
 
 QString RegMap_API::readRegister(const QString &addr)
 {
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap || !devRegMap->registerController || !devRegMap->registerController->regValue) {
+	if(!devRegMap || !devRegMap->registerMapValues) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
 		return "";
 	}
-	Q_EMIT devRegMap->requestRead(Utils::convertQStringToUint32(addr));
-	return devRegMap->registerController->regValue->text();
+	// a real sync call: returns the value just read, in the value field's format
+	const component::RegisterData r =
+		QCoro::waitFor(devRegMap->registerMapValues->readWhenIdle(Utils::convertQStringToUint32(addr)));
+	if(r.isOk() && r.value) {
+		return Utils::convertToHexa(*r.value, devRegMap->registerWidth());
+	}
+	if(r.error) {
+		return "ERROR: " + RegisterMapValues::errorText(*r.error);
+	}
+	return "";
 }
 
 QString RegMap_API::getValueOfRegister(const QString &addr)
@@ -190,9 +205,13 @@ QString RegMap_API::getValueOfRegister(const QString &addr)
 		return "";
 	}
 	uint32_t address = Utils::convertQStringToUint32(addr);
-	QMap<uint32_t, uint32_t> *values = devRegMap->registerMapValues->getRegisterReadValues();
-	if(values->keys().contains(address)) {
-		return Utils::convertToHexa(values->value(address), 16);
+	const component::RegisterData *entry = devRegMap->registerMapValues->get(address);
+	if(entry && entry->value) {
+		return Utils::convertToHexa(*entry->value, 16);
+	}
+	// the latest read failed
+	if(entry && entry->error) {
+		return "ERROR: " + RegisterMapValues::errorText(*entry->error);
 	}
 	qWarning(CAT_REGMAP_API) << "Value not read";
 	return "";

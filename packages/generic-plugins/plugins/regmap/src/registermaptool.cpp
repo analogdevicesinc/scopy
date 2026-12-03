@@ -30,8 +30,6 @@
 #include <registermapsettingsmenu.hpp>
 #include <registermaptemplate.hpp>
 #include <registermapvalues.hpp>
-#include <registermapvalues.hpp>
-#include <registermapvalues.hpp>
 #include <regmapstylehelper.hpp>
 #include <searchbarwidget.hpp>
 #include <style.h>
@@ -40,8 +38,6 @@
 #include <tutorialbuilder.h>
 #include <xmlfilemanager.hpp>
 
-#include <readwrite/fileregisterreadstrategy.hpp>
-#include <readwrite/fileregisterwritestrategy.hpp>
 #include <style_properties.h>
 
 #include <pluginbase/preferences.h>
@@ -132,6 +128,13 @@ void RegisterMapTool::addDevice(QString devName, RegisterMapTemplate *registerMa
 {
 
 	DeviceRegisterMap *regMap = new DeviceRegisterMap(registerMapTemplate, registerMapValues, this);
+	// the register map owns its template and its values
+	if(registerMapTemplate) {
+		registerMapTemplate->setParent(regMap);
+	}
+	if(registerMapValues) {
+		registerMapValues->setParent(regMap);
+	}
 	deviceList->insert(devName, regMap);
 	tool->addWidgetToCentralContainerHelper(regMap);
 	deviceList->value(devName)->hide();
@@ -153,21 +156,21 @@ void RegisterMapTool::toggleSettingsMenu(QString registerName, bool toggle)
 	if(toggle) {
 		QObject::connect(settings, &RegisterMapSettingsMenu::autoreadToggled, deviceList->value(registerName),
 				 &DeviceRegisterMap::toggleAutoread);
-		QObject::connect(settings, &RegisterMapSettingsMenu::requestRead, deviceList->value(registerName),
-				 &DeviceRegisterMap::requestRead);
+		QObject::connect(settings, &RegisterMapSettingsMenu::requestReadInterval,
+				 deviceList->value(registerName), &DeviceRegisterMap::requestReadInterval);
 		QObject::connect(settings, &RegisterMapSettingsMenu::requestRegisterDump,
 				 deviceList->value(registerName), &DeviceRegisterMap::requestRegisterDump);
-		QObject::connect(settings, &RegisterMapSettingsMenu::requestWrite, deviceList->value(registerName),
-				 &DeviceRegisterMap::requestWrite);
+		QObject::connect(settings, &RegisterMapSettingsMenu::requestWriteFromFile,
+				 deviceList->value(registerName), &DeviceRegisterMap::requestWriteFromFile);
 	} else {
 		QObject::disconnect(settings, &RegisterMapSettingsMenu::autoreadToggled,
 				    deviceList->value(registerName), &DeviceRegisterMap::toggleAutoread);
-		QObject::disconnect(settings, &RegisterMapSettingsMenu::requestRead, deviceList->value(registerName),
-				    &DeviceRegisterMap::requestRead);
+		QObject::disconnect(settings, &RegisterMapSettingsMenu::requestReadInterval,
+				    deviceList->value(registerName), &DeviceRegisterMap::requestReadInterval);
 		QObject::disconnect(settings, &RegisterMapSettingsMenu::requestRegisterDump,
 				    deviceList->value(registerName), &DeviceRegisterMap::requestRegisterDump);
-		QObject::disconnect(settings, &RegisterMapSettingsMenu::requestWrite, deviceList->value(registerName),
-				    &DeviceRegisterMap::requestWrite);
+		QObject::disconnect(settings, &RegisterMapSettingsMenu::requestWriteFromFile,
+				    deviceList->value(registerName), &DeviceRegisterMap::requestWriteFromFile);
 	}
 }
 

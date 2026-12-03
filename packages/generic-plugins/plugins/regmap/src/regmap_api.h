@@ -32,7 +32,6 @@
 #include <recyclerview/registermaptable.hpp>
 #include <utils.hpp>
 #include <register/bitfield/bitfieldmodel.hpp>
-#include <readwrite/fileregisterreadstrategy.hpp>
 #include <registermapsettingsmenu.hpp>
 #include <registercontroller.hpp>
 #include <register/registerdetailedwidget.hpp>
