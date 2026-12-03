@@ -45,8 +45,8 @@ namespace scopy::component::iio {
 class IIOTrigger;
 
 // Consumer side of the trigger relationship over one libiio device.
-// hasTrigger/assignedTriggerName are metadata (direct, no I/O); setTrigger/clearTrigger
-// go through the executor via SetTriggerCommand. Only an IIOTrigger source is accepted;
+// readTrigger (GetTriggerCommand) and setTrigger/clearTrigger (SetTriggerCommand) go through
+// the executor; the getters return the last known assignment. Only an IIOTrigger source is accepted;
 // a null source (or clearTrigger) assigns no trigger. Parented to its IIODevice;
 // discovered via findChild<Triggerable*>() / findChild<IIOTriggerable*>().
 class COMPONENT_EXPORT IIOTriggerable : public Triggerable
@@ -56,14 +56,12 @@ public:
 	IIOTriggerable(scopy::iio::IDeviceOps *ops, scopy::iio::DeviceHandle dev, scopy::ICmdExecutor *executor,
 		       QObject *parent = nullptr);
 
-	bool hasTrigger() const override;
-	QString assignedTriggerName() const override;
-
+	QCoro::Task<CommandResponse<QString>> readTriggerAsync() override;
 	QCoro::Task<CommandResponse<void>> setTriggerAsync(Trigger *source) override;
 	QCoro::Task<CommandResponse<void>> clearTriggerAsync() override;
 
 private:
-	QCoro::Task<CommandResponse<void>> setInternal(scopy::iio::SetTriggerCommand *cmd);
+	QCoro::Task<CommandResponse<void>> setInternal(scopy::iio::SetTriggerCommand *cmd, QString name);
 
 	scopy::iio::IDeviceOps *m_ops;
 	scopy::iio::DeviceHandle m_dev;
