@@ -46,4 +46,9 @@ foreach(t ${DCDEBUGGER_TESTS})
 	)
 	# The style is looked up in "./style" of the build folder (SCOPY_STYLE_BUILD_PATH).
 	target_compile_definitions(${PROJECT_NAME}_test_${t} PRIVATE DCDEBUGGER_TEST_BUILD_DIR="${CMAKE_BINARY_DIR}")
+	# Quiet under ctest / CI: no debug output, no style errors (most tests load no style). Run the test binary
+	# directly to see everything.
+	set_tests_properties(
+		${PROJECT_NAME}_test_${t} PROPERTIES ENVIRONMENT "QT_LOGGING_RULES=*.debug=false\;STYLE.critical=false"
+	)
 endforeach()
