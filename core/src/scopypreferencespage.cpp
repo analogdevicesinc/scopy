@@ -29,6 +29,9 @@
 #include <QUrl>
 #include <QCoreApplication>
 #include <QScrollArea>
+#include <QAbstractButton>
+#include <QShortcut>
+#include <QKeySequence>
 #include <stylehelper.h>
 #include <deviceautoconnect.h>
 #include "gui/preferenceshelper.h"
@@ -49,10 +52,61 @@
 Q_LOGGING_CATEGORY(CAT_PREFERENCESPAGE, "ScopyPreferencesPage");
 
 using namespace scopy;
+
+namespace {
+// Marks widgets hidden by the search filter, so widgets hidden by their owners are never re-shown
+const char *SEARCH_HIDDEN_PROP = "prefSearchHidden";
+
+bool matchesTokens(const QString &haystack, const QStringList &tokens)
+{
+	for(const QString &t : tokens) {
+		if(!haystack.contains(t, Qt::CaseInsensitive)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+QString searchableText(QWidget *w)
+{
+	QStringList parts;
+	auto collect = [&parts](QWidget *x) {
+		if(QLabel *l = qobject_cast<QLabel *>(x)) {
+			parts.append(l->text());
+		} else if(QAbstractButton *b = qobject_cast<QAbstractButton *>(x)) {
+			parts.append(b->text());
+		}
+	};
+	collect(w);
+	const QList<QWidget *> children = w->findChildren<QWidget *>();
+	for(QWidget *c : children) {
+		collect(c);
+	}
+	return parts.join(' ');
+}
+
+bool hiddenByOwner(QWidget *w) { return w->isHidden() && !w->property(SEARCH_HIDDEN_PROP).toBool(); }
+
+void setFilterVisible(QWidget *w, bool visible)
+{
+	if(visible) {
+		if(w->property(SEARCH_HIDDEN_PROP).toBool()) {
+			w->setProperty(SEARCH_HIDDEN_PROP, false);
+			w->show();
+		}
+	} else if(!w->isHidden()) {
+		w->setProperty(SEARCH_HIDDEN_PROP, true);
+		w->hide();
+	}
+}
+} // namespace
+
 ScopyPreferencesPage::ScopyPreferencesPage(QWidget *parent)
 	: QWidget(parent)
 	, tabWidget(new VerticalTabWidget(this))
 	, layout(new QVBoxLayout(this))
+	, m_searchBar(nullptr)
+	, m_noResultsLabel(nullptr)
 {
 	initUI();
 	initRestartWidget();
@@ -65,9 +119,124 @@ void ScopyPreferencesPage::initUI()
 	layout->setContentsMargins(0, 0, 0, 0);
 	layout->setSpacing(0);
 	this->setLayout(layout);
+	initSearchBar();
 	layout->addWidget(tabWidget);
 
+	m_noResultsLabel = new QWidget(this);
+	QVBoxLayout *labelLay = new QVBoxLayout(m_noResultsLabel);
+	QLabel *label = new QLabel("No preferences match the search.", this);
+	label->setAlignment(Qt::AlignCenter);
+	labelLay->addWidget(label);
+	m_noResultsLabel->setVisible(false);
+	layout->addWidget(m_noResultsLabel, 1);
+
+	Style::setBackgroundColor(m_noResultsLabel, json::theme::background_subtle);
 	Style::setBackgroundColor(tabWidget, json::theme::background_primary);
+}
+
+void ScopyPreferencesPage::initSearchBar()
+{
+	QWidget *container = new QWidget(this);
+	QHBoxLayout *lay = new QHBoxLayout(container);
+	lay->setContentsMargins(10, 10, 10, 10);
+	Style::setBackgroundColor(container, json::theme::background_subtle);
+
+	m_searchBar = new QLineEdit(container);
+	m_searchBar->setPlaceholderText("Search preferences");
+	m_searchBar->setClearButtonEnabled(true);
+	m_searchBar->setMinimumHeight(31);
+	Style::setStyle(m_searchBar, style::properties::widget::genericSearchBar);
+	lay->addWidget(m_searchBar);
+	layout->addWidget(container);
+
+	connect(m_searchBar, &QLineEdit::textChanged, this, &ScopyPreferencesPage::applySearchFilter);
+
+	QShortcut *findShortcut = new QShortcut(QKeySequence::Find, this);
+	findShortcut->setContext(Qt::WidgetWithChildrenShortcut);
+	connect(findShortcut, &QShortcut::activated, this, [this]() {
+		m_searchBar->setFocus();
+		m_searchBar->selectAll();
+	});
+}
+
+bool ScopyPreferencesPage::filterPage(QWidget *page, const QString &tabName, const QStringList &tokens)
+{
+	QList<QWidget *> blocks;
+	if(page->layout()) {
+		for(int i = 0; i < page->layout()->count(); i++) {
+			if(QWidget *w = page->layout()->itemAt(i)->widget()) {
+				blocks.append(w);
+			}
+		}
+	} else {
+		blocks.append(page);
+	}
+
+	bool pageVisible = false;
+	for(QWidget *block : std::as_const(blocks)) {
+		QList<MenuCollapseSection *> sections = block->findChildren<MenuCollapseSection *>();
+		if(MenuCollapseSection *self = qobject_cast<MenuCollapseSection *>(block)) {
+			sections.prepend(self);
+		}
+
+		bool blockVisible = false;
+		if(sections.isEmpty()) {
+			blockVisible = matchesTokens(tabName + " " + searchableText(block), tokens);
+		}
+
+		for(MenuCollapseSection *section : std::as_const(sections)) {
+			const QString sectionText = tabName + " " + section->title();
+			const bool sectionMatch = matchesTokens(sectionText, tokens);
+			bool sectionVisible = false;
+			QVBoxLayout *content = section->contentLayout();
+			for(int i = 0; i < content->count(); i++) {
+				QWidget *row = content->itemAt(i)->widget();
+				if(!row) {
+					continue;
+				}
+				const bool rowVisible =
+					sectionMatch || matchesTokens(sectionText + " " + searchableText(row), tokens);
+				setFilterVisible(row, rowVisible);
+				if(rowVisible && !hiddenByOwner(row)) {
+					sectionVisible = true;
+				}
+			}
+			if(section != block) {
+				setFilterVisible(section, sectionVisible);
+			}
+			blockVisible |= sectionVisible;
+		}
+
+		setFilterVisible(block, blockVisible);
+		if(blockVisible && !hiddenByOwner(block)) {
+			pageVisible = true;
+		}
+	}
+	return pageVisible;
+}
+
+void ScopyPreferencesPage::applySearchFilter(const QString &text)
+{
+	const QStringList tokens = text.split(' ', Qt::SkipEmptyParts);
+	int firstVisible = -1;
+	for(const TabPage &tab : std::as_const(m_tabPages)) {
+		int idx = tabWidget->indexOf(tab.pane);
+		if(idx < 0) {
+			continue;
+		}
+		bool visible = filterPage(tab.page, tab.name, tokens) || tokens.isEmpty();
+		tabWidget->setTabVisible(idx, visible);
+		if(visible && (firstVisible < 0 || idx < firstVisible)) {
+			firstVisible = idx;
+		}
+	}
+
+	const bool anyVisible = firstVisible >= 0;
+	tabWidget->setVisible(anyVisible);
+	m_noResultsLabel->setVisible(!anyVisible);
+	if(anyVisible && !tabWidget->isTabVisible(tabWidget->currentIndex())) {
+		tabWidget->setCurrentIndex(firstVisible);
+	}
 }
 
 void ScopyPreferencesPage::addHorizontalTab(QWidget *w, QString text)
@@ -77,7 +246,7 @@ void ScopyPreferencesPage::addHorizontalTab(QWidget *w, QString text)
 	QWidget *pane = new QWidget();
 	Style::setBackgroundColor(pane, json::theme::background_subtle);
 	QHBoxLayout *lay = new QHBoxLayout();
-	lay->setContentsMargins(10, 10, 10, 10);
+	lay->setContentsMargins(10, 0, 10, 10);
 	pane->setLayout(lay);
 
 	QScrollArea *scrollArea = new QScrollArea();
@@ -89,6 +258,11 @@ void ScopyPreferencesPage::addHorizontalTab(QWidget *w, QString text)
 	lay->addWidget(scrollArea);
 	Style::setBackgroundColor(scrollArea->viewport(), json::theme::background_subtle);
 	tabWidget->addTab(pane, text);
+	m_tabPages.append({pane, w, text});
+
+	if(m_searchBar && !m_searchBar->text().isEmpty()) {
+		applySearchFilter(m_searchBar->text());
+	}
 }
 
 void ScopyPreferencesPage::initSessionDevices()

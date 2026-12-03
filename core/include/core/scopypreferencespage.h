@@ -27,6 +27,8 @@
 #include <QTabWidget>
 #include <QVBoxLayout>
 #include <QMap>
+#include <QLineEdit>
+#include <QLabel>
 #include <widgets/menusectionwidget.h>
 
 namespace scopy {
@@ -45,6 +47,7 @@ Q_SIGNALS:
 	void refreshDevicesPressed();
 private Q_SLOTS:
 	void resetScopyPreferences();
+	void applySearchFilter(const QString &text);
 
 private:
 	QTabWidget *tabWidget;
@@ -59,6 +62,18 @@ private:
 	MenuSectionCollapseWidget *m_autoConnectWidget;
 	void removeIniFiles(bool backup = true);
 	void initUI();
+	void initSearchBar();
+	bool filterPage(QWidget *page, const QString &tabName, const QStringList &tokens);
+
+	struct TabPage
+	{
+		QWidget *pane;
+		QWidget *page;
+		QString name;
+	};
+	QList<TabPage> m_tabPages;
+	QLineEdit *m_searchBar;
+	QWidget *m_noResultsLabel;
 };
 } // namespace scopy
 #endif // SCOPYPREFERENCESPAGE_H
