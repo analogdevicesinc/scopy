@@ -75,7 +75,8 @@ endif()
 set(PROJECT_SOURCES ${SRC_LIST} ${HEADER_LIST} ${UI_LIST})
 find_package(Qt${QT_VERSION_MAJOR} COMPONENTS REQUIRED Widgets Core)
 
-qt_add_resources(PROJECT_RESOURCES resources/resources.qrc ../../resources/resources.qrc)
+# The .qrc file name is also the resources' symbol name (qInitResources_<name>); it must not clash with other libraries'
+qt_add_resources(PROJECT_RESOURCES resources/scopy_datalogger.qrc)
 
 add_library(${PROJECT_NAME} SHARED ${PROJECT_SOURCES} ${PROJECT_RESOURCES})
 

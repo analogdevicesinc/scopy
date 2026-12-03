@@ -67,7 +67,7 @@ foreach(_csv ${CSVS})
 	file(COPY ${_csv} DESTINATION ${DAC_CSV_BUILD_PATH})
 endforeach()
 
-qt_add_resources(PROJECT_RESOURCES resources/resources.qrc)
+qt_add_resources(PROJECT_RESOURCES resources/scopy_dac.qrc)
 add_library(${PROJECT_NAME} SHARED ${PROJECT_SOURCES} ${PROJECT_RESOURCES})
 
 generate_export_header(

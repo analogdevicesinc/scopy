@@ -31,6 +31,14 @@ find_package(Qt${QT_VERSION_MAJOR} COMPONENTS Test REQUIRED)
 
 function(SETUP_SCOPY_TESTS)
 	foreach(_testname ${ARGN})
+		# The pluginloader test opens the plugin's .so file, which a static plugin doesn't have.
+		if(SCOPY_STATIC_PLUGIN_BUILD AND _testname STREQUAL "pluginloader")
+			message(
+				STATUS
+					"Skipping ${PROJECT_NAME}_test_pluginloader (static plugin, no library file to load)"
+			)
+			continue()
+		endif()
 		set(_test_target ${PROJECT_NAME}_test_${_testname})
 		add_executable(${_test_target} tst_${_testname}.cpp)
 		add_test(NAME ${_test_target} COMMAND ${_test_target})
