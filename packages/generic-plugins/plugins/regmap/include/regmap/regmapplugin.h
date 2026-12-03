@@ -30,30 +30,29 @@
 
 #include <QFileInfoList>
 #include <QObject>
+#include <QSet>
 
 #include <pluginbase/plugin.h>
 #include <pluginbase/pluginbase.h>
+#include <pluginbase/registermaptoolconfig.h>
 
 namespace Ui {}
 
 namespace scopy {
 namespace component {
-class IRegisterReadStrategy;
-class IRegisterWriteStrategy;
-namespace iio {
-class IIODevice;
-}
+struct RegisterStrategies;
 } // namespace component
 namespace regmap {
 
 class RegisterMapTool;
 class RegMap_API;
 
-class SCOPY_REGMAP_EXPORT RegmapPlugin : public QObject, public PluginBase
+class SCOPY_REGMAP_EXPORT RegmapPlugin : public QObject, public PluginBase, public IRegisterMapTool
 {
 	friend class RegMap_API;
 	Q_OBJECT
 	SCOPY_PLUGIN;
+	Q_INTERFACES(scopy::IRegisterMapTool)
 
 public:
 	bool loadPage() override;
@@ -71,8 +70,13 @@ public:
 
 	QWidget *getTool();
 
-	void generateDevice(QString xmlPath, QString devName, component::IRegisterReadStrategy *readStrategy,
-			    component::IRegisterWriteStrategy *writeStrategy);
+	// Sets up one device of the register map: its template and its access (IIO, File or None). A device that
+	// is already there is replaced. False if the access can't be set up.
+	bool configureTool(const RegisterMapToolConfig &entry);
+	// Removes one device, or every device when called with no argument.
+	void clearToolConfiguration(const QString &device = {});
+	// IRegisterMapTool: pulls the configuration again; false if not connected or already reconfiguring
+	bool reconfigureRegisterMap() override;
 
 public Q_SLOTS:
 	bool onConnect() override;
@@ -80,12 +84,27 @@ public Q_SLOTS:
 
 private:
 	QWidget *m_registerMapWidget = nullptr;
-	QList<component::iio::IIODevice *> *m_deviceList = nullptr;
-	RegisterMapTool *registerMapTool;
+	RegisterMapTool *registerMapTool = nullptr;
 	void initApi();
+	RegMap_API *m_api = nullptr;
+	// a provider asking for a reconfigure while one runs would loop
+	bool m_reconfiguring = false;
+
+	// Asks the device's plugins, adds the generic map for the devices they don't configure, then rebuilds
+	// every register map
+	void reconfigure();
+	// One entry per device; between two providers the higher priority wins
+	QList<RegisterMapToolConfig> resolveProviders(const QList<RegisterMapToolConfig> &provided);
+	// One IIO entry per device with register access that no plugin configures
+	QList<RegisterMapToolConfig> genericConfiguration(const QSet<QString> &covered);
+	// Context device order, devices only a provider knows last
+	QList<RegisterMapToolConfig> inContextOrder(QList<RegisterMapToolConfig> entries);
+	int providerPriority(const QString &provider);
+	// The strategies of the entry's access, from the device controller. None gives no strategies.
+	bool findStrategies(const RegisterMapToolConfig &entry, component::RegisterStrategies &strategies);
+	bool setupDevice(const RegisterMapToolConfig &entry, const component::RegisterStrategies &strategies);
 	// the template whose file name is the device name, ignoring case; empty if there is none
 	static QString genericTemplatePath(const QString &deviceName, const QFileInfoList &files);
-	RegMap_API *m_api = nullptr;
 };
 } // namespace regmap
 } // namespace scopy
