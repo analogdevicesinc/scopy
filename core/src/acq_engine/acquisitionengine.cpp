@@ -308,13 +308,18 @@ void AcquisitionEngine::startLoop(int acqCount)
 	m_thread->start();
 }
 
-void AcquisitionEngine::stop()
+void AcquisitionEngine::requestStop()
 {
 	m_running = false;
 	if(m_threadAlive) {
 		for(Block *b : blockSnapshot())
 			b->requestStop();
 	}
+}
+
+void AcquisitionEngine::stop()
+{
+	requestStop();
 	joinThread();
 	// Applies anything removed during the run's teardown tail, which the loop no
 	// longer looked at.

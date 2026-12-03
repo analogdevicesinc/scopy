@@ -118,6 +118,7 @@ bool SigrokCliCatalog::run(const QStringList &args, const QByteArray &input, QBy
 		return false;
 	}
 
+#if QT_CONFIG(process)
 	QProcess proc;
 	proc.start(exe, args);
 	if(!proc.waitForStarted(2000)) {
@@ -143,6 +144,10 @@ bool SigrokCliCatalog::run(const QStringList &args, const QByteArray &input, QBy
 		return false;
 	}
 	return true;
+#else
+	err = QStringLiteral("running sigrok-cli is not supported on this platform");
+	return false;
+#endif
 }
 
 QList<QString> SigrokCliCatalog::decoders() const
