@@ -614,6 +614,7 @@ void TstComponentController::lostConnectionFailsFast()
 	Controller *c = Controller::GetInstance();
 	auto b = std::make_shared<FakeBackend>("lost-view", "fake", QString(), 1);
 	QVERIFY(c->registerBackend(b));
+	QSignalSpy viewClosed(c, &Controller::viewClosed);
 
 	QSemaphore gate;
 	BlockingCommand running(&gate);
@@ -633,6 +634,7 @@ void TstComponentController::lostConnectionFailsFast()
 		gate.release();
 	}
 	QTRY_COMPARE(b->destroyed.load(), 1);
+	QTRY_COMPARE(viewClosed.count(), 1); // destroy() runs before the view leaves closingViews
 	QVERIFY(running.ran);
 	QVERIFY(!queued.ran);
 	QVERIFY(!late.ran);
