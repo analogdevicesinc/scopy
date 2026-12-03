@@ -112,5 +112,13 @@ jobs:
       secrets:
         CLOUDSMITH_SERVICE_SLUG: ${{ secrets.CLOUDSMITH_SERVICE_SLUG }}
 
+    wasm-qt6:
+      needs: docker_tag
+      uses: ./.github/workflows/wasmbuild.yml
+      with:
+        docker_tag: ${{ needs.docker_tag.outputs.docker_tag }}
+      secrets:
+        CLOUDSMITH_SERVICE_SLUG: ${{ secrets.CLOUDSMITH_SERVICE_SLUG }}
+
     macos-qt6:
       uses: ./.github/workflows/macosbuild.yml
