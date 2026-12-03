@@ -75,6 +75,7 @@ bool PQMPlugin::loadPreferencesPage()
 	Preferences *p = Preferences::GetInstance();
 	m_preferencesPage = new QWidget();
 	QVBoxLayout *layout = new QVBoxLayout(m_preferencesPage);
+	layout->setContentsMargins(0, 0, 0, 0);
 
 	MenuSectionCollapseWidget *generalSection = new MenuSectionCollapseWidget(
 		"General", MenuCollapseSection::MHCW_NONE, MenuCollapseSection::MHW_BASEWIDGET);
