@@ -180,32 +180,43 @@ Plugin *PluginManager::loadPlugin(QString file)
 	QString cloneName;
 	QString errorMsg;
 	PluginInfo::PluginState state = PluginInfo::PLUGIN_UNLOADED;
-	if(!QFile::exists(file)) {
-		state = PluginInfo::PLUGIN_FILE_NOT_FOUND;
-		goto finish;
-	}
+	if(file.startsWith("static:")) {
+		// A plugin linked into the executable has no file: the entry is "static:<class name>"
+		const QString className = file.mid(QString("static:").size());
+		for(QObject *i : QPluginLoader::staticInstances()) {
+			if(className == i->metaObject()->className()) {
+				inst = i;
+				break;
+			}
+		}
+	} else {
+		if(!QFile::exists(file)) {
+			state = PluginInfo::PLUGIN_FILE_NOT_FOUND;
+			goto finish;
+		}
 
-	if(!QLibrary::isLibrary(file)) {
-		state = PluginInfo::PLUGIN_INVALID_LIBRARY;
-		goto finish;
-	}
+		if(!QLibrary::isLibrary(file)) {
+			state = PluginInfo::PLUGIN_INVALID_LIBRARY;
+			goto finish;
+		}
 
-	qp.setFileName(file);
-	qInfo(CAT_PLUGINMANAGER) << "Loading plugin library:" << file;
-	ret = qp.load();
-	if(!ret) {
-		errorMsg = "Cannot load library " + qp.fileName() + "- err: " + qp.errorString();
-		state = PluginInfo::PLUGIN_LOAD_FAILED;
-		goto finish;
-	}
+		qp.setFileName(file);
+		qInfo(CAT_PLUGINMANAGER) << "Loading plugin library:" << file;
+		ret = qp.load();
+		if(!ret) {
+			errorMsg = "Cannot load library " + qp.fileName() + "- err: " + qp.errorString();
+			state = PluginInfo::PLUGIN_LOAD_FAILED;
+			goto finish;
+		}
 
-	inst = qp.instance();
+		inst = qp.instance();
+	}
 	if(!inst) {
 		state = PluginInfo::PLUGIN_INSTANCE_FAILED;
 		goto finish;
 	}
 
-	original = qobject_cast<Plugin *>(qp.instance());
+	original = qobject_cast<Plugin *>(inst);
 	if(!original) {
 		state = PluginInfo::PLUGIN_INVALID_PLUGIN;
 		goto finish;
