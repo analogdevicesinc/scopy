@@ -21,6 +21,8 @@
 
 #include "regmap_api.h"
 
+#include <pluginbase/statusbarmanager.h>
+
 using namespace scopy::regmap;
 
 Q_LOGGING_CATEGORY(CAT_REGMAP_API, "RegMap_API")
@@ -40,7 +42,15 @@ void RegMap_API::write(const QString &addr, const QString &val)
 		return;
 	}
 	uint32_t address = Utils::convertQStringToUint32(addr);
-	uint32_t value = Utils::convertQStringToUint32(val);
+	// "err", "N/R" or a typo would be written as 0
+	bool ok = false;
+	const uint32_t value = val.trimmed().toUInt(&ok, 16);
+	if(!ok) {
+		qWarning(CAT_REGMAP_API) << val << "is not a hex value, write skipped";
+		scopy::StatusBarManager::pushMessage(
+			QString("Register map: \"%1\" is not a hex value, write skipped").arg(val));
+		return;
+	}
 	// a real sync call: waits for a busy register, then writes and reads back
 	QCoro::waitFor(devRegMap->registerMapValues->writeThenReadWhenIdle(address, value));
 }
