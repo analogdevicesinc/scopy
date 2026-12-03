@@ -21,7 +21,13 @@
 
 #include "streamutils.h"
 
+#include <algorithm>
+
+#include <QAbstractItemModel>
+#include <QEvent>
+#include <QHeaderView>
 #include <QPointer>
+#include <QTableView>
 
 #include <component/attribute.h>
 #include <component/attributereader.h>
@@ -154,4 +160,63 @@ QString scopy::dcdebugger::streamChannelName(QObject *stream, const QString &id,
 	}
 	const QString label = ch->label().isEmpty() ? ch->name() : ch->label();
 	return label.isEmpty() || label == id ? id : id + " (" + label + ")";
+}
+
+namespace {
+void applyColumnFit(QTableView *table)
+{
+	QHeaderView *header = table->horizontalHeader();
+	if(header->count() == 0) {
+		return;
+	}
+	int needed = 0;
+	for(int i = 0; i < header->count(); ++i) {
+		needed += std::max(0, header->sectionSizeHint(i));
+	}
+	if(needed <= table->viewport()->width()) {
+		header->setSectionResizeMode(QHeaderView::Stretch);
+		return;
+	}
+	if(header->sectionResizeMode(0) == QHeaderView::Interactive) {
+		return; // Already scrolling: keep the widths, the user may have resized some.
+	}
+	header->setSectionResizeMode(QHeaderView::Interactive);
+	for(int i = 0; i < header->count(); ++i) {
+		header->resizeSection(i, header->sectionSizeHint(i));
+	}
+}
+
+class ColumnFit : public QObject
+{
+public:
+	explicit ColumnFit(QTableView *table)
+		: QObject(table)
+		, m_table(table)
+	{}
+
+	bool eventFilter(QObject *watched, QEvent *event) override
+	{
+		if(event->type() == QEvent::Resize) {
+			applyColumnFit(m_table);
+		}
+		return QObject::eventFilter(watched, event);
+	}
+
+private:
+	QTableView *m_table;
+};
+} // namespace
+
+void scopy::dcdebugger::fitColumns(QTableView *table)
+{
+	auto *fit = new ColumnFit(table);
+	table->viewport()->installEventFilter(fit);
+	const auto apply = [table]() { applyColumnFit(table); };
+	if(QAbstractItemModel *model = table->model()) {
+		QObject::connect(model, &QAbstractItemModel::modelReset, fit, apply);
+		QObject::connect(model, &QAbstractItemModel::columnsInserted, fit, apply);
+		QObject::connect(model, &QAbstractItemModel::columnsRemoved, fit, apply);
+		QObject::connect(model, &QAbstractItemModel::headerDataChanged, fit, apply);
+	}
+	applyColumnFit(table);
 }

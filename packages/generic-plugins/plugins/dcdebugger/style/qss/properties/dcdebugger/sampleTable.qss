@@ -1,0 +1,47 @@
+/* The stream sample tables (acquisition / generator): framed like the component tree and the
+   command log (treeView / logTable), with grid lines, headers on the pane colour and a selection
+   that stays visible without focus. */
+QTableView[&&property&&=true] {
+	border: &border_width& solid &interactive_subtle_disabled&;
+	border-radius: &radius_1&;
+	background-color: &background_primary&;
+	gridline-color: &interactive_subtle_disabled&;
+	color: &content_default&;
+	selection-background-color: &interactive_primary_idle&;
+	selection-color: &content_inverse&;
+}
+
+QTableView[&&property&&=true] QHeaderView {
+	background-color: &background_primary&;
+	border: none;
+}
+
+QTableView[&&property&&=true] QHeaderView::section {
+	background-color: &background_primary&;
+	border: none;
+	border-right: 1px solid &interactive_subtle_disabled&;
+	border-bottom: 1px solid &content_subtle&;
+	padding-left: &padding_1&;
+	padding-right: &padding_1&;
+	color: &content_default&;
+	font-size: &font_size_0_5&;
+	font-weight: bold;
+}
+
+QTableView[&&property&&=true] QHeaderView::section:vertical {
+	border-bottom: 1px solid &interactive_subtle_disabled&;
+	border-right: 1px solid &content_subtle&;
+}
+
+QTableView[&&property&&=true] QTableCornerButton::section {
+	background-color: &background_primary&;
+	border: none;
+	border-right: 1px solid &content_subtle&;
+	border-bottom: 1px solid &content_subtle&;
+}
+
+QTableView[&&property&&=true]::item:selected,
+QTableView[&&property&&=true]::item:selected:!active {
+	background-color: &interactive_primary_idle&;
+	color: &content_inverse&;
+}
