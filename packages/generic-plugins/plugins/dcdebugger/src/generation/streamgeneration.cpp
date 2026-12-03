@@ -212,8 +212,10 @@ void StreamGeneration::stop()
 void StreamGeneration::shutdown()
 {
 	m_stopRequested = true;
+	// Closed in the background, not waited for: no nested event loop, no UI blocked on I/O. The
+	// stream (in the component tree) outlives this object, so it is the callback's context.
 	if(m_stream && m_stream->isOpen()) {
-		QCoro::waitFor(m_stream->closeAsync());
+		QCoro::connect(m_stream->closeAsync(), m_stream.data(), [](const auto &) {});
 	}
 	m_busy = false;
 	setRunning(false);
@@ -221,6 +223,12 @@ void StreamGeneration::shutdown()
 
 void StreamGeneration::open()
 {
+	if(!m_stream) {
+		// Gone (context destroyed) while a command was in flight.
+		m_busy = false;
+		setRunning(false);
+		return;
+	}
 	const QList<int> enabled = enabledIndices();
 	if(enabled.isEmpty()) {
 		Q_EMIT errorOccurred("No channel enabled");
@@ -262,6 +270,12 @@ void StreamGeneration::open()
 
 void StreamGeneration::fillAndPush()
 {
+	if(!m_stream) {
+		// Gone (context destroyed) while a command was in flight.
+		m_busy = false;
+		setRunning(false);
+		return;
+	}
 	StreamFormat &fmt = m_stream->writeFormat();
 	StreamWriter writer(fmt);
 	const int samples = int(writer.sampleCount());
