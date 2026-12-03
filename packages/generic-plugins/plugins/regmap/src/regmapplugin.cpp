@@ -40,20 +40,16 @@
 #include <registermaptool.hpp>
 #include <style.h>
 #include <stylehelper.h>
-#include <src/readwrite/componentregisterreadstrategy.hpp>
-#include <src/readwrite/componentregisterwritestrategy.hpp>
 #include <component/controller.h>
 #include <component/context.h>
 #include <component/backends/iio/iiodevice.h>
 #include <component/backends/iio/iioregisterreader.h>
-#include <component/backends/iio/iioregisterwriter.h>
+#include <component/regmap/registerstrategies.h>
 #include <pluginbase/preferences.h>
 #include <gui/preferenceshelper.h>
 #include <core/deviceinfopage.h>
 #include <widgets/menucollapsesection.h>
 #include <widgets/menusectionwidget.h>
-#include <readwrite/fileregisterreadstrategy.hpp>
-#include <readwrite/fileregisterwritestrategy.hpp>
 #include "logging_categories.h"
 #include <regmap_api.h>
 #include <deviceiconbuilder.h>
@@ -204,10 +200,6 @@ bool RegmapPlugin::onConnect()
 
 		for(int i = 0; i < m_deviceList->size(); ++i) {
 			component::iio::IIODevice *dev = m_deviceList->at(i);
-			ComponentRegisterReadStrategy *readStrategy = new ComponentRegisterReadStrategy(
-				dev->findChild<component::iio::IIORegisterReader *>());
-			ComponentRegisterWriteStrategy *writeStrategy = new ComponentRegisterWriteStrategy(
-				dev->findChild<component::iio::IIORegisterWriter *>());
 
 			QString devName = dev->name();
 			qDebug(CAT_REGMAP) << "CONNECTING TO DEVICE : " << devName;
@@ -224,15 +216,17 @@ bool RegmapPlugin::onConnect()
 						break;
 					}
 				}
-				if(templatePaths->getIsAxiCompatible()) {
-					uint32_t axiAddressSpace = Utils::convertQStringToUint32("80000000");
-					readStrategy->setAddressSpace(axiAddressSpace);
-					writeStrategy->setAddressSpace(axiAddressSpace);
-				}
-				generateDevice(templatePath, devName, readStrategy, writeStrategy,
+				// the device controller owns the strategies, one pair per address space
+				const uint32_t addressSpace = templatePaths->getIsAxiCompatible()
+					? Utils::convertQStringToUint32("80000000")
+					: 0;
+				const component::RegisterStrategies strategies =
+					component::registerStrategies(dev, addressSpace);
+				generateDevice(templatePath, devName, strategies.read, strategies.write,
 					       templatePaths->getBitsPerRow());
 			} else {
-				generateDevice(templatePath, devName, readStrategy, writeStrategy);
+				const component::RegisterStrategies strategies = component::registerStrategies(dev);
+				generateDevice(templatePath, devName, strategies.read, strategies.write);
 			}
 		}
 
@@ -294,8 +288,8 @@ QString RegmapPlugin::pkgName() { return REGMAP_PKG_NAME; }
 
 QWidget *RegmapPlugin::getTool() { return m_registerMapWidget; }
 
-void RegmapPlugin::generateDevice(QString xmlPath, QString devName, IRegisterReadStrategy *readStrategy,
-				  IRegisterWriteStrategy *writeStrategy, int bitsPerRow)
+void RegmapPlugin::generateDevice(QString xmlPath, QString devName, component::IRegisterReadStrategy *readStrategy,
+				  component::IRegisterWriteStrategy *writeStrategy, int bitsPerRow)
 {
 
 	RegisterMapTemplate *registerMapTemplate = nullptr;
@@ -309,9 +303,7 @@ void RegmapPlugin::generateDevice(QString xmlPath, QString devName, IRegisterRea
 		}
 	}
 
-	RegisterMapValues *registerMapValues = new RegisterMapValues();
-	registerMapValues->setReadStrategy(readStrategy);
-	registerMapValues->setWriteStrategy(writeStrategy);
+	RegisterMapValues *registerMapValues = new RegisterMapValues(readStrategy, writeStrategy, devName);
 
 	registerMapTool->addDevice(devName, registerMapTemplate, registerMapValues);
 }

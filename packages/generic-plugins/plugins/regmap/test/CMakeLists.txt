@@ -24,3 +24,15 @@ cmake_minimum_required(VERSION 3.16)
 include(ScopyTest)
 
 setup_scopy_tests(pluginloader)
+
+# RegisterMapValues against fake strategies
+set(VALUES_TEST_TARGET ${PROJECT_NAME}_test_registermapvalues)
+add_executable(
+	${VALUES_TEST_TARGET} tst_registermapvalues.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../src/registermapvalues.cpp
+			      ${CMAKE_CURRENT_SOURCE_DIR}/../src/logging_categories.cpp
+)
+target_include_directories(
+	${VALUES_TEST_TARGET} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src ${CMAKE_CURRENT_SOURCE_DIR}/../include/regmap
+)
+target_link_libraries(${VALUES_TEST_TARGET} Qt${QT_VERSION_MAJOR}::Test component scopy-pluginbase)
+add_test(NAME ${VALUES_TEST_TARGET} COMMAND ${VALUES_TEST_TARGET})

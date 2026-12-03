@@ -62,9 +62,10 @@ public:
 	void startSimpleTutorial();
 
 Q_SIGNALS:
-	void requestRead(uint32_t address);
-	void requestWrite(uint32_t address, uint32_t value);
-	void requestRegisterDump(QString path);
+	// forwarded from the settings menu to the register map values
+	void requestReadInterval(uint32_t start, uint32_t end);
+	void requestWriteFromFile(QString path);
+	void requestRegisterDump(QString path, bool readFirst, uint32_t start, uint32_t end);
 	void tutorialFinished();
 	void simpleTutorialFinished();
 	void tutorialAborted();
@@ -82,6 +83,11 @@ private:
 
 	RegisterDetailedWidget *registerDetailedWidget = nullptr;
 	void initSettings();
+	// shows the latest read result of a register: the table row, and the value field and bitfields if selected
+	void showRegisterData(uint32_t address);
+	void showRegisterError(uint32_t address, const QString &error);
+	uint32_t selectedAddress();
+	int registerWidth();
 	int selectedRegister;
 
 	void initTutorial();
