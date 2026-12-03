@@ -32,6 +32,8 @@
 #include <animationpushbutton.h>
 #include <gui/widgets/filebrowserwidget.h>
 
+class QProcess; // QProcess is not defined in Qt for WebAssembly; the member is never used there
+
 namespace scopy {
 class SCOPY_CORE_EXPORT EmuWidget : public QWidget
 {

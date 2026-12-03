@@ -479,7 +479,9 @@ void ScopyMainWindow::initPreferences()
 	p->init("general_save_attached", true);
 	p->init("general_doubleclick_attach", true);
 	p->init("general_dont_show_whats_new", false);
-#if defined(__linux__) && (defined(__arm__) || defined(__aarch64__))
+#if(defined(__linux__) && (defined(__arm__) || defined(__aarch64__))) || defined(__EMSCRIPTEN__)
+	// emscripten: updating to qt 6.11.3 made drawing with opengl misbehave
+	// (plots show up as a mirror of the browsers tab); disable opengl for now; opengl used to work for qt 6.8.3
 	p->init("general_use_opengl", false);
 #else
 	p->init("general_use_opengl", true);
@@ -505,7 +507,11 @@ void ScopyMainWindow::initPreferences()
 	p->init("general_check_online_version", false);
 	p->init("general_show_status_bar", true);
 	p->init("general_connect_to_multiple_devices", true);
+#ifdef __EMSCRIPTEN__
+	p->init("general_scan_for_devices", false);
+#else
 	p->init("general_scan_for_devices", true);
+#endif
 	p->init("general_show_warning_on_connection_lost", true);
 	p->init("device_menu_item", true);
 	p->init("pkg_menu_columns", 1);

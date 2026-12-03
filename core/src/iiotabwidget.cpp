@@ -34,6 +34,23 @@
 #include <component/backends/iio/iioprovider.h>
 #include <component/controller.h>
 
+#ifdef __EMSCRIPTEN__
+#include <QDeadlineTimer>
+#include <QTimer>
+#include <emscripten.h>
+
+EM_JS(void, scopy_request_usb_device, (), {
+	if(!navigator.usb) {
+		console.warn('WebUSB is not available in this browser');
+		return;
+	}
+	navigator.usb.requestDevice({filters : []})
+		.then(function() { Module.scopyUsbPicked = (Module.scopyUsbPicked | 0) + 1; })
+		.catch(function(e) { console.log('No USB device selected:', e.message); });
+});
+EM_JS(int, scopy_usb_picked_count, (), { return Module.scopyUsbPicked | 0; });
+#endif
+
 Q_LOGGING_CATEGORY(CAT_IIO_ADD_PAGE, "IIOTabWidget")
 
 using namespace scopy;
@@ -95,6 +112,28 @@ IioTabWidget::IioTabWidget(QWidget *parent)
 	scanGrid->addWidget(new QLabel("Context", scanWidget), 1, 0);
 	scanGrid->addWidget(avlContextWidget, 1, 1);
 	scanGrid->addWidget(m_ctxUriLabel, 2, 1);
+#ifdef __EMSCRIPTEN__
+	QPushButton *usbBtn = new QPushButton("Allow USB device", m_filterWidget);
+	Style::setStyle(usbBtn, style::properties::button::basicButton);
+	m_filterWidget->layout()->addWidget(usbBtn);
+	connect(usbBtn, &QPushButton::clicked, this, [this]() {
+		delete findChild<QTimer *>("usbPoll");
+		const int picked = scopy_usb_picked_count();
+		scopy_request_usb_device();
+		QTimer *poll = new QTimer(this);
+		poll->setObjectName("usbPoll");
+		const QDeadlineTimer deadline(120000);
+		connect(poll, &QTimer::timeout, this, [this, poll, picked, deadline]() {
+			if(scopy_usb_picked_count() != picked) {
+				futureScan();
+			} else if(!deadline.hasExpired()) {
+				return;
+			}
+			poll->deleteLater();
+		});
+		poll->start(250);
+	});
+#endif
 	scanSection->add(scanWidget);
 
 	QWidget *scanContainer = new QWidget(parent);

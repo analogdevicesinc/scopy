@@ -29,6 +29,10 @@
 #include <QtAndroidExtras/QtAndroid>
 #endif
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
+
 using namespace scopy;
 
 ApplicationRestarter *ApplicationRestarter::pinstance_{nullptr};
@@ -53,6 +57,9 @@ int ApplicationRestarter::restart(int exitCode)
 #ifdef __ANDROID__
 		QAndroidJniObject activity = QtAndroid::androidActivity();
 		activity.callMethod<void>("restart");
+#elif defined(__EMSCRIPTEN__)
+		// No processes in the browser: restarting means reloading the page.
+		emscripten_run_script("location.reload()");
 #else
 		QProcess::startDetached(m_executable, m_arguments, m_currentPath);
 #endif

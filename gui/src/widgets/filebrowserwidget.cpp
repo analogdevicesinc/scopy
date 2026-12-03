@@ -21,8 +21,11 @@
 
 #include "filebrowserwidget.h"
 
+#include <QDir>
+#include <QFile>
 #include <QFileDialog>
 #include <QHBoxLayout>
+#include <QPointer>
 #include <style.h>
 #include <stylehelper.h>
 
@@ -62,9 +65,27 @@ void FileBrowserWidget::browseFile()
 	QString filePath;
 	switch(m_type) {
 	case FileBrowserWidget::BrowserDialogType::OPEN_FILE:
+#ifdef __EMSCRIPTEN__
+		// load the file into the browsers filesystem
+		QFileDialog::getOpenFileContent(
+			m_filter,
+			[edit = QPointer<QLineEdit>(m_lineEdit)](const QString &fileName, const QByteArray &content) {
+				if(fileName.isEmpty() || !edit) {
+					return;
+				}
+				QString path = QDir::tempPath() + "/" + fileName;
+				QFile file(path);
+				if(file.open(QIODevice::WriteOnly) && file.write(content) == content.size()) {
+					edit->setText(path);
+				}
+			},
+			this);
+		return;
+#else
 		filePath = QFileDialog::getOpenFileName(
 			this, tr("Open file"), m_baseDirectory, m_filter, nullptr,
 			(useNativeDialogs ? QFileDialog::Options() : QFileDialog::DontUseNativeDialog));
+#endif
 		break;
 	case FileBrowserWidget::BrowserDialogType::SAVE_FILE:
 		filePath = QFileDialog::getSaveFileName(

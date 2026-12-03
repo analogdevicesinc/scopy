@@ -25,7 +25,9 @@
 #include <QFile>
 #include <QLoggingCategory>
 
-Q_LOGGING_CATEGORY(CAT_BENCHMARK, "Benchmark")
+// Same "Benchmark" category as core's CAT_BENCHMARK, under a distinct C++ name: in static (WebAssembly) builds
+// two CAT_BENCHMARK definitions in scopy-common and scopy-core collide at link time.
+Q_LOGGING_CATEGORY(CAT_DEBUGTIMER, "Benchmark")
 using namespace scopy;
 
 DebugTimer::DebugTimer(QString filePath)
@@ -34,7 +36,7 @@ DebugTimer::DebugTimer(QString filePath)
 	m_filePath = filePath;
 	f.setFileName(m_filePath);
 	if(!m_filePath.isEmpty() && !f.open(QIODevice::WriteOnly | QIODevice::Append)) {
-		qWarning(CAT_BENCHMARK) << "file " + m_filePath + "cannot be opened";
+		qWarning(CAT_DEBUGTIMER) << "file " + m_filePath + "cannot be opened";
 		m_filePath.clear();
 	}
 
@@ -61,7 +63,7 @@ void DebugTimer::log(const QString &msg, const char *function, const char *file,
 		       << "ms"
 		       << "\n";
 	} else {
-		QMessageLogger(file, line, function).info(CAT_BENCHMARK)
+		QMessageLogger(file, line, function).info(CAT_DEBUGTIMER)
 			<< function << msg << m_timer.elapsed() << "ms";
 	}
 

@@ -25,6 +25,15 @@
 
 namespace scopy::iio {
 
+#ifdef __EMSCRIPTEN__
+// iiod sends Linux errno values, and Emscripten's ENOENT/ENOSYS differ from them
+static constexpr int kEnoent = 2;
+static constexpr int kEnosys = 38;
+#else
+static constexpr int kEnoent = ENOENT;
+static constexpr int kEnosys = ENOSYS;
+#endif
+
 static iio_context *ctx(ContextHandle h) { return static_cast<iio_context *>(h.ptr); }
 
 ContextHandle V1ContextOps::createContext(const QString &uri, const ContextParams &params)
@@ -109,7 +118,7 @@ bool V1ContextOps::ping(ContextHandle h) const
 	const iio_device *trig = iio_device_get_trigger(dev);
 	int err = iio_err(trig);
 	// -ENOSYS: the server answered but has no trigger support (e.g. iiod-emu).
-	return err == 0 || err == -ENOENT || err == -ENOSYS;
+	return err == 0 || err == -kEnoent || err == -kEnosys;
 }
 
 } // namespace scopy::iio
