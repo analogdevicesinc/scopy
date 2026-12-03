@@ -42,6 +42,7 @@ public:
 	int getWidth() const;
 	QString getNotes() const;
 	QVector<BitFieldModel *> *getBitFields() const;
+	void setBitFields(QVector<BitFieldModel *> *newBitFields);
 
 	RegisterMapTemplate *registerMapTemaplate() const;
 	void setRegisterMapTemaplate(RegisterMapTemplate *newRegisterMapTemaplate);

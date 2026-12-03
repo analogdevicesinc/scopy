@@ -40,6 +40,7 @@ public:
 	void setRegisterList(QMap<uint32_t, RegisterModel *> *newRegisterList);
 	RegisterModel *getDefaultTemplate(uint32_t address);
 
+	// bits shown on one row of the table; 8 unless set
 	int bitsPerRow() const;
 	void setBitsPerRow(int newBitsPerRow);
 

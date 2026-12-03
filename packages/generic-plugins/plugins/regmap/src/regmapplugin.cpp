@@ -19,15 +19,12 @@
  *
  */
 
-#include "jsonformatedelement.hpp"
 #include "regmapplugin.h"
 #include "utils.hpp"
-#include "xmlfilemanager.hpp"
 
 #include "registermaptemplate.hpp"
 #include "registermapvalues.hpp"
-#include "regmapplugin.h"
-#include "xmlfilemanager.hpp"
+#include "templates/registermaptemplateloader.hpp"
 #include <QLabel>
 #include <QVBoxLayout>
 #include <QDebug>
@@ -54,7 +51,6 @@
 #include <regmap_api.h>
 #include <deviceiconbuilder.h>
 
-#include "jsonformatedelement.hpp"
 #include "scopy-regmap_config.h"
 #include "utils.hpp"
 #include "utils.hpp"
@@ -191,7 +187,6 @@ bool RegmapPlugin::onConnect()
 	QVBoxLayout *layout = new QVBoxLayout(m_registerMapWidget);
 	layout->setContentsMargins(0, 0, 0, 0);
 	m_registerMapWidget->setLayout(layout);
-	Utils::applyJsonConfig();
 
 	if(m_deviceList && !m_deviceList->isEmpty()) {
 		QFileInfoList xmlFiles = Utils::setXmlPath();
@@ -203,31 +198,13 @@ bool RegmapPlugin::onConnect()
 
 			QString devName = dev->name();
 			qDebug(CAT_REGMAP) << "CONNECTING TO DEVICE : " << devName;
-			JsonFormatedElement *templatePaths = Utils::getTemplate(devName);
-			qDebug(CAT_REGMAP) << "templatePaths :" << templatePaths;
-			QString templatePath = "";
-
-			if(templatePaths) {
-				qDebug(CAT_REGMAP) << "TEMPLATE FORUND FOR DEVICE : " << devName;
-				// Find the XML file with matching filename
-				for(const QFileInfo &xmlFile : xmlFiles) {
-					if(xmlFile.fileName() == templatePaths->getFileName()) {
-						templatePath = xmlFile.absoluteFilePath();
-						break;
-					}
-				}
-				// the device controller owns the strategies, one pair per address space
-				const uint32_t addressSpace = templatePaths->getIsAxiCompatible()
-					? Utils::convertQStringToUint32("80000000")
-					: 0;
-				const component::RegisterStrategies strategies =
-					component::registerStrategies(dev, addressSpace);
-				generateDevice(templatePath, devName, strategies.read, strategies.write,
-					       templatePaths->getBitsPerRow());
-			} else {
-				const component::RegisterStrategies strategies = component::registerStrategies(dev);
-				generateDevice(templatePath, devName, strategies.read, strategies.write);
+			const QString templatePath = genericTemplatePath(devName, xmlFiles);
+			if(!templatePath.isEmpty()) {
+				qDebug(CAT_REGMAP) << "TEMPLATE FOUND FOR DEVICE : " << devName << templatePath;
 			}
+			// the device controller owns the strategies
+			const component::RegisterStrategies strategies = component::registerStrategies(dev);
+			generateDevice(templatePath, devName, strategies.read, strategies.write);
 		}
 
 		m_toolList[0]->setEnabled(true);
@@ -289,23 +266,35 @@ QString RegmapPlugin::pkgName() { return REGMAP_PKG_NAME; }
 QWidget *RegmapPlugin::getTool() { return m_registerMapWidget; }
 
 void RegmapPlugin::generateDevice(QString xmlPath, QString devName, component::IRegisterReadStrategy *readStrategy,
-				  component::IRegisterWriteStrategy *writeStrategy, int bitsPerRow)
+				  component::IRegisterWriteStrategy *writeStrategy)
 {
 
 	RegisterMapTemplate *registerMapTemplate = nullptr;
 	if(!xmlPath.isEmpty()) {
 		registerMapTemplate = new RegisterMapTemplate(this);
-		registerMapTemplate->setBitsPerRow(bitsPerRow);
-		XmlFileManager xmlFileManager(xmlPath);
-		auto aux = xmlFileManager.getAllRegisters(registerMapTemplate);
-		if(!aux->isEmpty()) {
-			registerMapTemplate->setRegisterList(aux);
+		if(!RegisterMapTemplateLoader::load(xmlPath, registerMapTemplate)) {
+			// the device still gets read/write, without a table
+			delete registerMapTemplate;
+			registerMapTemplate = nullptr;
 		}
 	}
 
 	RegisterMapValues *registerMapValues = new RegisterMapValues(readStrategy, writeStrategy, devName);
 
 	registerMapTool->addDevice(devName, registerMapTemplate, registerMapValues);
+}
+
+QString RegmapPlugin::genericTemplatePath(const QString &deviceName, const QFileInfoList &files)
+{
+	const QStringList suffixes = RegisterMapTemplateLoader::fileSuffixes();
+	for(const QFileInfo &file : files) {
+		for(const QString &suffix : suffixes) {
+			if(file.fileName().compare(deviceName + suffix, Qt::CaseInsensitive) == 0) {
+				return file.absoluteFilePath();
+			}
+		}
+	}
+	return {};
 }
 
 void RegmapPlugin::initApi()
