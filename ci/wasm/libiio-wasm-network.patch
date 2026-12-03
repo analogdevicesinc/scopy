@@ -1,0 +1,290 @@
+diff --git a/network-unix.c b/network-unix.c
+index 84f1d1d9..fd648751 100644
+--- a/network-unix.c
++++ b/network-unix.c
+@@ -6,144 +6,130 @@
+  * Author: Paul Cercueil
+  */
+ 
++#ifdef __EMSCRIPTEN__
++
++#include "wasm_linux_errno.h"
+ #include <errno.h>
+ #include <fcntl.h>
+-#include <iio/iio-debug.h>
+ #include <netdb.h>
++#include <netinet/in.h>
++#include <netinet/tcp.h>
+ #include <poll.h>
++#include <stdint.h>
++#include <stdio.h>
+ #include <string.h>
+ #include <sys/socket.h>
+-#include <sys/time.h>
+ #include <unistd.h>
+-
+-#include "iio-config.h"
++#include <emscripten.h>
++#include <emscripten/threading.h>
+ #include "network.h"
+ 
+-int set_blocking_mode(int fd, bool blocking)
+-{
+-	int ret = fcntl(fd, F_GETFL, 0);
+-	if (ret < 0)
+-		return -errno;
++extern int usleep(unsigned int usec);
+ 
+-	if (blocking)
+-		ret &= ~O_NONBLOCK;
+-	else
+-		ret |= O_NONBLOCK;
+-
+-	ret = fcntl(fd, F_SETFL, ret);
+-	return ret < 0 ? -errno : 0;
++static int poll_wait_1ms(void)
++{
++	if (emscripten_is_main_runtime_thread()) {
++		emscripten_log(EM_LOG_ERROR | EM_LOG_C_STACK,
++			       "libiio called on the browser main thread; this call must run on a worker thread");
++		return -EPERM;
++	}
++	usleep(1000);
++	return 0;
+ }
+ 
+-#if WITH_NETWORK_EVENTFD
+-#include <sys/eventfd.h>
++int __syscall_setsockopt(int sockfd, int level, int optname, intptr_t optval, size_t optlen, int dummy)
++{
++	(void)sockfd;
++	(void)optval;
++	(void)optlen;
++	(void)dummy;
++	if (level == IPPROTO_TCP && optname == TCP_NODELAY)
++		return 0;
++	return -WASM_WASI_ENOPROTOOPT;
++}
+ 
+-static int create_cancel_fd(struct iiod_client_pdata *io_ctx)
++int set_blocking_mode(int fd, bool blocking)
+ {
+-	io_ctx->cancel_fd[0] = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
+-	if (io_ctx->cancel_fd[0] < 0)
+-		return -errno;
++	(void)fd;
++	(void)blocking;
+ 	return 0;
+ }
+ 
+-#else /* WITH_NETWORK_EVENTFD */
+-
+-static int create_cancel_fd(struct iiod_client_pdata *io_ctx)
++int setup_cancel(struct iiod_client_pdata *io_ctx)
+ {
+-	int ret;
+-
+-#ifdef HAS_PIPE2
+-	ret = pipe2(io_ctx->cancel_fd, O_CLOEXEC | O_NONBLOCK);
+-	if (!ret)
+-		return 0;
+-	if (errno != ENOSYS) /* If ENOSYS try pipe() */
+-		return -errno;
+-#endif
+-	ret = pipe(io_ctx->cancel_fd);
+-	if (ret < 0)
+-		return -errno;
+-	ret = set_blocking_mode(io_ctx->cancel_fd[0], false);
+-	if (ret < 0)
+-		goto err_close;
+-	ret = set_blocking_mode(io_ctx->cancel_fd[1], false);
+-	if (ret < 0)
+-		goto err_close;
+-
++	io_ctx->cancel_fd[0] = -1;
++	io_ctx->cancel_fd[1] = -1;
+ 	return 0;
+-err_close:
+-	close(io_ctx->cancel_fd[0]);
+-	close(io_ctx->cancel_fd[1]);
+-	return ret;
+ }
+-#endif /* WITH_NETWORK_EVENTFD */
+ 
+ void cleanup_cancel(struct iiod_client_pdata *io_ctx)
+ {
+-	close(io_ctx->cancel_fd[0]);
+-	if (!WITH_NETWORK_EVENTFD)
+-		close(io_ctx->cancel_fd[1]);
++	(void)io_ctx;
+ }
+ 
+-int setup_cancel(struct iiod_client_pdata *io_ctx)
++void do_cancel(struct iiod_client_pdata *io_ctx)
+ {
+-	return create_cancel_fd(io_ctx);
++	(void)io_ctx;
+ }
+ 
+-#define CANCEL_WR_FD (!WITH_NETWORK_EVENTFD)
+-
+-void do_cancel(struct iiod_client_pdata *io_ctx)
++int wait_cancellable(struct iiod_client_pdata *io_ctx, bool read, int timeout_ms)
+ {
+-	uint64_t event = 1;
++	struct pollfd pfd;
++	int elapsed = 0;
+ 	int ret;
+ 
+-	ret = write(io_ctx->cancel_fd[CANCEL_WR_FD], &event, sizeof(event));
+-	if (ret == -1) {
+-		/* If this happens something went very seriously wrong */
+-		prm_perror(io_ctx->params, -errno, "Unable to signal cancellation event");
++	for (;;) {
++		pfd.fd = io_ctx->fd;
++		pfd.events = read ? POLLIN : POLLOUT;
++		pfd.revents = 0;
++
++		ret = poll(&pfd, 1, 0);
++		if (ret > 0)
++			return 0;
++		if (ret < 0 && wasm_errno_wasi_to_linux(errno) != EINTR)
++			return -wasm_errno_wasi_to_linux(errno);
++
++		if (timeout_ms >= 0 && elapsed >= timeout_ms)
++			return -ETIMEDOUT;
++
++		ret = poll_wait_1ms();
++		if (ret)
++			return ret;
++		elapsed += 1;
+ 	}
+ }
+ 
+-int wait_cancellable(struct iiod_client_pdata *io_ctx, bool read, int timeout_ms)
++int do_select(int fd, int timeout)
+ {
+-	int timeout = timeout_ms;
+-	struct pollfd pfd[2];
++	struct pollfd pfd;
++	int elapsed = 0;
+ 	int ret;
+ 
+-	memset(pfd, 0, sizeof(pfd));
++	for (;;) {
++		pfd.fd = fd;
++		pfd.events = POLLOUT | POLLERR;
++		pfd.revents = 0;
+ 
+-	pfd[0].fd = io_ctx->fd;
+-	if (read)
+-		pfd[0].events = POLLIN;
+-	else
+-		pfd[0].events = POLLOUT;
+-	pfd[1].fd = io_ctx->cancel_fd[0];
+-	pfd[1].events = POLLIN;
++		ret = poll(&pfd, 1, 0);
++		if (ret > 0)
++			return 0;
++		if (ret < 0 && wasm_errno_wasi_to_linux(errno) != EINTR)
++			return -wasm_errno_wasi_to_linux(errno);
+ 
+-	do {
+-		do {
+-			ret = poll(pfd, 2, timeout);
+-		} while (ret == -1 && errno == EINTR);
+-
+-		if (ret == -1)
+-			return -errno;
+-		if (!ret)
++		if (timeout >= 0 && elapsed >= timeout)
+ 			return -ETIMEDOUT;
+ 
+-		if (pfd[1].revents & POLLIN)
+-			return -EBADF;
+-	} while (!(pfd[0].revents & (pfd[0].events | POLLERR | POLLHUP)));
+-
+-	/* If we get POLLHUP when writing, return -EPIPE, otherwise send() will
+-	 * get a SIGPIPE. When reading, recv() will return 0 once all bytes have
+-	 * been read from the input stream and won't send a SIGPIPE. */
+-	if (!read && (pfd[0].revents & POLLHUP))
+-		return -EPIPE;
+-
+-	return 0;
++		ret = poll_wait_1ms();
++		if (ret)
++			return ret;
++		elapsed += 1;
++	}
+ }
+ 
++
+ int network_get_error(void)
+ {
+-	return -errno;
++	return -wasm_errno_wasi_to_linux(errno);
+ }
+ 
+ bool network_should_retry(int err)
+@@ -163,7 +149,7 @@ bool network_connect_in_progress(int err)
+ 
+ int network_translate_so_error(int so_error)
+ {
+-	return -so_error;
++	return -wasm_errno_wasi_to_linux(so_error);
+ }
+ 
+ int network_normalize_gai_error(int ret)
+@@ -173,46 +159,23 @@ int network_normalize_gai_error(int ret)
+ 	return network_map_eai_code(ret);
+ }
+ 
+-/* Use it if available */
+ #ifndef SOCK_CLOEXEC
+ #define SOCK_CLOEXEC 0
+ #endif
+ 
+ int do_create_socket(const struct addrinfo *addrinfo)
+ {
+-	int fd;
+-
+-	fd = socket(addrinfo->ai_family, addrinfo->ai_socktype | SOCK_CLOEXEC, 0);
++	int fd = socket(addrinfo->ai_family,
++			addrinfo->ai_socktype | SOCK_CLOEXEC, 0);
+ 	if (fd < 0)
+-		return -errno;
+-
++		return -wasm_errno_wasi_to_linux(errno);
+ 	return fd;
+ }
+ 
+-int do_select(int fd, int timeout)
+-{
+-	struct pollfd pfd;
+-	int ret;
+-
+-	pfd.fd = fd;
+-	pfd.events = POLLOUT | POLLERR;
+-	pfd.revents = 0;
+-
+-	do {
+-		ret = poll(&pfd, 1, timeout);
+-	} while (ret == -1 && errno == EINTR);
+-
+-	if (ret < 0)
+-		return -errno;
+-
+-	if (ret == 0)
+-		return -ETIMEDOUT;
+-
+-	return 0;
+-}
+-
+ int network_platform_init(const struct iio_context_params *params)
+ {
+-	/* No initialization needed on Unix systems */
++	(void)params;
+ 	return 0;
+ }
++
++#endif
