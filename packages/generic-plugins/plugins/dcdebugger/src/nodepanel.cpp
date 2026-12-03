@@ -36,6 +36,7 @@
 #include <QLabel>
 #include <QMetaProperty>
 #include <QSet>
+#include <QSignalBlocker>
 #include <QScrollArea>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -307,6 +308,9 @@ DockWrapperInterface *NodePanel::addDock(const QString &title, QWidget *widget)
 	auto *added = dynamic_cast<KDDockWidgets::QtWidgets::DockWidget *>(dock);
 	if(first && added) {
 		added->setAffinities(first->affinities());
+		// Parentless until tabbed, it reports itself floating meanwhile and DockWrapper would
+		// open it as a floating window: a flash on screen.
+		const QSignalBlocker blocker(added);
 		first->addDockWidgetAsTab(added);
 		return dock;
 	}
