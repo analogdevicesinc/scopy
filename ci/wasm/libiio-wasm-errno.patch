@@ -1,0 +1,208 @@
+diff --git a/wasm_linux_errno.h b/wasm_linux_errno.h
+new file mode 100644
+index 00000000..e2f579d9
+--- /dev/null
++++ b/wasm_linux_errno.h
+@@ -0,0 +1,202 @@
++/*
++ * Emscripten's libc uses WASI errno numbering (EINVAL is 28, not 22), but iiod sends Linux errno values over the
++ * wire and libiio compares them against E* constants. Including this header redefines the E* constants to their
++ * Linux values, so the code that interprets libiio's error codes sees what libiio meant
++ */
++
++#ifndef WASM_LINUX_ERRNO_H
++#define WASM_LINUX_ERRNO_H
++
++#ifdef __EMSCRIPTEN__
++
++#include <errno.h>
++
++#define WASM_ERRNO_NAMES(X) \
++	X(EPERM) X(ENOENT) X(ESRCH) X(EINTR) X(EIO) X(ENXIO) \
++	X(E2BIG) X(ENOEXEC) X(EBADF) X(ECHILD) X(EAGAIN) \
++	X(ENOMEM) X(EACCES) X(EFAULT) X(EBUSY) X(EEXIST) \
++	X(EXDEV) X(ENODEV) X(ENOTDIR) X(EISDIR) X(EINVAL) \
++	X(ENFILE) X(EMFILE) X(ENOTTY) X(ETXTBSY) X(EFBIG) \
++	X(ENOSPC) X(ESPIPE) X(EROFS) X(EMLINK) X(EPIPE) \
++	X(EDOM) X(ERANGE) X(EDEADLK) X(ENAMETOOLONG) \
++	X(ENOLCK) X(ENOSYS) X(ENOTEMPTY) X(ELOOP) \
++	X(ENODATA) X(ETIME) X(EPROTO) X(EBADMSG) \
++	X(EOVERFLOW) X(EILSEQ) X(ENOTSOCK) X(EDESTADDRREQ) \
++	X(EMSGSIZE) X(EPROTOTYPE) X(ENOPROTOOPT) \
++	X(EPROTONOSUPPORT) X(ENOTSUP) X(EAFNOSUPPORT) \
++	X(EADDRINUSE) X(EADDRNOTAVAIL) X(ENETDOWN) \
++	X(ENETUNREACH) X(ECONNABORTED) X(ECONNRESET) \
++	X(ENOBUFS) X(EISCONN) X(ENOTCONN) X(ETIMEDOUT) \
++	X(ECONNREFUSED) X(EHOSTUNREACH) X(EALREADY) \
++	X(EINPROGRESS) X(ECANCELED)
++
++#define WASM_X_WASI_ENUM(name) WASM_WASI_##name = name,
++enum wasm_wasi_errno { WASM_ERRNO_NAMES(WASM_X_WASI_ENUM) };
++#undef WASM_X_WASI_ENUM
++
++#undef EPERM
++#define EPERM 1
++#undef ENOENT
++#define ENOENT 2
++#undef ESRCH
++#define ESRCH 3
++#undef EINTR
++#define EINTR 4
++#undef EIO
++#define EIO 5
++#undef ENXIO
++#define ENXIO 6
++#undef E2BIG
++#define E2BIG 7
++#undef ENOEXEC
++#define ENOEXEC 8
++#undef EBADF
++#define EBADF 9
++#undef ECHILD
++#define ECHILD 10
++#undef EAGAIN
++#define EAGAIN 11
++#undef EWOULDBLOCK
++#define EWOULDBLOCK EAGAIN
++#undef ENOMEM
++#define ENOMEM 12
++#undef EACCES
++#define EACCES 13
++#undef EFAULT
++#define EFAULT 14
++#undef EBUSY
++#define EBUSY 16
++#undef EEXIST
++#define EEXIST 17
++#undef EXDEV
++#define EXDEV 18
++#undef ENODEV
++#define ENODEV 19
++#undef ENOTDIR
++#define ENOTDIR 20
++#undef EISDIR
++#define EISDIR 21
++#undef EINVAL
++#define EINVAL 22
++#undef ENFILE
++#define ENFILE 23
++#undef EMFILE
++#define EMFILE 24
++#undef ENOTTY
++#define ENOTTY 25
++#undef ETXTBSY
++#define ETXTBSY 26
++#undef EFBIG
++#define EFBIG 27
++#undef ENOSPC
++#define ENOSPC 28
++#undef ESPIPE
++#define ESPIPE 29
++#undef EROFS
++#define EROFS 30
++#undef EMLINK
++#define EMLINK 31
++#undef EPIPE
++#define EPIPE 32
++#undef EDOM
++#define EDOM 33
++#undef ERANGE
++#define ERANGE 34
++#undef EDEADLK
++#define EDEADLK 35
++#undef ENAMETOOLONG
++#define ENAMETOOLONG 36
++#undef ENOLCK
++#define ENOLCK 37
++#undef ENOSYS
++#define ENOSYS 38
++#undef ENOTEMPTY
++#define ENOTEMPTY 39
++#undef ELOOP
++#define ELOOP 40
++#undef ENODATA
++#define ENODATA 61
++#undef ETIME
++#define ETIME 62
++#undef EPROTO
++#define EPROTO 71
++#undef EBADMSG
++#define EBADMSG 74
++#undef EOVERFLOW
++#define EOVERFLOW 75
++#undef EILSEQ
++#define EILSEQ 84
++#undef ENOTSOCK
++#define ENOTSOCK 88
++#undef EDESTADDRREQ
++#define EDESTADDRREQ 89
++#undef EMSGSIZE
++#define EMSGSIZE 90
++#undef EPROTOTYPE
++#define EPROTOTYPE 91
++#undef ENOPROTOOPT
++#define ENOPROTOOPT 92
++#undef EPROTONOSUPPORT
++#define EPROTONOSUPPORT 93
++#undef ENOTSUP
++#define ENOTSUP 95
++#undef EOPNOTSUPP
++#define EOPNOTSUPP ENOTSUP
++#undef EAFNOSUPPORT
++#define EAFNOSUPPORT 97
++#undef EADDRINUSE
++#define EADDRINUSE 98
++#undef EADDRNOTAVAIL
++#define EADDRNOTAVAIL 99
++#undef ENETDOWN
++#define ENETDOWN 100
++#undef ENETUNREACH
++#define ENETUNREACH 101
++#undef ECONNABORTED
++#define ECONNABORTED 103
++#undef ECONNRESET
++#define ECONNRESET 104
++#undef ENOBUFS
++#define ENOBUFS 105
++#undef EISCONN
++#define EISCONN 106
++#undef ENOTCONN
++#define ENOTCONN 107
++#undef ETIMEDOUT
++#define ETIMEDOUT 110
++#undef ECONNREFUSED
++#define ECONNREFUSED 111
++#undef EHOSTUNREACH
++#define EHOSTUNREACH 113
++#undef EALREADY
++#define EALREADY 114
++#undef EINPROGRESS
++#define EINPROGRESS 115
++#undef ECANCELED
++#define ECANCELED 125
++
++static inline int wasm_errno_wasi_to_linux(int err)
++{
++#define WASM_X_TO_LINUX(name) case WASM_WASI_##name: return name;
++	switch (err) {
++	case 0: return 0;
++	WASM_ERRNO_NAMES(WASM_X_TO_LINUX)
++	default: return EIO;
++	}
++#undef WASM_X_TO_LINUX
++}
++
++static inline int wasm_errno_linux_to_wasi(int err)
++{
++#define WASM_X_TO_WASI(name) case name: return WASM_WASI_##name;
++	switch (err) {
++	case 0: return 0;
++	WASM_ERRNO_NAMES(WASM_X_TO_WASI)
++	default: return WASM_WASI_EIO;
++	}
++#undef WASM_X_TO_WASI
++}
++
++#endif /* __EMSCRIPTEN__ */
++
++#endif /* WASM_LINUX_ERRNO_H */
