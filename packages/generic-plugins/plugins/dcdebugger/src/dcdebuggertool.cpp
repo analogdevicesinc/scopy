@@ -29,6 +29,7 @@
 #include "sidesplitter.h"
 
 #include <climits>
+#include <utility>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
@@ -211,13 +212,14 @@ void DCDebuggerTool::clear()
 void DCDebuggerTool::clearPanels()
 {
 	m_panels->setCurrentWidget(m_emptyPanel);
-	for(NodePanel *p : std::as_const(m_panelCache)) {
+	// Taken out first: nothing can reach the cache while the panels go away.
+	const QHash<QString, NodePanel *> panels = std::exchange(m_panelCache, {});
+	for(NodePanel *p : panels) {
+		m_panels->removeWidget(p);
 		// Running acquisitions close their streams before the tree can go away.
 		p->shutdown();
-		m_panels->removeWidget(p);
 		delete p;
 	}
-	m_panelCache.clear();
 }
 
 void DCDebuggerTool::showTab(Tab tab) { m_tabs->setCurrentIndex(int(tab)); }
