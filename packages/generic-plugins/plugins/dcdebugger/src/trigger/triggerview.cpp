@@ -22,6 +22,7 @@
 #include "triggerview.h"
 
 #include "nodepanel.h"
+#include "readpolicy.h"
 #include "streamutils.h"
 
 #include <QComboBox>
@@ -73,10 +74,11 @@ TriggerView::TriggerView(Triggerable *triggerable, QWidget *parent)
 	// activated: only the user's picks, not the refreshes.
 	connect(m_source->combo(), qOverload<int>(&QComboBox::activated), this, &TriggerView::assign);
 	if(m_triggerable) {
-		connect(m_triggerable, &Triggerable::triggerSucceeded, this, &TriggerView::refresh);
-		connect(m_triggerable, &QObject::destroyed, this, &TriggerView::refresh, Qt::QueuedConnection);
+		connect(m_triggerable, &Triggerable::assignedTriggerChanged, this, &TriggerView::populate);
+		connect(m_triggerable, &QObject::destroyed, this, &TriggerView::populate, Qt::QueuedConnection);
 	}
-	refresh();
+	// The read itself comes with the panel being shown (selected -> refresh).
+	populate();
 }
 
 Triggerable *TriggerView::triggerableOf(QObject *node)
@@ -101,6 +103,21 @@ QList<Trigger *> TriggerView::sourcesFor(Triggerable *triggerable)
 
 void TriggerView::refresh()
 {
+	populate();
+	if(!m_triggerable || ReadPolicy::suppressed()) {
+		return;
+	}
+	// Queued behind the device's other commands; the answer comes back via assignedTriggerChanged.
+	QCoro::connect(m_triggerable->readTriggerAsync(), this, [this](const CommandResponse<QString> &r) {
+		if(!r) {
+			m_source->setEnabled(true); // still assignable
+			setStatus("Trigger: " + r.error().errorString(), true);
+		}
+	});
+}
+
+void TriggerView::populate()
+{
 	QComboBox *combo = m_source->combo();
 	QSignalBlocker blocker(combo);
 	combo->clear();
@@ -110,7 +127,7 @@ void TriggerView::refresh()
 		return;
 	}
 	combo->addItem(NONE, QVariant::fromValue<QObject *>(nullptr));
-	const QString assigned = m_triggerable->hasTrigger() ? m_triggerable->assignedTriggerName() : QString();
+	const QString assigned = m_triggerable->assignedTriggerName();
 	bool found = assigned.isEmpty();
 	for(Trigger *t : sourcesFor(m_triggerable)) {
 		combo->addItem(t->name(), QVariant::fromValue<QObject *>(t));
@@ -122,6 +139,11 @@ void TriggerView::refresh()
 	if(!found) { // assigned to a source this context does not list
 		combo->addItem(assigned, QVariant::fromValue<QObject *>(nullptr));
 		combo->setCurrentIndex(combo->count() - 1);
+	}
+	if(!m_triggerable->isAssignmentKnown()) {
+		m_source->setEnabled(false);
+		setStatus(QStringLiteral("Reading the trigger..."));
+		return;
 	}
 	m_source->setEnabled(true);
 	setStatus(assigned.isEmpty() ? QStringLiteral("Not triggered") : QStringLiteral("Triggered by ") + assigned);
@@ -140,7 +162,7 @@ void TriggerView::assign(int index)
 	m_source->setEnabled(false);
 	auto task = none ? m_triggerable->clearTriggerAsync() : m_triggerable->setTriggerAsync(trigger);
 	QCoro::connect(std::move(task), this, [this](const CommandResponse<void> &r) {
-		refresh();
+		populate(); // back to what is assigned (a success updated it already)
 		if(!r) {
 			setStatus("Trigger: " + r.error().errorString(), true);
 		}

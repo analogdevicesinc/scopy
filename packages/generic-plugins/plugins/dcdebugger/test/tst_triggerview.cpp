@@ -52,15 +52,24 @@ private:
 class FakeTriggerable : public Triggerable
 {
 public:
-	using Triggerable::Triggerable;
-	bool hasTrigger() const override { return !m_assigned.isEmpty(); }
-	QString assignedTriggerName() const override { return m_assigned; }
+	explicit FakeTriggerable(QObject *parent)
+		: Triggerable(parent)
+	{
+		setAssignedTrigger(QString()); // known from the start: none
+	}
+	// The device's assignment (m_assigned) becomes the known one.
+	QCoro::Task<CommandResponse<QString>> readTriggerAsync() override
+	{
+		setAssignedTrigger(m_assigned);
+		co_return CommandResponse<QString>(QUuid(), m_assigned);
+	}
 	QCoro::Task<CommandResponse<void>> setTriggerAsync(Trigger *source) override
 	{
 		if(source && source->name() == QLatin1String("bad")) {
 			co_return CommandResponse<void>(QUuid(), Unexpected<Error>{Error{-EINVAL, "rejected"}});
 		}
 		m_assigned = source ? source->name() : QString();
+		setAssignedTrigger(m_assigned);
 		calls++;
 		Q_EMIT triggerSucceeded();
 		co_return CommandResponse<void>(QUuid());
