@@ -471,10 +471,19 @@ QWidget *RegmapPlugin::getTool() { return m_registerMapWidget; }
 
 QString RegmapPlugin::genericTemplatePath(const QString &deviceName, const QFileInfoList &files)
 {
+	// a template whose file name, in lower case and without its suffix, contains the device name; the first
+	// one in file name order wins (the rule the register map always used for devices without a configuration)
+	QFileInfoList sorted = files;
+	std::sort(sorted.begin(), sorted.end(),
+		  [](const QFileInfo &a, const QFileInfo &b) { return a.fileName() < b.fileName(); });
 	const QStringList suffixes = RegisterMapTemplateLoader::fileSuffixes();
-	for(const QFileInfo &file : files) {
+	for(const QFileInfo &file : std::as_const(sorted)) {
 		for(const QString &suffix : suffixes) {
-			if(file.fileName().compare(deviceName + suffix, Qt::CaseInsensitive) == 0) {
+			if(!file.fileName().endsWith(suffix, Qt::CaseInsensitive)) {
+				continue;
+			}
+			const QString name = file.fileName().chopped(suffix.size()).toLower();
+			if(name.contains(deviceName)) {
 				return file.absoluteFilePath();
 			}
 		}
