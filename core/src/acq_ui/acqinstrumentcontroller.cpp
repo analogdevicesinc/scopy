@@ -387,9 +387,6 @@ void AcqInstrumentController::setupAnalysisPanel()
 
 void AcqInstrumentController::single()
 {
-	if(m_ui->engine()->isRunning()) {
-		return;
-	}
 	if(!m_trigProc || !m_trigProc->isEnabled()) {
 		const std::size_t window = m_plots ? static_cast<std::size_t>(m_plots->plotSize()) : 0;
 		m_ui->single(static_cast<unsigned int>(
