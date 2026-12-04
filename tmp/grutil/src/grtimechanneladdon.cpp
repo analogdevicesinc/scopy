@@ -28,7 +28,7 @@ GRTimeChannelAddon::GRTimeChannelAddon(QString ch, GRDeviceAddon *dev, GRTimePlo
 	, m_dev(dev)
 {
 
-	int yPlotAxisPosition = Preferences::get("adc_plot_yaxis_label_position").toInt();
+	int yPlotAxisPosition = Preferences::get("plot_yaxis_label_position").toInt();
 	int yPlotAxisHandle = Preferences::get("adc_plot_yaxis_handle_position").toInt();
 
 	m_running = false;
@@ -347,7 +347,7 @@ ImportChannelAddon::ImportChannelAddon(QString name, PlotAddon *plotAddon, QPen 
 	: TimeChannelAddon(name, plotAddon, pen, parent)
 {
 
-	int yPlotAxisPosition = Preferences::get("adc_plot_yaxis_label_position").toInt();
+	int yPlotAxisPosition = Preferences::get("plot_yaxis_label_position").toInt();
 	int yPlotAxisHandle = Preferences::get("adc_plot_yaxis_handle_position").toInt();
 	auto plot = plotAddon->plot();
 	;

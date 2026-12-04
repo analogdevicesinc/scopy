@@ -45,6 +45,7 @@
 #include <widgets/menusectionwidget.h>
 #include <verticaltabwidget.h>
 #include <mousewheelwidgetguard.h>
+#include <qwt_axis.h>
 
 Q_LOGGING_CATEGORY(CAT_PREFERENCESPAGE, "ScopyPreferencesPage");
 
@@ -302,6 +303,18 @@ QWidget *ScopyPreferencesPage::buildGeneralPreferencesPage()
 				     "Draw the axis labels inside the plot canvas instead of in a margin beside "
 				     "it, which gives the plot itself the space the labels would otherwise occupy.",
 				     generalSection));
+	QList<QPair<QString, QVariant>> xaxis_lbl_pos_options = {{"Top", QwtAxis::XTop}, {"Bottom", QwtAxis::XBottom}};
+	generalSection->contentLayout()->addWidget(PREFERENCE_COMBO_LIST(
+		p, "plot_xaxis_label_position", "Plot X-Axis scale position",
+		"Select whether the X-Axis labels are displayed on the top or bottom of the plot. "
+		"Only applied after restart.",
+		xaxis_lbl_pos_options, generalSection));
+	QList<QPair<QString, QVariant>> yaxis_lbl_pos_options = {{"Left", QwtAxis::YLeft}, {"Right", QwtAxis::YRight}};
+	generalSection->contentLayout()->addWidget(
+		PREFERENCE_COMBO_LIST(p, "plot_yaxis_label_position", "Plot Y-Axis scale position",
+				      "Select whether the Y-Axis labels are displayed on the left or right side of the "
+				      "plot. Only applied after restart.",
+				      yaxis_lbl_pos_options, generalSection));
 	generalSection->contentLayout()->addWidget(
 		PREFERENCE_CHECK_BOX(p, "iiowidgets_use_lazy_loading", "Use Lazy Loading",
 				     "Indicates whether lazy loading should be used for IIO widgets. "
