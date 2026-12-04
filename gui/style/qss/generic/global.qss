@@ -353,6 +353,7 @@ scopy--BufferPreviewer {
 QAbstractItemView {
     subcontrol-position: center right;
     background-color: &background_primary&;
+    alternate-background-color: &background_subtle&;
     padding-right: &padding_2&;
     width: 10px;
     height: 6px;
