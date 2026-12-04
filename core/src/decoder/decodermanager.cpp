@@ -235,13 +235,12 @@ int DecoderManager::pushStage(const QString &uid, const QString &decoderId)
 			m_logger->warning(kMgrId, QStringLiteral("pushStage: unknown uid ") + uid);
 		return -1;
 	}
-	if(isEngineRunning()) {
-		if(m_logger)
-			m_logger->warning(kMgrId, QStringLiteral("pushStage: refusing mid-run mutation for ") + uid);
-		return -1;
-	}
 	if(decoderId.isEmpty())
 		return -1;
+
+	const bool running = isEngineRunning();
+	if(running)
+		m_engine->stop();
 
 	const int stageIndex = d->stageIds.size();
 
@@ -256,6 +255,8 @@ int DecoderManager::pushStage(const QString &uid, const QString &decoderId)
 
 	d->proc->setConfig(d->cfg);
 	d->proc->setOutputKeys(d->outKeys);
+	if(running)
+		m_engine->run();
 
 	if(m_logger)
 		m_logger->info(kMgrId,
@@ -272,16 +273,14 @@ void DecoderManager::popStagesFrom(const QString &uid, int fromIndex)
 	DecoderInstance *d = find(uid);
 	if(!d || !d->proc)
 		return;
-	if(isEngineRunning()) {
-		if(m_logger)
-			m_logger->warning(kMgrId,
-					  QStringLiteral("popStagesFrom: refusing mid-run mutation for ") + uid);
-		return;
-	}
 	if(fromIndex < 1)
 		fromIndex = 1; // never drop root
 	if(fromIndex >= d->stageIds.size())
 		return;
+
+	const bool running = isEngineRunning();
+	if(running)
+		m_engine->stop();
 
 	// Tear down popped stages: store key, cfg entry.
 	QList<scopy::acq::DataKey> dropped;
@@ -298,6 +297,8 @@ void DecoderManager::popStagesFrom(const QString &uid, int fromIndex)
 
 	d->proc->setConfig(d->cfg);
 	d->proc->setOutputKeys(d->outKeys);
+	if(running)
+		m_engine->run();
 
 	if(!dropped.isEmpty())
 		Q_EMIT stagesRemoved(uid, dropped);
@@ -313,7 +314,7 @@ void DecoderManager::applyConfig(const QString &uid, const DecoderConfig &cfg,
 		return;
 	}
 	// No running-engine check: the processor's inputs are mutex-guarded and snapshotted per
-	// cycle, so an edit lands on the next cycle. Stack changes stay stopped-only — they
+	// cycle, so an edit lands on the next cycle. Stack changes pause the engine — they
 	// create and remove store keys — and the size check below keeps this from being one.
 	if(static_cast<int>(cfg.stack.size()) != d->stageIds.size()) {
 		if(m_logger)
