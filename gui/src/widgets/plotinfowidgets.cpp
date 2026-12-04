@@ -46,10 +46,18 @@ HDivInfo::~HDivInfo() {}
 void HDivInfo::onRectChanged()
 {
 	PlotChannel *ch = m_plot->selectedChannel();
-	if(!ch)
+	PlotAxis *xAxis = ch ? ch->xAxis() : nullptr;
+	if(!xAxis) {
+		for(PlotAxis *a : m_plot->plotAxis(QwtAxis::XBottom)) {
+			if(m_plot->plot()->isAxisVisible(a->axisId())) {
+				xAxis = a;
+				break;
+			}
+		}
+	}
+	if(!xAxis)
 		return;
-
-	PlotAxis *xAxis = ch->xAxis();
+	connect(xAxis, &PlotAxis::axisScaleUpdated, this, &HDivInfo::onRectChanged, Qt::UniqueConnection);
 	double currMin, currMax, axisMax, axisMin, divs;
 	bool zoomed;
 
@@ -59,12 +67,11 @@ void HDivInfo::onRectChanged()
 	currMin = xAxis->visibleMin();
 	zoomed = axisMax != currMax || axisMin != currMin;
 	divs = xAxis->divs();
-	update(abs(currMax - currMin) / divs, zoomed);
+	update(abs(currMax - currMin) / divs, xAxis->getUnits(), zoomed);
 }
 
-void HDivInfo::update(double val, bool zoomed)
+void HDivInfo::update(double val, const QString &units, bool zoomed)
 {
-	QString units = m_plot->selectedChannel()->xAxis()->getUnits();
 	if(units.isEmpty()) {
 		setText(QString::number(val) + "/div" + (zoomed ? " (zoomed)" : ""));
 	} else {
