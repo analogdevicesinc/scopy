@@ -404,6 +404,8 @@ void PlotNavigator::addAxis(PlotAxis *axis)
 	m_visibleZoomer->setEnabled(isZoomerEn());
 }
 
+void PlotNavigator::removeAxis(PlotAxis *axis) { removeNavigators(axis->axisId(), nullptr); }
+
 void PlotNavigator::removeChannel(PlotChannel *channel)
 {
 	// remove axes if there aren't other channels using them

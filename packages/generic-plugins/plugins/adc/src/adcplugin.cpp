@@ -78,8 +78,6 @@ finish:
 void ADCPlugin::initPreferences()
 {
 	Preferences *p = Preferences::GetInstance();
-	p->init("adc_plot_xaxis_label_position", QwtAxis::XBottom);
-	p->init("adc_plot_yaxis_label_position", QwtAxis::YLeft);
 	p->init("adc_plot_yaxis_handle_position", HandlePos::NORTH_OR_WEST);
 	p->init("adc_plot_xcursor_position", HandlePos::SOUTH_OR_EAST);
 	p->init("adc_plot_ycursor_position", HandlePos::NORTH_OR_WEST);
@@ -107,20 +105,6 @@ bool ADCPlugin::loadPreferencesPage()
 
 	lay->setContentsMargins(0, 0, 0, 0);
 	lay->addSpacerItem(new QSpacerItem(0, 0, QSizePolicy::Minimum, QSizePolicy::Expanding));
-
-	QList<QPair<QString, QVariant>> xaxis_lbl_pos_options = {{"Top", QwtAxis::XTop}, {"Bottom", QwtAxis::XBottom}};
-	auto adc_plot_xaxis_label_position = PREFERENCE_COMBO_LIST(
-		p, "adc_plot_xaxis_label_position", "Plot X-Axis scale position",
-		"Select whether the X-Axis labels are displayed on the top or bottom of the plot. "
-		"Only applied after restart.",
-		xaxis_lbl_pos_options, generalSection);
-
-	QList<QPair<QString, QVariant>> yaxis_lbl_pos_options = {{"Left", QwtAxis::YLeft}, {"Right", QwtAxis::YRight}};
-	auto adc_plot_yaxis_label_position =
-		PREFERENCE_COMBO_LIST(p, "adc_plot_yaxis_label_position", "Plot Y-Axis scale position",
-				      "Select whether the Y-Axis labels are displayed on the left or right side of the "
-				      "plot. Only applied after restart.",
-				      yaxis_lbl_pos_options, generalSection);
 
 	QList<QPair<QString, QVariant>> yaxis_hdl_pos_options = {{"Left", HandlePos::NORTH_OR_WEST},
 								 {"Right", HandlePos::SOUTH_OR_EAST}};
@@ -188,8 +172,6 @@ bool ADCPlugin::loadPreferencesPage()
 				     "context is working as expected.",
 				     m_preferencesPage);
 
-	generalSection->contentLayout()->addWidget(adc_plot_xaxis_label_position);
-	generalSection->contentLayout()->addWidget(adc_plot_yaxis_label_position);
 	generalSection->contentLayout()->addWidget(adc_plot_yaxis_handle_position);
 	generalSection->contentLayout()->addWidget(adc_plot_xcursor_position);
 	generalSection->contentLayout()->addWidget(adc_plot_ycursor_position);
@@ -486,10 +468,6 @@ void ADCPlugin::handlePreferences(QString s, QVariant v)
 	if(s == "adc_plot_xcursor_position") {
 		Q_EMIT p->restartRequired();
 	} else if(s == "adc_plot_ycursor_position") {
-		Q_EMIT p->restartRequired();
-	} else if(s == "adc_plot_xaxis_label_position") {
-		Q_EMIT p->restartRequired();
-	} else if(s == "adc_plot_yaxis_label_position") {
 		Q_EMIT p->restartRequired();
 	}
 }

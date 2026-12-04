@@ -34,6 +34,7 @@
 #include <pluginbase/preferences.h>
 #include <gui/docking/dockablearea.h>
 #include <gui/docking/dockwrapper.h>
+#include <gui/preferenceshelper.h>
 
 using namespace scopy;
 using namespace datamonitor;
@@ -67,6 +68,10 @@ MonitorPlot::MonitorPlot(QString name, uint32_t uuid, QWidget *parent)
 
 	m_plot = new PlotWidget(m_monitorPlotWidget);
 	m_plot->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+	m_plot->setXAxisPosition(PlotLabelPositionPreference::xPosition("dataloggerplugin"));
+	m_plot->setYAxisPosition(PlotLabelPositionPreference::yPosition("dataloggerplugin"));
+	m_timeFormatter = new TimeFormatter(this);
+	m_plot->xAxis()->setFormatter(m_timeFormatter);
 
 	auto nameLbl = m_plot->getPlotInfo()->addLabelInfo(IP_LEFT, IP_TOP);
 	nameLbl->setText(m_name);
@@ -85,7 +90,7 @@ MonitorPlot::MonitorPlot(QString name, uint32_t uuid, QWidget *parent)
 
 	startTimeLabel = new QLabel(this);
 
-	HoverWidget *startTime = new HoverWidget(nullptr, m_plot, m_monitorPlotWidget);
+	HoverWidget *startTime = new HoverWidget(nullptr, m_plot->plot()->canvas(), m_monitorPlotWidget);
 	startTime->setContent(startTimeLabel);
 	startTime->setAnchorPos(HoverPosition::HP_TOPRIGHT);
 	startTime->setContentPos(HoverPosition::HP_BOTTOMLEFT);
@@ -226,10 +231,13 @@ void MonitorPlot::genereateScaleDraw(QString format, double offset)
 
 	// apply scale draw to axis
 	m_plot->plot()->setAxisScaleDraw(m_plot->xAxis()->axisId(), m_scaleDraw);
+	m_timeFormatter->setScaleDraw(m_scaleDraw);
 
 	// make label more readable
-	m_plot->plot()->setAxisLabelRotation(m_plot->xAxis()->axisId(), -50.0);
-	m_plot->plot()->setAxisLabelAlignment(m_plot->xAxis()->axisId(), Qt::AlignLeft | Qt::AlignBottom);
+	const bool top = m_plot->xAxis()->position() == QwtAxis::XTop;
+	m_plot->plot()->setAxisLabelRotation(m_plot->xAxis()->axisId(), top ? 50.0 : -50.0);
+	m_plot->plot()->setAxisLabelAlignment(m_plot->xAxis()->axisId(),
+					      Qt::AlignLeft | (top ? Qt::AlignTop : Qt::AlignBottom));
 }
 
 void MonitorPlot::setStartTime()

@@ -69,6 +69,10 @@ public:
 	PlotAxis *xAxis();
 	PlotAxis *yAxis();
 
+	// Default XBottom/YLeft. Call before adding channels.
+	virtual void setXAxisPosition(int position);
+	virtual void setYAxisPosition(int position);
+
 	void addPlotAxis(PlotAxis *ax);
 	// void removePlotAxis(PlotAxis *ax);  - not supported by Qwt
 
@@ -144,9 +148,6 @@ private:
 	PlotAxis *m_xAxis;
 	PlotAxis *m_yAxis;
 
-	int m_xPosition;
-	int m_yPosition;
-
 	bool m_showXAxisLabels;
 	bool m_showYAxisLabels;
 
@@ -161,6 +162,7 @@ private:
 	void setupPlotInfo();
 	void setupPlotScales();
 	void setupAxes();
+	void moveAxis(PlotAxis *axis, int position);
 	void setupPlotButtonManager();
 	QwtSymbol::Style getCurveStyle(int i);
 

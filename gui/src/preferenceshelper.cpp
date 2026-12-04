@@ -29,6 +29,7 @@
 #include <toolbuttons.h>
 #include <popupwidget.h>
 #include <style.h>
+#include <qwt_axis.h>
 
 using namespace scopy;
 
@@ -250,3 +251,44 @@ QWidget *PreferencesHelper::addPreferenceCombo(Preferences *p, QString id, QStri
 	parent->connect(pref, &QComboBox::currentTextChanged, parent, [p, id](QString b) { p->set(id, b); });
 	return w;
 }
+
+static QString xKey(QString prefix) { return prefix + "_plot_xaxis_label_position"; }
+
+static QString yKey(QString prefix) { return prefix + "_plot_yaxis_label_position"; }
+
+void PlotLabelPositionPreference::init(QString prefix)
+{
+	Preferences::init(xKey(prefix), QwtAxis::XBottom);
+	Preferences::init(yKey(prefix), QwtAxis::YLeft);
+}
+
+QWidget *PlotLabelPositionPreference::createWidget(QString prefix, QObject *parent)
+{
+	Preferences *p = Preferences::GetInstance();
+	QWidget *w = new QWidget();
+	QVBoxLayout *lay = new QVBoxLayout(w);
+	lay->setContentsMargins(0, 0, 0, 0);
+	lay->setSpacing(10);
+
+	QList<QPair<QString, QVariant>> xOptions = {{"Top", QwtAxis::XTop}, {"Bottom", QwtAxis::XBottom}};
+	lay->addWidget(PREFERENCE_COMBO_LIST(p, xKey(prefix), "Plot X-Axis scale position",
+					     "Select whether the X-Axis labels are displayed on the top or bottom of "
+					     "the plot. Only applied after restart.",
+					     xOptions, parent));
+	QList<QPair<QString, QVariant>> yOptions = {{"Left", QwtAxis::YLeft}, {"Right", QwtAxis::YRight}};
+	lay->addWidget(PREFERENCE_COMBO_LIST(p, yKey(prefix), "Plot Y-Axis scale position",
+					     "Select whether the Y-Axis labels are displayed on the left or right side "
+					     "of the plot. Only applied after restart.",
+					     yOptions, parent));
+
+	QObject::connect(p, &Preferences::preferenceChanged, w, [p, prefix](QString id, QVariant) {
+		if(id == xKey(prefix) || id == yKey(prefix)) {
+			Q_EMIT p->restartRequired();
+		}
+	});
+	return w;
+}
+
+int PlotLabelPositionPreference::xPosition(QString prefix) { return Preferences::get(xKey(prefix)).toInt(); }
+
+int PlotLabelPositionPreference::yPosition(QString prefix) { return Preferences::get(yKey(prefix)).toInt(); }

@@ -77,7 +77,7 @@ void adc::TimePlotComponentChannel ::initPlotComponent(PlotComponent *pc)
 
 	m_plotComponent = plotComponent;
 
-	int yPlotAxisPosition = Preferences::get("adc_plot_yaxis_label_position").toInt();
+	int yPlotAxisPosition = timeplot->yAxis()->position();
 	int yPlotAxisHandle = Preferences::get("adc_plot_yaxis_handle_position").toInt();
 	m_timePlotYAxis = new PlotAxis(yPlotAxisPosition, timeplot, m_ch->pen(), this);
 	m_timePlotCh = new PlotChannel(m_ch->name(), m_ch->pen(), timeplot->xAxis(), m_timePlotYAxis, this);

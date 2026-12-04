@@ -312,6 +312,18 @@ WaterfallPlotWidget::WaterfallPlotWidget(QWidget *parent)
 
 WaterfallPlotWidget::~WaterfallPlotWidget() {}
 
+void WaterfallPlotWidget::setXAxisPosition(int position)
+{
+	PlotWidget::setXAxisPosition(position);
+	m_spectrogram->setAxes(xAxis()->axisId(), yAxis()->axisId());
+}
+
+void WaterfallPlotWidget::setYAxisPosition(int position)
+{
+	PlotWidget::setYAxisPosition(position);
+	m_spectrogram->setAxes(xAxis()->axisId(), yAxis()->axisId());
+}
+
 void WaterfallPlotWidget::setWaterfallEnabled(bool enabled) { m_waterfallEnabled = enabled; }
 
 void WaterfallPlotWidget::addFFTData(const float *data, size_t size)

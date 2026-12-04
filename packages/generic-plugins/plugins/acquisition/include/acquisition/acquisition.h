@@ -52,6 +52,8 @@ public:
 	bool compatible(QString param, QString category) override;
 	bool loadPage() override;
 	bool loadIcon() override;
+	void initPreferences() override;
+	bool loadPreferencesPage() override;
 	void loadToolList() override;
 	void unload() override;
 	void newInstrument();

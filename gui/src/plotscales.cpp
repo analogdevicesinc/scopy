@@ -125,6 +125,17 @@ void PlotScales::setGraticuleEn(bool en)
 
 bool PlotScales::getGraticuleEn() { return m_graticuleEn; }
 
+void PlotScales::setAxes(QwtAxisId x, QwtAxisId y)
+{
+	m_grid->setAxes(x, y);
+	for(QwtPlotScaleItem *item : {m_x1Graticule, m_x2Graticule, m_y1Graticule, m_y2Graticule}) {
+		item->setAxes(x, y);
+	}
+	for(QwtPlotScaleItem *item : std::as_const(*m_marginScales)) {
+		item->setAxes(x, y);
+	}
+}
+
 void PlotScales::initGrid()
 {
 	QPen gridpen(m_color);

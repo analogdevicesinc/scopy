@@ -46,6 +46,8 @@ public:
 	void setGraticuleEn(bool en);
 	bool getGraticuleEn();
 
+	void setAxes(QwtAxisId x, QwtAxisId y);
+
 protected:
 	void initGrid();
 	void initGraticule();

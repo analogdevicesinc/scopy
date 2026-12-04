@@ -275,6 +275,7 @@ void DataLoggerPlugin::initPreferences()
 	p->init("dataloggerplugin_date_time_format", "hh:mm:ss");
 	p->init("dataloggerplugin_add_remove_plot", false);
 	p->init("dataloggerplugin_add_remove_instrument", false);
+	PlotLabelPositionPreference::init("dataloggerplugin");
 }
 
 bool DataLoggerPlugin::loadPreferencesPage()
@@ -333,6 +334,8 @@ bool DataLoggerPlugin::loadPreferencesPage()
 		"instruments, providing an easy way to switch between different run scenarios "
 		"without affecting previous settings.",
 		m_preferencesPage));
+	generalSection->contentLayout()->addWidget(
+		PlotLabelPositionPreference::createWidget("dataloggerplugin", generalSection));
 
 	return true;
 }
