@@ -90,10 +90,10 @@ public:
 	// Safe while engine is running.
 	void removeDecoder(const QString &uid);
 
-	// Returns the new stage index (>=1) or -1. Engine must be stopped.
+	// Returns the new stage index (>=1) or -1. Pauses a running engine.
 	int pushStage(const QString &uid, const QString &decoderId);
 
-	// Remove stages index >= fromIndex (fromIndex >= 1). Engine must be stopped.
+	// Remove stages index >= fromIndex (fromIndex >= 1). Pauses a running engine.
 	void popStagesFrom(const QString &uid, int fromIndex);
 
 	// Safe while the engine is running: takes effect on the next cycle. The stack depth
