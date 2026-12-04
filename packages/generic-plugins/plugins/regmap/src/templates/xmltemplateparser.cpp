@@ -52,7 +52,11 @@ bool XmlTemplateParser::parse(const QString &path, RegisterMapTemplate *register
 		return false;
 	}
 	QDomDocument xmlBOM;
-	xmlBOM.setContent(&f);
+	// a file that isn't XML failed to load; it is not an empty template
+	if(!xmlBOM.setContent(&f)) {
+		qWarning(CAT_REGMAP) << "Not a valid XML file" << path;
+		return false;
+	}
 	f.close();
 
 	QMap<uint32_t, RegisterModel *> *regList = new QMap<uint32_t, RegisterModel *>();

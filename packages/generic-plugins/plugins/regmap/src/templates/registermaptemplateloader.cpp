@@ -28,6 +28,7 @@
 #include "registermaptemplate.hpp"
 #include "xmltemplateparser.hpp"
 
+#include <QFileInfo>
 #include <QMap>
 #include <QVector>
 #include <algorithm>
@@ -57,17 +58,31 @@ QStringList RegisterMapTemplateLoader::fileSuffixes()
 	return suffixes;
 }
 
-bool RegisterMapTemplateLoader::load(const QString &path, RegisterMapTemplate *registerMapTemplate)
+bool RegisterMapTemplateLoader::load(const QString &path, RegisterMapTemplate *registerMapTemplate, QString *error)
 {
+	auto fail = [error](const QString &message) {
+		if(error) {
+			*error = message;
+		}
+		return false;
+	};
+	const QString fileName = QFileInfo(path).fileName();
+
 	IRegisterMapTemplateParser *parser = parserFor(path);
 	if(!parser) {
 		qWarning(CAT_REGMAP) << "No template parser for" << path;
-		return false;
+		return fail(QString("Template %1 could not be loaded: no parser for this file type").arg(fileName));
 	}
 
 	if(!parser->parse(path, registerMapTemplate)) {
 		qWarning(CAT_REGMAP) << "Template parser" << parser->id() << "failed for" << path;
-		return false;
+		return fail(QString("Template %1 could not be loaded").arg(fileName));
+	}
+
+	// nothing to show: treated as missing
+	if(!registerMapTemplate->getRegisterList() || registerMapTemplate->getRegisterList()->isEmpty()) {
+		qWarning(CAT_REGMAP) << "Template" << path << "has no registers";
+		return fail(QString("The template provided is empty: %1").arg(fileName));
 	}
 
 	for(RegisterModel *reg : std::as_const(*registerMapTemplate->getRegisterList())) {

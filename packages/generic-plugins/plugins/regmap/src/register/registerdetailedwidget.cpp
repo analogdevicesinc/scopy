@@ -43,7 +43,7 @@
 using namespace scopy;
 using namespace regmap;
 
-RegisterDetailedWidget::RegisterDetailedWidget(RegisterModel *regModel, QWidget *parent)
+RegisterDetailedWidget::RegisterDetailedWidget(RegisterModel *regModel, bool readOnly, QWidget *parent)
 	: QWidget{parent}
 {
 	QVBoxLayout *layout = new QVBoxLayout(this);
@@ -98,8 +98,12 @@ RegisterDetailedWidget::RegisterDetailedWidget(RegisterModel *regModel, QWidget 
 			row++;
 			col = 0;
 		}
-		QObject::connect(bitFieldDetailedWidget, &BitFieldDetailedWidget::valueUpdated, this,
-				 [this]() { Q_EMIT bitFieldValueChanged(getBitFieldsValue()); });
+		if(readOnly) {
+			bitFieldDetailedWidget->setReadOnly(true);
+		} else {
+			QObject::connect(bitFieldDetailedWidget, &BitFieldDetailedWidget::valueUpdated, this,
+					 [this]() { Q_EMIT bitFieldValueChanged(getBitFieldsValue()); });
+		}
 	}
 	// add spacers to keep the shape of the detailed bitfileds when the number of bitfields didn't fill a row
 	if(row == 1) {

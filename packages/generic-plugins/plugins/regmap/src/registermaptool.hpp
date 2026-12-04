@@ -75,6 +75,8 @@ private:
 	bool first = true;
 	void toggleSettingsMenu(QString registerName, bool toggle);
 	void showRegisterMap(const QString &registerName);
+	// the gear: disabled for a device with no read/write strategy
+	void toggleReadWriteSettings(bool enabled);
 
 	void initTutorialProperties();
 	void startTutorial();

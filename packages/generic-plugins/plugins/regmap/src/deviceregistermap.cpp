@@ -21,6 +21,8 @@
 
 #include "deviceregistermap.hpp"
 
+#include <QSplitter>
+
 #include "dynamicWidget.h"
 #include "logging_categories.h"
 
@@ -68,7 +70,6 @@ DeviceRegisterMap::DeviceRegisterMap(RegisterMapTemplate *registerMapTemplate, R
 	Utils::removeLayoutMargins(tool->layout());
 	tool->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 	tool->topContainerMenuControl()->hide();
-	tool->bottomCentral()->setVisible(true);
 	layout->addWidget(tool);
 
 	Style::setBackgroundColor(this, Style::getAttribute(json::theme::interactive_secondary_disabled));
@@ -85,16 +86,20 @@ DeviceRegisterMap::DeviceRegisterMap(RegisterMapTemplate *registerMapTemplate, R
 
 	if(registerMapTemplate) {
 		registerController->setHasMap(true);
-		QObject::connect(registerController, &RegisterController::toggleDetailedMenu, this,
-				 [this](bool toggled) { tool->openBottomContainerHelper(toggled); });
 
-		QWidget *registerMapTable = new QWidget();
+		// the table above, the read/write row and the bitfield details below; the handle resizes the table
+		// and the details, the row keeps its height
+		splitter = new QSplitter(Qt::Vertical, this);
+		splitter->setChildrenCollapsible(false);
+		tool->addWidgetToCentralContainerHelper(splitter);
+
+		QWidget *registerMapTable = new QWidget(splitter);
 		QVBoxLayout *registerMapTableLayout = new QVBoxLayout(registerMapTable);
 		registerMapTableLayout->setContentsMargins(0, 0, 0, 0);
 		registerMapTableLayout->setSpacing(0);
 		Utils::removeLayoutMargins(registerMapTableLayout);
 		registerMapTable->setLayout(registerMapTableLayout);
-		tool->addWidgetToCentralContainerHelper(registerMapTable);
+		splitter->addWidget(registerMapTable);
 
 		QWidget *tableHeadWidget = new QWidget(this);
 		QHBoxLayout *tableHeadWidgetLayout = new QHBoxLayout(tableHeadWidget);
@@ -187,7 +192,49 @@ DeviceRegisterMap::DeviceRegisterMap(RegisterMapTemplate *registerMapTemplate, R
 				 });
 	}
 
-	tool->addWidgetToCentralContainerHelper(controllerWidget);
+	if(splitter) {
+		QWidget *bottomPane = new QWidget(splitter);
+		QVBoxLayout *bottomPaneLayout = new QVBoxLayout(bottomPane);
+		Utils::removeLayoutMargins(bottomPaneLayout);
+		bottomPaneLayout->setSpacing(0);
+		controllerWidget->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+		bottomPaneLayout->addWidget(controllerWidget);
+
+		detailsHost = new QWidget(bottomPane);
+		detailsLayout = new QVBoxLayout(detailsHost);
+		Utils::removeLayoutMargins(detailsLayout);
+		bottomPaneLayout->addWidget(detailsHost, 1);
+
+		splitter->addWidget(bottomPane);
+		splitter->setStretchFactor(0, 3);
+		splitter->setStretchFactor(1, 1);
+
+		// the toggle collapses the details to the row and gives the space to the table; it comes back at
+		// the size it had
+		QObject::connect(registerController, &RegisterController::toggleDetailedMenu, this,
+				 [this, controllerWidget](bool toggled) {
+					 if(toggled) {
+						 detailsHost->show();
+						 if(!detailsSizes.isEmpty()) {
+							 splitter->setSizes(detailsSizes);
+						 }
+						 return;
+					 }
+					 detailsSizes = splitter->sizes();
+					 detailsHost->hide();
+					 const int row = controllerWidget->sizeHint().height();
+					 const int total = detailsSizes.value(0) + detailsSizes.value(1);
+					 splitter->setSizes({total - row, row});
+				 });
+	} else {
+		tool->addWidgetToCentralContainerHelper(controllerWidget);
+	}
+	if(!registerMapValues) {
+		// template only: no Address / Read / Value / Write row. Nothing could read or write anyway: the
+		// controller's requests are connected only with values. Its details toggle goes with the row; the
+		// details stay open, as they are by default.
+		controllerWidget->hide();
+	}
 	controllerLayout->addWidget(registerController);
 
 	initSimpleTutorial();
@@ -226,10 +273,14 @@ void DeviceRegisterMap::registerChanged(RegisterModel *regModel)
 		delete registerDetailedWidget;
 	}
 
-	registerDetailedWidget = new RegisterDetailedWidget(regModel, tool->bottomContainer());
+	// without read/write the bitfields are shown, not edited
+	registerDetailedWidget = new RegisterDetailedWidget(regModel, !hasReadWrite(), detailsHost);
 	registerDetailedWidget->setProperty("tutorial_name", "DETAILED_BITFIELDS");
-	registerDetailedWidget->setMaximumHeight(140);
-	tool->bottomCentral()->layout()->addWidget(registerDetailedWidget);
+	// it fills the details pane: the splitter handle sets its height
+	registerDetailedWidget->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+	if(detailsLayout) {
+		detailsLayout->addWidget(registerDetailedWidget);
+	}
 
 	QObject::connect(registerDetailedWidget, &RegisterDetailedWidget::bitFieldValueChanged, registerController,
 			 &RegisterController::registerValueChanged);
@@ -329,9 +380,29 @@ bool DeviceRegisterMap::hasTemplate()
 	return false;
 }
 
+bool DeviceRegisterMap::hasReadWrite() const { return registerMapValues != nullptr; }
+
 bool DeviceRegisterMap::getAutoread() { return autoread; }
-void DeviceRegisterMap::startTutorial() { registerController->startTutorial(); }
-void DeviceRegisterMap::startSimpleTutorial() { registerController->startSimpleTutorial(); }
+void DeviceRegisterMap::startTutorial()
+{
+	if(hasReadWrite()) {
+		// the controller's chapter first, then the device map's (initTutorial)
+		registerController->startTutorial();
+	} else {
+		// template only: no read/write row, straight to the table and the bitfields
+		startDeviceMapTutorial();
+	}
+}
+
+void DeviceRegisterMap::startSimpleTutorial()
+{
+	if(!hasReadWrite()) {
+		// the simple tutorial is only the read/write row
+		Q_EMIT simpleTutorialFinished();
+		return;
+	}
+	registerController->startSimpleTutorial();
+}
 
 void DeviceRegisterMap::initSettings()
 {
@@ -356,16 +427,21 @@ void DeviceRegisterMap::initSettings()
 void DeviceRegisterMap::initTutorial()
 {
 
-	controllerTutorialFinish = connect(registerController, &RegisterController::tutorialFinished, this, [this]() {
-		QWidget *parent = Util::findContainingWindow(this);
-		tutorial = new gui::TutorialBuilder(this, ":/registermap/tutorial_chapters.json", "device_register_map",
-						    parent);
+	controllerTutorialFinish = connect(registerController, &RegisterController::tutorialFinished, this,
+					   &DeviceRegisterMap::startDeviceMapTutorial);
+}
 
-		connect(tutorial, &gui::TutorialBuilder::finished, this, [this]() { Q_EMIT tutorialFinished(); });
-		connect(tutorial, &gui::TutorialBuilder::aborted, this, &DeviceRegisterMap::tutorialAborted);
-		tutorial->setTitle("Tutorial");
-		tutorial->start();
-	});
+void DeviceRegisterMap::startDeviceMapTutorial()
+{
+	QWidget *parent = Util::findContainingWindow(this);
+	// template only: the bitfields can't be changed, the chapter says so
+	const QString entry = hasReadWrite() ? "device_register_map" : "device_register_map_template_only";
+	tutorial = new gui::TutorialBuilder(this, ":/registermap/tutorial_chapters.json", entry, parent);
+
+	connect(tutorial, &gui::TutorialBuilder::finished, this, [this]() { Q_EMIT tutorialFinished(); });
+	connect(tutorial, &gui::TutorialBuilder::aborted, this, &DeviceRegisterMap::tutorialAborted);
+	tutorial->setTitle("Tutorial");
+	tutorial->start();
 }
 
 void DeviceRegisterMap::initSimpleTutorial()

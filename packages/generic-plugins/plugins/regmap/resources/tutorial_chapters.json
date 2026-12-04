@@ -92,6 +92,24 @@
         }
 
     ],
+    "registermap_template_only": [
+        {
+            "index": 1,
+            "names": ["DEVICE_LIST"],
+            "description": "Select the device",
+            "anchor": "HP_BOTTOM",
+            "content": "HP_BOTTOM",
+            "y_offset": 10
+        },
+        {
+            "index": 2,
+            "names": ["SEARCH_BAR"],
+            "description": "Search register by name or address of register or bitfields of register",
+            "anchor": "HP_BOTTOM",
+            "content": "HP_BOTTOM",
+            "y_offset": 10
+        }
+    ],
     "settings" : [
         {
             "index": 1,
@@ -152,6 +170,25 @@
             "index": 2,
             "names": ["REGISTER_MAP"],
             "description": "Map of all registers where you can see values and information",
+            "anchor": "HP_TOP",
+            "content": "HP_TOP",
+            "y_offset": 300,
+            "x_offset": 500
+        }
+    ],
+    "device_register_map_template_only": [
+        {
+            "index": 1,
+            "names": ["DETAILED_BITFIELDS"],
+            "description": "Bitfield details of the selected register. The device has no read/write strategy, so the values can't be changed",
+            "anchor": "HP_TOP",
+            "content": "HP_TOP",
+            "y_offset": 10
+        },
+        {
+            "index": 2,
+            "names": ["REGISTER_MAP"],
+            "description": "Map of all registers where you can see their information",
             "anchor": "HP_TOP",
             "content": "HP_TOP",
             "y_offset": 300,

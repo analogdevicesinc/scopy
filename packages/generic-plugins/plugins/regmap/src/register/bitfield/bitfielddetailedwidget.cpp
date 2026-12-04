@@ -250,6 +250,20 @@ QString BitFieldDetailedWidget::getValue()
 	return value->text();
 }
 
+void BitFieldDetailedWidget::setReadOnly(bool readOnly)
+{
+	// Reserved stays disabled, a read-only (R) bitfield is a label: neither can be edited anyway
+	if(valueComboBox) {
+		valueComboBox->setEnabled(!readOnly);
+	}
+	if(valueSwitch) {
+		valueSwitch->setEnabled(!readOnly);
+	}
+	if(valueLineEdit && !reserved) {
+		valueLineEdit->setEnabled(!readOnly);
+	}
+}
+
 int BitFieldDetailedWidget::getWidth() const { return width; }
 
 int BitFieldDetailedWidget::getRegOffset() const { return regOffset; }
