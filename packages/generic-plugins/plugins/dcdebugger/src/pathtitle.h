@@ -16,27 +16,35 @@
  *
  * You should have received a copy of the GNU General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
  */
-#pragma once
 
-#include "component/scanelement.h"
+#ifndef PATHTITLE_H
+#define PATHTITLE_H
 
-namespace scopy::adalm2000 {
+#include <QList>
+#include <QPair>
+#include <QPointer>
+#include <QWidget>
 
-// Channel selection for an M2k stream. The enable state is local: the M2k streams apply
-// StreamConfig::enabledChannels when they configure (analog out enables the selected DACs),
-// so the element only tracks the selection.
-class M2kScanElement : public component::ScanElement
+namespace scopy::dcdebugger {
+
+// Breadcrumb of a component path: one button per segment, a click selects that component.
+class PathTitle : public QWidget
 {
 	Q_OBJECT
 public:
-	M2kScanElement(long index, bool isOutput, QObject *parent);
+	using Segment = QPair<QString, QObject *>;
 
-	bool isEnabled() const override { return m_enabled; }
-	QCoro::Task<CommandResponse<void>> enableAsync(bool en) override;
+	explicit PathTitle(const QList<Segment> &segments, QWidget *parent = nullptr);
 
-private:
-	bool m_enabled = true;
+	// Fixed height of the segment buttons; header buttons beside the path match it.
+	static int buttonHeight();
+
+Q_SIGNALS:
+	void pathSelected(QObject *node);
 };
 
-} // namespace scopy::adalm2000
+} // namespace scopy::dcdebugger
+
+#endif // PATHTITLE_H

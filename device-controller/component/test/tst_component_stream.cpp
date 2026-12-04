@@ -21,13 +21,15 @@
 
 #include "component/backends/iio/iioinputstream.h"
 #include "component/backends/iio/iiooutputstream.h"
-#include "component/backends/iio/iioscanelement.h"
+#include "component/backends/iio/iiochannel.h"
 #include "component/stream.h"
 #include "component/streamview.h"
+#include "component/streamwriter.h"
 #include "core/pooledcmdexecutor.h"
 #include "fakebufferops.h"
 
 #include <QSignalSpy>
+#include <cerrno>
 #include <QTest>
 #include <qcoro/qcorofuture.h>
 
@@ -50,6 +52,18 @@ scopy::iio::DataFormat s16Format()
 	return f;
 }
 
+// Register a fake libiio channel as a stream member, the way the builder does.
+IIOChannel *addMember(Stream *stream, dctest::FakeChannel *fc)
+{
+	auto *chan = new IIOChannel(stream);
+	chan->setHandle({fc});
+	chan->setId(fc->name);
+	chan->setIsOutput(fc->output);
+	chan->setStreamIndex(fc->index);
+	stream->addChannel(chan);
+	return chan;
+}
+
 } // namespace
 
 class TstComponentStream : public QObject
@@ -58,11 +72,18 @@ class TstComponentStream : public QObject
 private Q_SLOTS:
 	void openEnablesRefillDecodes();
 	void openCopiesConfigBeforeSuspending();
+	void membersSortedAndFiltered();
+	void disabledMemberLeftOutOfFormat();
+	void openRefusesEmptySelection();
+	void setEnabledChannelsReopens();
 	void setKernelBuffersRefusedWhenOpen();
 	void maskFreedOnDelete();
 	void outputPushEmits();
 	void multiBufferSelector();
 	void flattenDoubles();
+	void writerRoundTripsThroughView();
+	void writerNormalizedScale();
+	void cyclicIsAnOutputStreamProperty();
 };
 
 void TstComponentStream::openEnablesRefillDecodes()
@@ -76,18 +97,18 @@ void TstComponentStream::openEnablesRefillDecodes()
 	dctest::FakeChannel c1{1, "voltage1", false, true, s16Format()};
 
 	auto *stream = new IIOInputStream(&bufOps, &chOps, {reinterpret_cast<void *>(0x1)}, 2, 0, &exec);
-	auto *e0 = new IIOScanElement(&chOps, {&c0}, stream->mask(), &exec, stream);
-	e0->setIndex(0);
-	auto *e1 = new IIOScanElement(&chOps, {&c1}, stream->mask(), &exec, stream);
-	e1->setIndex(1);
+	addMember(stream, &c0);
+	addMember(stream, &c1);
 
 	bufOps.chOffset.insert(&c0, 0);
 	bufOps.chOffset.insert(&c1, 2);
 
 	QVERIFY(QCoro::waitFor(stream->openAsync({{0, 1}, 3})));
 	QVERIFY(stream->isOpen());
-	QVERIFY(e0->isEnabled());
-	QVERIFY(e1->isEnabled());
+	QVERIFY(chOps.isEnabled({&c0}, stream->mask()));
+	QVERIFY(chOps.isEnabled({&c1}, stream->mask()));
+	QVERIFY(stream->isChannelEnabled(0));
+	QVERIFY(stream->isChannelEnabled(1));
 
 	// Fill known bytes: ch0 = 1,2,3 ; ch1 = 10,20,30 (int16 LE, interleaved).
 	auto *p = reinterpret_cast<int16_t *>(bufOps.storage.data());
@@ -116,6 +137,118 @@ void TstComponentStream::openEnablesRefillDecodes()
 	QVERIFY(bufOps.cancels >= 1);
 }
 
+void TstComponentStream::membersSortedAndFiltered()
+{
+	PooledCmdExecutor exec(1);
+	dctest::FakeChannelOps chOps;
+	dctest::FakeBufferOps bufOps;
+	dctest::FakeChannel c0{0, "voltage0", false, true, s16Format()};
+	dctest::FakeChannel c3{3, "voltage3", false, true, s16Format()};
+
+	IIOInputStream stream(&bufOps, &chOps, {reinterpret_cast<void *>(0x1)}, 4, 0, &exec);
+	IIOChannel *m3 = addMember(&stream, &c3);
+	IIOChannel *m0 = addMember(&stream, &c0);
+	stream.addChannel(m0); // duplicate ignored
+
+	auto *notScan = new IIOChannel(&stream); // streamIndex -1: rejected
+	stream.addChannel(notScan);
+	stream.addChannel(nullptr);
+
+	QCOMPARE(stream.channels(), (QList<Channel *>{m0, m3}));
+	QCOMPARE(stream.channelAt(3), m3);
+	QCOMPARE(stream.channelAt(1), nullptr);
+}
+
+void TstComponentStream::disabledMemberLeftOutOfFormat()
+{
+	PooledCmdExecutor exec(1);
+	dctest::FakeChannelOps chOps;
+	dctest::FakeBufferOps bufOps;
+	bufOps.step = 4;
+	dctest::FakeChannel c0{0, "voltage0", false, true, s16Format()};
+	dctest::FakeChannel c1{1, "voltage1", false, true, s16Format()};
+
+	auto *stream = new IIOInputStream(&bufOps, &chOps, {reinterpret_cast<void *>(0x1)}, 2, 0, &exec);
+	addMember(stream, &c0);
+	addMember(stream, &c1);
+	bufOps.chOffset.insert(&c0, 0);
+	bufOps.chOffset.insert(&c1, 2);
+
+	// Enable both, then reopen with only ch1: the mask must drop ch0.
+	QVERIFY(QCoro::waitFor(stream->openAsync({{0, 1}, 2})));
+	QVERIFY(QCoro::waitFor(stream->closeAsync()));
+	QVERIFY(QCoro::waitFor(stream->openAsync({{1}, 2})));
+	QVERIFY(!chOps.isEnabled({&c0}, stream->mask()));
+	QVERIFY(chOps.isEnabled({&c1}, stream->mask()));
+	QVERIFY(!stream->isChannelEnabled(0));
+
+	QVERIFY(QCoro::waitFor(stream->refillAsync()));
+	QCOMPARE(stream->readFormat().channels.size(), 1);
+	QCOMPARE(stream->readFormat().channels.at(0).streamIndex, 1L);
+	QCOMPARE(stream->readFormat().channels.at(0).offset, ptrdiff_t(2));
+	delete stream;
+}
+
+void TstComponentStream::openRefusesEmptySelection()
+{
+	PooledCmdExecutor exec(1);
+	dctest::FakeChannelOps chOps;
+	dctest::FakeBufferOps bufOps;
+	bufOps.step = 2;
+	dctest::FakeChannel c0{0, "voltage0", false, true, s16Format()};
+
+	IIOInputStream stream(&bufOps, &chOps, {reinterpret_cast<void *>(0x1)}, 2, 0, &exec);
+	addMember(&stream, &c0);
+
+	// Nothing requested, and a non-member index resolves to nothing too.
+	for(const QList<int> &req : {QList<int>{}, QList<int>{5}}) {
+		const auto resp = QCoro::waitFor(stream.openAsync({req, 4}));
+		QVERIFY(!resp);
+		QCOMPARE(resp.error().code, -EINVAL);
+		QVERIFY(!stream.isOpen());
+	}
+	QCOMPARE(stream.resolveEnabledChannels({5, 0, 0}), QList<int>({0}));
+}
+
+void TstComponentStream::setEnabledChannelsReopens()
+{
+	PooledCmdExecutor exec(1);
+	dctest::FakeChannelOps chOps;
+	dctest::FakeBufferOps bufOps;
+	bufOps.step = 4;
+	dctest::FakeChannel c0{0, "voltage0", false, true, s16Format()};
+	dctest::FakeChannel c1{1, "voltage1", false, true, s16Format()};
+
+	IIOInputStream stream(&bufOps, &chOps, {reinterpret_cast<void *>(0x1)}, 2, 0, &exec);
+	addMember(&stream, &c0);
+	addMember(&stream, &c1);
+	QSignalSpy changed(&stream, &Stream::enabledChannelsChanged);
+
+	// Closed: only recorded.
+	QVERIFY(QCoro::waitFor(stream.setEnabledChannelsAsync({1})));
+	QVERIFY(!stream.isOpen());
+	QCOMPARE(stream.enabledChannels(), QList<int>({1}));
+	QCOMPARE(changed.count(), 1);
+
+	QVERIFY(QCoro::waitFor(stream.openAsync({{0}, 8})));
+	QCOMPARE(changed.count(), 2);
+
+	// Open: reopened with the new mask and the same samplesCount.
+	QVERIFY(QCoro::waitFor(stream.setEnabledChannelsAsync({1, 0})));
+	QVERIFY(stream.isOpen());
+	QCOMPARE(stream.enabledChannels(), QList<int>({0, 1}));
+	QCOMPARE(stream.samplesCount(), size_t(8));
+	QVERIFY(chOps.isEnabled({&c0}, stream.mask()));
+	QVERIFY(chOps.isEnabled({&c1}, stream.mask()));
+	QCOMPARE(changed.count(), 3);
+
+	// Empty: closed and left closed.
+	QVERIFY(QCoro::waitFor(stream.setEnabledChannelsAsync({})));
+	QVERIFY(!stream.isOpen());
+	QVERIFY(stream.enabledChannels().isEmpty());
+	QCOMPARE(changed.count(), 4);
+}
+
 // The caller's config is not required to outlive the first suspension of openAsync.
 void TstComponentStream::openCopiesConfigBeforeSuspending()
 {
@@ -126,8 +259,7 @@ void TstComponentStream::openCopiesConfigBeforeSuspending()
 	dctest::FakeChannel c0{0, "voltage0", false, true, s16Format()};
 
 	auto *stream = new IIOInputStream(&bufOps, &chOps, {reinterpret_cast<void *>(0x1)}, 1, 0, &exec);
-	auto *e0 = new IIOScanElement(&chOps, {&c0}, stream->mask(), &exec, stream);
-	e0->setIndex(0);
+	addMember(stream, &c0);
 
 	StreamConfig cfg{{0}, 3};
 	auto task = stream->openAsync(cfg);
@@ -147,9 +279,12 @@ void TstComponentStream::setKernelBuffersRefusedWhenOpen()
 	dctest::FakeBufferOps bufOps;
 	bufOps.step = 2;
 
+	dctest::FakeChannel c0{0, "voltage0", false, true, s16Format()};
+
 	IIOInputStream stream(&bufOps, &chOps, {reinterpret_cast<void *>(0x1)}, 1, 0, &exec);
+	addMember(&stream, &c0);
 	QVERIFY(stream.setKernelBuffers(8));
-	QVERIFY(QCoro::waitFor(stream.openAsync({{}, 4})));
+	QVERIFY(QCoro::waitFor(stream.openAsync({{0}, 4})));
 	QVERIFY(!stream.setKernelBuffers(2));
 }
 
@@ -175,8 +310,7 @@ void TstComponentStream::outputPushEmits()
 
 	dctest::FakeChannel c0{0, "voltage0", true, true, s16Format()};
 	auto *stream = new IIOOutputStream(&bufOps, &chOps, {reinterpret_cast<void *>(0x1)}, 1, 0, &exec);
-	auto *e0 = new IIOScanElement(&chOps, {&c0}, stream->mask(), &exec, stream);
-	e0->setIndex(0);
+	addMember(stream, &c0);
 	bufOps.chOffset.insert(&c0, 0);
 
 	QVERIFY(QCoro::waitFor(stream->openAsync({{0}, 2})));
@@ -251,6 +385,77 @@ void TstComponentStream::flattenDoubles()
 
 	// Channel-major: [c0s0, c0s1, c0s2, c1s0, c1s1, c1s2].
 	QCOMPARE(view.toConcatenatedDoubles(), (QVector<double>{2.0, 4.0, 6.0, 20.0, 40.0, 60.0}));
+}
+
+void TstComponentStream::writerRoundTripsThroughView()
+{
+	// Two interleaved channels: 12-bit signed shifted by 4 in 16-bit, and 8-bit unsigned.
+	QByteArray storage(4 * 3, 0);
+	StreamFormat f;
+	f.data = storage.data();
+	f.sampleCount = 4;
+	ChannelFormat a;
+	a.offset = 0;
+	a.stride = 3;
+	a.type = DataType::S16;
+	a.validBits = 12;
+	a.shift = 4;
+	ChannelFormat b;
+	b.offset = 2;
+	b.stride = 3;
+	b.type = DataType::U8;
+	b.validBits = 8;
+	f.channels = {a, b};
+
+	StreamWriter w(f);
+	const int64_t as[] = {-2048, -1, 0, 2047};
+	const int64_t bs[] = {0, 1, 128, 255};
+	for(size_t s = 0; s < 4; ++s) {
+		w.setRaw(0, s, as[s]);
+		w.setRaw(1, s, bs[s]);
+	}
+	StreamView v(f);
+	for(size_t s = 0; s < 4; ++s) {
+		QCOMPARE(v.rawSample(0, s), as[s]);
+		QCOMPARE(v.rawSample(1, s), bs[s]);
+	}
+	// The low (shifted-out) bits stay clear.
+	QCOMPARE(uint8_t(storage[0]) & 0x0f, 0);
+}
+
+void TstComponentStream::writerNormalizedScale()
+{
+	ChannelFormat s16;
+	s16.type = DataType::S16;
+	s16.validBits = 16;
+	QCOMPARE(StreamWriter::normalizedToRaw(s16, 1.0), int64_t(32767));
+	QCOMPARE(StreamWriter::normalizedToRaw(s16, -1.0), int64_t(-32767));
+	QCOMPARE(StreamWriter::normalizedToRaw(s16, 0.0), int64_t(0));
+	QCOMPARE(StreamWriter::normalizedToRaw(s16, 5.0), int64_t(32767)); // clamped
+	ChannelFormat u8;
+	u8.type = DataType::U8;
+	u8.validBits = 8;
+	QCOMPARE(StreamWriter::normalizedToRaw(u8, -1.0), int64_t(0));
+	QCOMPARE(StreamWriter::normalizedToRaw(u8, 1.0), int64_t(255));
+}
+
+void TstComponentStream::cyclicIsAnOutputStreamProperty()
+{
+	PooledCmdExecutor exec(1);
+	dctest::FakeChannelOps chOps;
+	dctest::FakeBufferOps bufOps;
+	IIOOutputStream stream(&bufOps, &chOps, {reinterpret_cast<void *>(0x1)}, 1, 0, &exec);
+	dctest::FakeChannel c0{0, "voltage0", true, true, s16Format()};
+	addMember(&stream, &c0);
+	bufOps.chOffset.insert(&c0, 0);
+	OutputStream *out = &stream;
+	QVERIFY(out->supportsCyclic());
+	QVERIFY(!out->cyclic());
+	QVERIFY(out->setCyclic(true));
+	QVERIFY(out->property("cyclic").toBool());
+	QVERIFY(QCoro::waitFor(out->openAsync({{0}, 4})));
+	QVERIFY(!out->setCyclic(false)); // refused while open
+	QVERIFY(out->cyclic());
 }
 
 QTEST_MAIN(TstComponentStream)

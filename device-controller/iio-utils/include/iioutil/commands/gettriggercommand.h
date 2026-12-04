@@ -16,28 +16,40 @@
  *
  * You should have received a copy of the GNU General Public License
  * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
  */
-#include "m2kscanelement.h"
 
-#include <QUuid>
+#pragma once
 
-using namespace scopy;
-using namespace scopy::adalm2000;
+#include "core/resultcommand.h"
+#include "iioutil/ideviceops.h"
 
-M2kScanElement::M2kScanElement(long index, bool isOutput, QObject *parent)
-	: ScanElement(parent)
+#include <QString>
+#include "iioutil/controller_iioutils_export.h"
+
+namespace scopy::iio {
+
+// The name of the trigger assigned to a device, empty when it has none.
+class CONTROLLER_IIOUTILS_EXPORT GetTriggerCommand : public ResultCommand<QString>
 {
-	setIndex(index);
-	// Matches the id of the Channel component of the same direction.
-	setId(QStringLiteral("voltage%1").arg(index));
-	setIsOutput(isOutput);
-}
+	Q_OBJECT
+public:
+	GetTriggerCommand(IDeviceOps *ops, DeviceHandle handle, QObject *parent = nullptr)
+		: ResultCommand(handle.ptr, parent)
+		, m_ops(ops)
+		, m_handle(handle)
+	{}
 
-QCoro::Task<CommandResponse<void>> M2kScanElement::enableAsync(bool en)
-{
-	if(m_enabled != en) {
-		m_enabled = en;
-		Q_EMIT enabledChanged(en);
+protected:
+	void run() override
+	{
+		const DeviceHandle trigger = m_ops->getTrigger(m_handle);
+		setResult(trigger.ptr ? m_ops->name(trigger) : QString());
 	}
-	co_return CommandResponse<void>(QUuid());
-}
+
+private:
+	IDeviceOps *m_ops;
+	DeviceHandle m_handle;
+};
+
+} // namespace scopy::iio

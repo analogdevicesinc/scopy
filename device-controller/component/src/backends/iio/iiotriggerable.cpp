@@ -23,10 +23,13 @@
 
 #include "component/backends/iio/iiotrigger.h"
 #include "component/capabilityexecutor.h"
+#include "component/commandmonitor.h"
 #include "core/icmdexecutor.h"
+#include "iioutil/commands/gettriggercommand.h"
 #include "iioutil/commands/settriggercommand.h"
 #include "iioutil/ideviceops.h"
 
+#include <QPointer>
 #include <QUuid>
 #include <cerrno>
 
@@ -43,19 +46,39 @@ IIOTriggerable::IIOTriggerable(scopy::iio::IDeviceOps *ops, scopy::iio::DeviceHa
 	, m_executor(executor)
 {}
 
-bool IIOTriggerable::hasTrigger() const { return m_ops->getTrigger(m_dev).ptr != nullptr; }
-
-QString IIOTriggerable::assignedTriggerName() const
+QCoro::Task<CommandResponse<QString>> IIOTriggerable::readTriggerAsync()
 {
-	const auto t = m_ops->getTrigger(m_dev);
-	return t.ptr ? m_ops->name(t) : QString();
+	auto *cmd = new scopy::iio::GetTriggerCommand(m_ops, m_dev);
+	CommandMonitor::tag(cmd, this);
+	// Guarded: the tree (and this object) can go away while the read is queued.
+	QPointer<IIOTriggerable> self(this);
+	return runCommand(
+		m_executor, cmd,
+		[self](Result<QString> &r) {
+			if(self) {
+				self->setAssignedTrigger(r.value());
+			}
+		},
+		[](const scopy::Error &) {});
 }
 
-QCoro::Task<CommandResponse<void>> IIOTriggerable::setInternal(scopy::iio::SetTriggerCommand *cmd)
+QCoro::Task<CommandResponse<void>> IIOTriggerable::setInternal(scopy::iio::SetTriggerCommand *cmd, QString name)
 {
+	CommandMonitor::tag(cmd, this);
+	QPointer<IIOTriggerable> self(this);
 	return runCommand(
-		m_executor, cmd, [this](Result<void> &) { Q_EMIT triggerSucceeded(); },
-		[this](const scopy::Error &error) { Q_EMIT triggerFailed(error); });
+		m_executor, cmd,
+		[self, name](Result<void> &) {
+			if(self) {
+				self->setAssignedTrigger(name);
+				Q_EMIT self->triggerSucceeded();
+			}
+		},
+		[self](const scopy::Error &error) {
+			if(self) {
+				Q_EMIT self->triggerFailed(error);
+			}
+		});
 }
 
 static QCoro::Task<CommandResponse<void>> rejectForeignTrigger()
@@ -72,10 +95,11 @@ QCoro::Task<CommandResponse<void>> IIOTriggerable::setTriggerAsync(Trigger *sour
 		return rejectForeignTrigger();
 	}
 	const scopy::iio::DeviceHandle handle = iioSource ? iioSource->handle() : scopy::iio::DeviceHandle{};
-	return setInternal(new scopy::iio::SetTriggerCommand(m_ops, m_dev, handle));
+	return setInternal(new scopy::iio::SetTriggerCommand(m_ops, m_dev, handle),
+			   iioSource ? iioSource->name() : QString());
 }
 
 QCoro::Task<CommandResponse<void>> IIOTriggerable::clearTriggerAsync()
 {
-	return setInternal(new scopy::iio::SetTriggerCommand(m_ops, m_dev, {}));
+	return setInternal(new scopy::iio::SetTriggerCommand(m_ops, m_dev, {}), QString());
 }
