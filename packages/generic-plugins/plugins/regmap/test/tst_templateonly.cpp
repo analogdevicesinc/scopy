@@ -149,6 +149,7 @@ private Q_SLOTS:
 	void readWriteBitfieldsCanBeEdited();
 	void gearFollowsTheActiveDevice();
 	void mapDestroyedBeforeTheEventLoop();
+	void removeAndClearDevices();
 	void searchIgnoresCase();
 
 private:
@@ -298,6 +299,34 @@ void TstTemplateOnly::mapDestroyedBeforeTheEventLoop()
 		tmpl->setParent(map);
 		delete map;
 	}
+}
+
+void TstTemplateOnly::removeAndClearDevices()
+{
+	// what clearToolConfiguration(device) and clearToolConfiguration() do; a reconfigure is remove, then add
+	RegisterMapTool tool;
+	tool.addDevice("a", loadValid(), nullptr);
+	tool.addDevice("b", loadValid(), new RegisterMapValues(&m_reader, &m_writer, "b"));
+	tool.addDevice("c", nullptr, new RegisterMapValues(&m_reader, &m_writer, "c"));
+	QCOMPARE(tool.deviceCount(), 3);
+
+	// one device goes, the others stay
+	QVERIFY(tool.removeDevice("b"));
+	QCOMPARE(tool.deviceCount(), 2);
+	QVERIFY(tool.hasDevice("a"));
+	QVERIFY(!tool.hasDevice("b"));
+	QVERIFY(tool.hasDevice("c"));
+	QVERIFY(!tool.removeDevice("b"));
+
+	// replaced: same name, new configuration
+	QVERIFY(tool.removeDevice("a"));
+	tool.addDevice("a", nullptr, new RegisterMapValues(&m_reader, &m_writer, "a"));
+	QCOMPARE(tool.deviceCount(), 2);
+
+	tool.clear();
+	QCOMPARE(tool.deviceCount(), 0);
+	QVERIFY(!tool.hasDevice("a"));
+	QVERIFY(!tool.hasDevice("c"));
 }
 
 void TstTemplateOnly::searchIgnoresCase()
