@@ -191,7 +191,8 @@ void MenuControlButton::applyStylesheet()
 		StyleHelper::ColoredCircleCheckbox(m_chk, m_color, "chk");
 		break;
 	case CS_SQUARE:
-		StyleHelper::ColoredSquareCheckbox(m_chk, Style::getAttribute(json::theme::content_default), "chk");
+		StyleHelper::ColoredSquareCheckbox(m_chk, Style::getAttribute(json::theme::interactive_primary_idle),
+						   "chk");
 		break;
 	case CS_COLLAPSE:
 		StyleHelper::CollapseCheckbox(m_chk, "chk");
