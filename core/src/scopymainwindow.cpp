@@ -68,6 +68,7 @@
 #include <QVersionNumber>
 #include <iioutil/iiounits.h>
 #include <gui/widgets/scopysplashscreen.h>
+#include <qwt_axis.h>
 
 using namespace scopy;
 using namespace scopy::gui;
@@ -491,6 +492,8 @@ void ScopyMainWindow::initPreferences()
 	p->init("show_grid", true);
 	p->init("show_graticule", false);
 	p->init("plot_labels_inside", false);
+	p->init("plot_xaxis_label_position", QwtAxis::XBottom);
+	p->init("plot_yaxis_label_position", QwtAxis::YLeft);
 	p->init("iiowidgets_use_lazy_loading", true);
 	p->init("general_plot_target_fps", "60");
 #ifdef WIN32
@@ -630,6 +633,8 @@ void ScopyMainWindow::handlePreferences(QString str, QVariant val)
 	} else if(str == "general_theme") {
 		Q_EMIT p->restartRequired();
 	} else if(str == "font_scale") {
+		Q_EMIT p->restartRequired();
+	} else if(str == "plot_xaxis_label_position" || str == "plot_yaxis_label_position") {
 		Q_EMIT p->restartRequired();
 	} else if(str == "general_language") {
 		Q_EMIT p->restartRequired();
