@@ -122,6 +122,7 @@ Q_SIGNALS:
 	// then has to resolve back to this; emitting the key is that resolution done once, here,
 	// where it is already in hand. Fires alongside them, never instead of them.
 	void outKeyAdded(const scopy::acq::DataKey &key);
+	void redecoded(const QString &uid);
 
 	// Output keys that no longer exist — popped stages, or every stage of a removed decoder.
 	// The keys travel in the signal because by the time it fires they are already off the
