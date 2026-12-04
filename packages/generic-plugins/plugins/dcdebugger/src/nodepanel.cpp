@@ -40,6 +40,7 @@
 #include <QScrollArea>
 #include <QTabWidget>
 #include <QTableWidget>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <scopy-core_config.h>
@@ -52,6 +53,9 @@
 #include <component/stream.h>
 #include <gui/docking/dockablearea.h>
 #include <gui/docking/dockwrapper.h>
+#ifdef USE_KDDOCKWIDGETS
+#include <kddockwidgets/core/DockWidget.h>
+#endif
 #include <menusectionwidget.h>
 #include <pluginbase/preferences.h>
 #include <style.h>
@@ -155,7 +159,15 @@ NodePanel::NodePanel(QObject *node, NodeKind kind, const QString &title, const Q
 	, m_node(node)
 	, m_kind(kind)
 	, m_title(title)
+	, m_viewBuilder(new QTimer(this))
 {
+	m_viewBuilder->setInterval(0);
+	connect(m_viewBuilder, &QTimer::timeout, this, [this]() {
+		buildNextView();
+		if(m_pendingViews.isEmpty()) {
+			onViewsBuilt();
+		}
+	});
 	for(QObject *c : childNodes) {
 		m_childNodes.append(c);
 	}
@@ -251,6 +263,13 @@ void NodePanel::showFirstPage()
 
 void NodePanel::showAttributesPage()
 {
+	// Not built yet: build up to it (the views before it keep their order).
+	const bool pending = !m_pendingViews.isEmpty();
+	while(tabOf(QStringLiteral("nodePanelAttributes")) < 0 && buildNextView()) {
+	}
+	if(pending && m_pendingViews.isEmpty()) {
+		onViewsBuilt();
+	}
 	const int i = tabOf(QStringLiteral("nodePanelAttributes"));
 	if(i < 0) {
 		return;
@@ -289,6 +308,65 @@ void NodePanel::setMainView(const QString &title, QWidget *view)
 	}
 	m_viewTitles.append(title);
 	showFirstPage();
+}
+
+void NodePanel::deferViews(const QList<NodeViewFactory *> &factories)
+{
+	for(NodeViewFactory *factory : factories) {
+		m_pendingViews.append(factory->id());
+	}
+	if(isVisible() && !m_pendingViews.isEmpty()) {
+		m_viewBuilder->start();
+	}
+}
+
+bool NodePanel::buildNextView()
+{
+	if(m_pendingViews.isEmpty()) {
+		return false;
+	}
+	const QString id = m_pendingViews.takeFirst();
+	if(!m_node && m_kind != NodeKind::Group) { // the node is gone: nothing more to show
+		m_pendingViews.clear();
+		return true;
+	}
+	NodeViewFactory *factory = NodeViewRegistry::instance()->factory(id);
+	QWidget *view = factory ? factory->create(m_node, m_kind, this) : nullptr;
+	if(!view) {
+		return true;
+	}
+	// The user may be on another tab already: it stays current.
+	int currentTab = m_tabs ? m_tabs->currentIndex() : -1;
+	QList<DockWrapperInterface *> currentDocks;
+#ifdef USE_KDDOCKWIDGETS
+	for(DockWrapperInterface *d : std::as_const(m_docks)) {
+		auto *dock = dynamic_cast<KDDockWidgets::QtWidgets::DockWidget *>(d);
+		if(dock && dock->dockWidget()->isCurrentTab()) {
+			currentDocks.append(d);
+		}
+	}
+#endif
+	setMainView(factory->title(), view);
+	if(m_tabs && currentTab >= 0) {
+		m_tabs->setCurrentIndex(currentTab);
+	}
+#ifdef USE_KDDOCKWIDGETS
+	for(DockWrapperInterface *d : std::as_const(currentDocks)) {
+		dynamic_cast<KDDockWidgets::QtWidgets::DockWidget *>(d)->setAsCurrentTab();
+	}
+#endif
+	return true;
+}
+
+void NodePanel::onViewsBuilt()
+{
+	m_viewBuilder->stop();
+	if(std::exchange(m_selectWhenBuilt, false)) {
+		emitSelected();
+	}
+	if(isLoaded()) {
+		Q_EMIT loaded();
+	}
 }
 
 DockWrapperInterface *NodePanel::addDock(const QString &title, QWidget *widget)
@@ -350,6 +428,9 @@ void NodePanel::refresh() { Q_EMIT refreshRequested(); }
 
 bool NodePanel::isLoaded() const
 {
+	if(!m_pendingViews.isEmpty()) {
+		return false;
+	}
 	const QList<AttributesSection *> sections = findChildren<AttributesSection *>();
 	return std::all_of(sections.cbegin(), sections.cend(),
 			   [](const AttributesSection *s) { return s->isLoaded(); });
@@ -357,6 +438,11 @@ bool NodePanel::isLoaded() const
 
 void NodePanel::finishLoading()
 {
+	if(!m_pendingViews.isEmpty()) {
+		while(buildNextView()) {
+		}
+		onViewsBuilt();
+	}
 	for(AttributesSection *s : findChildren<AttributesSection *>()) {
 		s->finishLoading();
 	}
@@ -373,6 +459,26 @@ bool NodePanel::eventFilter(QObject *watched, QEvent *event)
 void NodePanel::showEvent(QShowEvent *event)
 {
 	QWidget::showEvent(event);
+	// Views still to come connect to `selected` when built: it waits for them.
+	if(!m_pendingViews.isEmpty()) {
+		m_selectWhenBuilt = true;
+		// Shown while reads are off (e.g. a log row navigating): so is the later `selected`.
+		m_nextShowPassive = m_nextShowPassive || ReadPolicy::suppressed();
+		m_viewBuilder->start();
+		return;
+	}
+	emitSelected();
+}
+
+void NodePanel::hideEvent(QHideEvent *event)
+{
+	QWidget::hideEvent(event);
+	m_viewBuilder->stop();
+	m_selectWhenBuilt = false;
+}
+
+void NodePanel::emitSelected()
+{
 	if(m_nextShowPassive) {
 		m_nextShowPassive = false;
 		ReadPolicy::Suppress passive;
@@ -765,15 +871,22 @@ QWidget *scopy::dcdebugger::createInfoPage(QObject *node, NodeKind kind, NodePan
 
 NodePanel *scopy::dcdebugger::createNodePanel(QObject *node, NodeKind kind, const QString &title,
 					      const QList<PathTitle::Segment> &path, const QList<QObject *> &children,
-					      QWidget *parent)
+					      QWidget *parent, bool deferred)
 {
 	auto *panel = new NodePanel(node, kind, title, path, children, parent);
 	// One tab per supporting factory, in registry order: the views, Attributes, Info.
-	for(NodeViewFactory *factory : NodeViewRegistry::instance()->factoriesFor(node, kind)) {
+	QList<NodeViewFactory *> factories = NodeViewRegistry::instance()->factoriesFor(node, kind);
+	while(!factories.isEmpty()) {
+		NodeViewFactory *factory = factories.takeFirst();
 		if(QWidget *view = factory->create(node, kind, panel)) {
 			panel->setMainView(factory->title(), view);
+			// The first tab now; the others once the panel is on screen.
+			if(deferred) {
+				break;
+			}
 		}
 	}
+	panel->deferViews(factories);
 	return panel;
 }
 
