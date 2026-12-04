@@ -360,6 +360,17 @@ void DecoderManager::applyConfig(const QString &uid, const DecoderConfig &cfg,
 				       .arg(uid)
 				       .arg(orderedRawKeys.size())
 				       .arg(cfg.sampleRate));
+
+	if(!isEngineRunning() && m_store && d->proc->isEnabled()) {
+		try {
+			d->proc->process(m_store);
+		} catch(const std::exception &e) {
+			if(m_logger)
+				m_logger->warning(kMgrId, QStringLiteral("redecode failed: ") + e.what());
+			return;
+		}
+		Q_EMIT redecoded(uid);
+	}
 }
 
 // Claim enough history on each raw input for one full decoder window. Claims
