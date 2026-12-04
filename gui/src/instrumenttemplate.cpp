@@ -39,15 +39,14 @@ using namespace scopy;
 
 // Region sizes. Widths/heights are px in the ToolTemplate API, so they come from the
 // unit_* ladder rather than from literals. These land on the sizes the existing
-// instruments use by hand — a ~210px rail and a ~320px menu.
+// instruments use by hand — a ~210px rail and a ~430px menu.
 static int channelRailWidth()
 {
 	return Style::getDimension(json::global::unit_6) + Style::getDimension(json::global::unit_5);
 }
 static int menuWidth()
 {
-	return Style::getDimension(json::global::unit_6) * 2 + Style::getDimension(json::global::unit_4) +
-		Style::getDimension(json::global::unit_1);
+	return Style::getDimension(json::global::unit_6) * 3 + Style::getDimension(json::global::unit_4);
 }
 // The debug panel is docked, so this is plot height it takes away permanently while open.
 // ~256px: enough for a tab bar plus about eight tree rows.
