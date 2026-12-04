@@ -31,6 +31,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QScrollArea>
+#include <cerrno>
 #include "toolstack.h"
 #include "whatsnewoverlay.h"
 #include <component/controller.h>
@@ -80,7 +81,8 @@ QString ScopyMainWindow_API::addDevice(QString uri, QString cat, bool async)
 		if(conn) {
 			devID = m_w->dm->createDevice(cat, uri, async);
 		} else {
-			qWarning(CAT_SCOPY_API) << "No device available";
+			fail(__func__, ENODEV,
+			     QString("cannot open '%1', check the URI and the connection").arg(uri.mid(3)));
 		}
 	}
 	return devID;
@@ -99,7 +101,8 @@ QString ScopyMainWindow_API::addDevice(QString uri, QList<QString> plugins, QStr
 		if(conn) {
 			devID = m_w->dm->createDevice(cat, uri, async, plugins);
 		} else {
-			qWarning(CAT_SCOPY_API) << "No device available";
+			fail(__func__, ENODEV,
+			     QString("cannot open '%1', check the URI and the connection").arg(uri.mid(3)));
 		}
 	}
 	return devID;
@@ -111,10 +114,39 @@ Device *ScopyMainWindow_API::getDevice(int idx)
 	Device *dev = nullptr;
 	QList mapKeys = m_w->dm->map.keys();
 	std::sort(mapKeys.begin(), mapKeys.end(), sortByUUID);
-	if(!mapKeys.isEmpty() && idx < mapKeys.size()) {
+	if(idx >= 0 && idx < mapKeys.size()) {
 		dev = m_w->dm->map[mapKeys[idx]];
 	}
 	return dev;
+}
+
+Device *ScopyMainWindow_API::requireDevice(const QString &fn, const QString &id)
+{
+	Q_ASSERT(m_w->dm != nullptr);
+	Device *dev = m_w->dm->getDevice(id);
+	if(!dev) {
+		fail(fn, ENOENT, QString("no device '%1', see scopy.getDevicesName()").arg(id));
+	}
+	return dev;
+}
+
+Device *ScopyMainWindow_API::requireConnected(const QString &fn)
+{
+	Q_ASSERT(m_w->dm != nullptr);
+	Device *dev = m_w->dm->connectedDev.isEmpty() ? nullptr : m_w->dm->getDevice(m_w->dm->connectedDev.back());
+	if(!dev) {
+		fail(fn, ENODEV, "no device connected, call scopy.connectDevice() first");
+	}
+	return dev;
+}
+
+ToolMenuEntry *ScopyMainWindow_API::requireTool(const QString &fn, Device *dev, const QString &name)
+{
+	ToolMenuEntry *tool = ToolMenuEntry::findToolMenuEntryByName(dev->toolList(), name);
+	if(!tool) {
+		fail(fn, ENOENT, QString("no tool '%1' on '%2', see scopy.getTools()").arg(name, dev->displayName()));
+	}
+	return tool;
 }
 
 bool ScopyMainWindow_API::removeDevice(QString uri, QString cat)
@@ -126,7 +158,7 @@ bool ScopyMainWindow_API::removeDevice(QString uri, QString cat)
 		m_w->dm->removeDevice(cat, uri);
 		devRemoved = true;
 	} else {
-		qWarning(CAT_SCOPY_API) << "No device found";
+		fail(__func__, ENOENT, QString("no device '%1', see scopy.getDevicesName()").arg(uri));
 	}
 	return devRemoved;
 }
@@ -139,7 +171,7 @@ bool ScopyMainWindow_API::removeDevice(int idx)
 		m_w->dm->removeDevice(dev->category(), dev->param());
 		devRemoved = true;
 	} else {
-		qWarning(CAT_SCOPY_API) << "No device found";
+		fail(__func__, ENOENT, QString("no device at index %1, see scopy.getDevicesName()").arg(idx));
 	}
 	return devRemoved;
 }
@@ -171,15 +203,14 @@ bool ScopyMainWindow_API::connectDevice(int idx)
 			qWarning(CAT_SCOPY_API) << "The device is already connected!";
 		}
 	} else {
-		qWarning(CAT_SCOPY_API) << "The device is not available!";
+		fail(__func__, ENOENT, QString("no device at index %1, see scopy.getDevicesName()").arg(idx));
 	}
 	return successfulConnection;
 }
 
 bool ScopyMainWindow_API::connectDevice(QString devID)
 {
-	Q_ASSERT(m_w->dm != nullptr);
-	Device *dev = m_w->dm->getDevice(devID);
+	Device *dev = requireDevice(__func__, devID);
 	bool successfulConnection = false;
 	if(dev) {
 		bool isConnected = m_w->dm->connectedDev.contains(dev->id());
@@ -189,20 +220,16 @@ bool ScopyMainWindow_API::connectDevice(QString devID)
 		} else {
 			qWarning(CAT_SCOPY_API) << "The device is already connected!";
 		}
-	} else {
-		qWarning(CAT_SCOPY_API) << "The device is not available!";
 	}
 	return successfulConnection;
 }
 
 bool ScopyMainWindow_API::disconnectDevice(QString devID)
 {
-	Q_ASSERT(m_w->dm != nullptr);
-	Device *dev = m_w->dm->getDevice(devID);
+	Device *dev = requireDevice(__func__, devID);
 	if(dev) {
 		dev->disconnectDev();
 	} else {
-		qWarning(CAT_SCOPY_API) << "Device with id " << devID << " is not available!";
 		return false;
 	}
 	return true;
@@ -227,49 +254,32 @@ bool ScopyMainWindow_API::disconnectDevice()
 
 bool ScopyMainWindow_API::switchTool(QString devID, QString toolName)
 {
-	Q_ASSERT(m_w->dm != nullptr);
 	bool toolSwitched = false;
-	if(!m_w->dm->connectedDev.contains(devID)) {
-		qWarning(CAT_SCOPY_API) << "Device " << devID << " not connected";
+	Device *dev = requireDevice(__func__, devID);
+	if(!dev) {
 		return toolSwitched;
 	}
-	Device *dev = m_w->dm->getDevice(devID);
-	if(dev) {
-		ToolMenuEntry *tool = ToolMenuEntry::findToolMenuEntryByName(dev->toolList(), toolName);
-		if(!tool) {
-			qWarning(CAT_SCOPY_API) << "Tool " << toolName << " doesn't exist for " << dev->displayName();
-		} else {
-			Q_EMIT m_w->dm->requestTool(tool->uuid());
-			toolSwitched = true;
-		}
-	} else {
-		qWarning(CAT_SCOPY_API) << "Device with id " << devID << " is not available!";
+	if(!m_w->dm->connectedDev.contains(devID)) {
+		fail(__func__, ENODEV,
+		     QString("device '%1' is not connected, call scopy.connectDevice() first").arg(devID));
+		return toolSwitched;
+	}
+	ToolMenuEntry *tool = requireTool(__func__, dev, toolName);
+	if(tool) {
+		Q_EMIT m_w->dm->requestTool(tool->uuid());
+		toolSwitched = true;
 	}
 	return toolSwitched;
 }
 
 bool ScopyMainWindow_API::switchTool(QString toolName)
 {
-	Q_ASSERT(m_w->dm != nullptr);
-	QString devID = "";
 	bool toolSwitched = false;
-	if(!m_w->dm->connectedDev.isEmpty()) {
-		devID = m_w->dm->connectedDev.back();
-	} else {
-		qWarning(CAT_SCOPY_API) << "No device connected";
-		return toolSwitched;
-	}
-	Device *dev = m_w->dm->getDevice(devID);
-	if(dev) {
-		ToolMenuEntry *tool = ToolMenuEntry::findToolMenuEntryByName(dev->toolList(), toolName);
-		if(!tool) {
-			qWarning(CAT_SCOPY_API) << "Tool " << toolName << " doesn't exist for " << dev->displayName();
-		} else {
-			Q_EMIT m_w->dm->requestTool(tool->uuid());
-			toolSwitched = true;
-		}
-	} else {
-		qWarning(CAT_SCOPY_API) << "Device with id " << devID << " is not available!";
+	Device *dev = requireConnected(__func__);
+	ToolMenuEntry *tool = dev ? requireTool(__func__, dev, toolName) : nullptr;
+	if(tool) {
+		Q_EMIT m_w->dm->requestTool(tool->uuid());
+		toolSwitched = true;
 	}
 	return toolSwitched;
 }
@@ -508,27 +518,22 @@ bool ScopyMainWindow_API::getToolBtnState(QString tool)
 
 bool ScopyMainWindow_API::runTool(QString tool, bool flag)
 {
-	Q_ASSERT(m_w->dm != nullptr);
-	QString devID = "";
 	bool toolStateChange = false;
-	if(!m_w->dm->connectedDev.isEmpty()) {
-		devID = m_w->dm->connectedDev.back();
-	} else {
-		qWarning(CAT_SCOPY_API) << "No device connected";
+	Device *dev = requireConnected(__func__);
+	if(!dev) {
 		return toolStateChange;
 	}
-	Device *dev = m_w->dm->getDevice(devID);
-	if(dev) {
-		QList<ToolMenuEntry *> toolList = dev->toolList();
-		for(int i = 0; i < toolList.size(); i++) {
-			if(toolList[i]->name() == tool) {
-				toolList[i]->setRunning(flag);
-				toolList[i]->setRunEnabled(flag);
-				toolStateChange = true;
-			}
+	QList<ToolMenuEntry *> toolList = dev->toolList();
+	for(int i = 0; i < toolList.size(); i++) {
+		if(toolList[i]->name() == tool) {
+			toolList[i]->setRunning(flag);
+			toolList[i]->setRunEnabled(flag);
+			toolStateChange = true;
 		}
-	} else {
-		qWarning(CAT_SCOPY_API) << "Device with id " << devID << " is not available!";
+	}
+	if(!toolStateChange) {
+		fail(__func__, ENOENT,
+		     QString("no tool '%1' on '%2', see scopy.getTools()").arg(tool, dev->displayName()));
 	}
 	return toolStateChange;
 }
@@ -541,21 +546,18 @@ bool ScopyMainWindow_API::loadSetup(QString filename, QString path)
 		m_w->load(fullPath);
 		setupLoaded = true;
 	} else {
-		qWarning(CAT_SCOPY_API) << "File " << filename << " does not exist";
+		fail(__func__, ENOENT, QString("no setup file '%1'").arg(fullPath));
 	}
 	return setupLoaded;
 }
 
 bool ScopyMainWindow_API::saveSetup(QString filename, QString path)
 {
-	Q_ASSERT(m_w->dm != nullptr);
 	bool setupSaved = false;
-	if(!m_w->dm->connectedDev.isEmpty()) {
+	if(requireConnected(__func__)) {
 		m_w->save(path + "/" + filename);
 		qInfo(CAT_SCOPY_API) << "Setup saved at: " << path;
 		setupSaved = true;
-	} else {
-		qWarning(CAT_SCOPY_API) << "Unable to save setup: No device connected";
 	}
 	return setupSaved;
 }
