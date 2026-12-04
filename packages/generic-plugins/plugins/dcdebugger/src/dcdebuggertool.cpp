@@ -316,7 +316,7 @@ void DCDebuggerTool::onCurrentChanged(const QModelIndex &proxyIndex)
 	NodePanel *panel = m_panelCache.value(key);
 	if(!panel) {
 		panel = createNodePanel(kind == NodeKind::Group ? nullptr : node, kind, src.data().toString(),
-					m_model->pathOf(src), m_model->childObjects(src), m_panels);
+					m_model->pathOf(src), m_model->childObjects(src), m_panels, true);
 		connect(panel, &NodePanel::pathSelected, this, &DCDebuggerTool::selectNode);
 		m_panels->addWidget(panel);
 		m_panelCache.insert(key, panel);

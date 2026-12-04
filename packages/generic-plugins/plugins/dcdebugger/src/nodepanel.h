@@ -35,6 +35,7 @@ class QLabel;
 class QScrollArea;
 class QTableWidget;
 class QTabWidget;
+class QTimer;
 class QVBoxLayout;
 
 namespace scopy {
@@ -45,6 +46,7 @@ class MenuSectionCollapseWidget;
 
 namespace scopy::dcdebugger {
 class DCDebugger_API;
+class NodeViewFactory;
 
 // Control widget shown right of the tree for the selected node, as tabs: one per NodeViewFactory
 // that supports the node, in registry order (the views, "Attributes" only when the node has some,
@@ -78,9 +80,12 @@ public:
 	void setNextShowPassive(bool passive) { m_nextShowPassive = passive; }
 	// Makes the "Attributes" tab (dock) current, if the panel has one.
 	void showAttributesPage();
-	// Every attribute editor is built (they are built a few at a time while shown).
+	// Views built later, one per event loop pass while the panel is shown, after the ones
+	// already there (see createNodePanel()). By id: a factory unregistered meanwhile is skipped.
+	void deferViews(const QList<NodeViewFactory *> &factories);
+	// Every view and attribute editor is built (they are built a few at a time while shown).
 	bool isLoaded() const;
-	// Builds the remaining attribute editors now.
+	// Builds the remaining views and attribute editors now.
 	void finishLoading();
 
 public Q_SLOTS:
@@ -100,6 +105,7 @@ Q_SIGNALS:
 
 protected:
 	void showEvent(QShowEvent *event) override;
+	void hideEvent(QHideEvent *event) override;
 	bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
@@ -115,10 +121,19 @@ private:
 	QList<QWidget *> m_pages;	       // the tabs (docks), in order
 	QStringList m_viewTitles;
 	bool m_nextShowPassive = false;
+	QStringList m_pendingViews; // factory ids, in panel order
+	QTimer *m_viewBuilder;
+	// Shown while views were pending: they connect to `selected` when built, so it is emitted
+	// once they all are.
+	bool m_selectWhenBuilt = false;
 
 	// The tab (dock) index of the page named `objectName` (the "Attributes" / "Info" pages), or -1.
 	int tabOf(const QString &objectName) const;
 	void showFirstPage();
+	void emitSelected();
+	// Builds the next pending view; true when one was taken.
+	bool buildNextView();
+	void onViewsBuilt();
 	DockWrapperInterface *addDock(const QString &title, QWidget *widget);
 };
 
@@ -172,9 +187,12 @@ private:
 };
 
 // The panel for a component node (node != nullptr) or a group (node == nullptr, children set).
+// `deferred`: only the first tab is built now, the others while the panel is shown (see
+// NodePanel::deferViews()), so selecting a node does not freeze the UI.
 SCOPY_DCDEBUGGER_EXPORT NodePanel *createNodePanel(QObject *node, NodeKind kind, const QString &title,
 						   const QList<PathTitle::Segment> &path,
-						   const QList<QObject *> &children, QWidget *parent = nullptr);
+						   const QList<QObject *> &children, QWidget *parent = nullptr,
+						   bool deferred = false);
 
 // The panel's own pages (the "attributes" / "info" view factories), a scrolled column of
 // sections each ("nodePanelAttributes" / "nodePanelInfo"). The attributes of the node (of a group

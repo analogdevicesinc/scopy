@@ -85,6 +85,8 @@ private Q_SLOTS:
 	void preferenceChangeAppliesOnNextSelection();
 	void logNavigationDoesNotRead_data();
 	void logNavigationDoesNotRead();
+	void deferredViewsAreBuiltOnceShown();
+	void deferredViewsFinishLoading();
 
 private:
 	static void setMode(const char *mode) { Preferences::set(ReadPolicy::PREF, QString::fromLatin1(mode)); }
@@ -639,6 +641,36 @@ void TST_NodePanel::logNavigationDoesNotRead()
 	selectNode(m_dev);
 	QCOMPARE(m_ra->reads, afterA);
 	QCOMPARE(m_rb->reads, afterB);
+}
+
+void TST_NodePanel::deferredViewsAreBuiltOnceShown()
+{
+	const QStringList all = std::unique_ptr<NodePanel>(devicePanel())->viewTitles();
+	QVERIFY(all.size() >= 2);
+	std::unique_ptr<NodePanel> panel(createNodePanel(m_dev, NodeKind::Device, "dev", {}, {}, nullptr, true));
+	QCOMPARE(panel->viewTitles(), all.mid(0, 1)); // the first tab only, until shown
+	QVERIFY(!panel->isLoaded());
+
+	QSignalSpy selected(panel.get(), &NodePanel::selected);
+	panel->resize(800, 600);
+	panel->show();
+	QCOMPARE(selected.count(), 0); // the views still to come connect to it
+	QTRY_COMPARE(panel->viewTitles(), all);
+	QCOMPARE(selected.count(), 1);
+	if(auto *tabs = panel->findChild<QTabWidget *>()) {
+		QCOMPARE(tabs->currentIndex(), 0);
+	}
+}
+
+void TST_NodePanel::deferredViewsFinishLoading()
+{
+	const QStringList all = std::unique_ptr<NodePanel>(devicePanel())->viewTitles();
+	std::unique_ptr<NodePanel> panel(createNodePanel(m_dev, NodeKind::Device, "dev", {}, {}, nullptr, true));
+	QSignalSpy loaded(panel.get(), &NodePanel::loaded);
+	panel->finishLoading(); // hidden: built now
+	QCOMPARE(panel->viewTitles(), all);
+	QVERIFY(panel->isLoaded());
+	QCOMPARE(loaded.count(), 1);
 }
 
 QTEST_MAIN(TST_NodePanel)
