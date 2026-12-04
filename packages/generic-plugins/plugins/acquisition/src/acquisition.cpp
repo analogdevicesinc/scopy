@@ -34,8 +34,10 @@
 
 #include <component/context.h>
 #include <gui/deviceiconbuilder.h>
+#include <gui/preferenceshelper.h>
 #include <gui/style.h>
 #include <gui/style_attributes.h>
+#include <gui/widgets/menusectionwidget.h>
 
 Q_LOGGING_CATEGORY(CAT_ACQUISITION, "AcquisitionPlugin")
 
@@ -84,6 +86,25 @@ bool AcquisitionPlugin::loadIcon()
 	Style::setStyle(footer, style::properties::label::deviceIcon, true);
 
 	m_icon = DeviceIconBuilder().shape(DeviceIconBuilder::SQUARE).headerWidget(logo).footerWidget(footer).build();
+	return true;
+}
+
+void AcquisitionPlugin::initPreferences() { PlotLabelPositionPreference::init("acquisition"); }
+
+bool AcquisitionPlugin::loadPreferencesPage()
+{
+	m_preferencesPage = new QWidget();
+	QVBoxLayout *lay = new QVBoxLayout(m_preferencesPage);
+	lay->setContentsMargins(0, 0, 0, 0);
+
+	MenuSectionCollapseWidget *generalSection = new MenuSectionCollapseWidget(
+		"General", MenuCollapseSection::MHCW_NONE, MenuCollapseSection::MHW_BASEWIDGET);
+	generalSection->contentLayout()->setSpacing(10);
+	generalSection->contentLayout()->addWidget(
+		PlotLabelPositionPreference::createWidget("acquisition", generalSection));
+	lay->addWidget(generalSection);
+	lay->addSpacerItem(new QSpacerItem(0, 0, QSizePolicy::Minimum, QSizePolicy::Expanding));
+
 	return true;
 }
 

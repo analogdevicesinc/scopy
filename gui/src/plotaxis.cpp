@@ -202,6 +202,12 @@ void PlotAxis::setLabelsInside(bool inside)
 	}
 
 	m_labelsInside = inside;
+	updateScaleItem();
+}
+
+void PlotAxis::updateScaleItem()
+{
+	const bool inside = m_labelsInside;
 
 	// Bind the item to this axis before installing the draw: setScaleDraw() immediately calls
 	// updateScaleDiv(), which reads the draw's orientation and xAxis()/yAxis().
@@ -266,6 +272,37 @@ void PlotAxis::setLabelsInside(bool inside)
 }
 
 int PlotAxis::position() { return m_position; }
+
+void PlotAxis::setPosition(int position)
+{
+	if(m_position == position) {
+		return;
+	}
+
+	// Qwt cannot remove an axis, so the old one is only hidden. It keeps ownership of the
+	// previous scale draw and engine, which is why the new axis id gets fresh ones.
+	m_plot->setAxisVisible(m_axisId, false);
+	m_position = position;
+	if(m_plotWidget) {
+		m_id = m_plotWidget->plotAxis(m_position).count();
+	}
+	m_axisId = QwtAxisId(m_position, m_id);
+	m_plot->setAxesCount(m_position, m_id + 1);
+
+	BasicScaleDraw *draw = new BasicScaleDraw(m_formatter, m_units);
+	draw->setColor(m_scaleDraw->getColor());
+	draw->setUnitsEnabled(m_scaleDraw->unitsEnabled());
+	draw->setFloatPrecision(m_scaleDraw->getFloatPrecison());
+	m_scaleDraw = draw;
+	m_plot->setAxisScaleDraw(m_axisId, m_scaleDraw);
+
+	m_scaleEngine = new OscScaleEngine();
+	m_scaleEngine->setMajorTicksCount(m_divs);
+	m_plot->setAxisScaleEngine(m_axisId, (QwtScaleEngine *)m_scaleEngine);
+
+	updateScaleItem();
+	updateAxisScale();
+}
 
 bool PlotAxis::isHorizontal() { return (m_position == QwtAxis::XBottom || m_position == QwtAxis::XTop); }
 

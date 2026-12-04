@@ -145,6 +145,9 @@ public:
 	explicit WaterfallPlotWidget(QWidget *parent = nullptr);
 	~WaterfallPlotWidget() override;
 
+	void setXAxisPosition(int position) override;
+	void setYAxisPosition(int position) override;
+
 	void addFFTData(const float *data, size_t size);
 
 	// The same append, split so a caller with several rows to add pays for one

@@ -28,6 +28,7 @@
 #include <gui/plotaxis.h>
 #include <gui/plotchannel.h>
 #include <gui/plotwidget.h>
+#include <gui/preferenceshelper.h>
 #include <gui/style.h>
 #include <gui/style_attributes.h>
 #include <gui/widgets/cursorsettings.h>
@@ -59,6 +60,8 @@ AcqPlot::AcqPlot(const QString &name, AcqPlotKind kind, quint32 uuid, QWidget *p
 	// Which widget class a kind means is acqplotkind.cpp's business, not this class's —
 	// which is what keeps every concrete widget type out of AcqPlot and AcqPlotManager.
 	m_plot = createPlotWidget(kind, parent);
+	m_plot->setXAxisPosition(PlotLabelPositionPreference::xPosition("acquisition"));
+	m_plot->setYAxisPosition(PlotLabelPositionPreference::yPosition("acquisition"));
 
 	// The built-in X and Y axes are deliberately left exactly as Qwt made them. X is
 	// per channel now, so there is no plot-wide X unit to set; the built-in pair stays
@@ -135,6 +138,9 @@ PlotAxis *AcqPlot::axisForSource(int position, const QString &sourceId)
 		return nullptr;
 	}
 
+	// Callers ask for a side; the plot's own axes decide which edge it is on.
+	const bool horizontal = position == QwtAxis::XBottom || position == QwtAxis::XTop;
+	position = horizontal ? m_plot->xAxis()->position() : m_plot->yAxis()->position();
 	const QPair<int, QString> id(position, sourceId);
 	if(PlotAxis *existing = m_sourceAxes.value(id, nullptr)) {
 		// Nothing is reset: the axis is still in use and its unit and interval describe
@@ -160,11 +166,11 @@ PlotAxis *AcqPlot::digitalAxis()
 		return nullptr;
 	}
 
-	// A stacked extra YLeft axis, so handles render on the left of the canvas next to
+	// A stacked extra Y axis, so handles render on the same side of the canvas as
 	// the main analog Y axis. Fixed [0,1] with ticks and labels hidden: items self-place
 	// using pixel offsets from their handle, so the axis exists only to host them.
 	QPen pen(Style::getColor(json::theme::content_silent));
-	m_digitalAxis = new PlotAxis(QwtAxis::YLeft, m_plot.data(), pen, this);
+	m_digitalAxis = new PlotAxis(m_plot->yAxis()->position(), m_plot.data(), pen, this);
 	m_digitalAxis->setInterval(0.0, 1.0);
 	m_digitalAxis->setVisible(false);
 	return m_digitalAxis;

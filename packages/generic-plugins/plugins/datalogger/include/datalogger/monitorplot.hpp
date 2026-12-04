@@ -67,6 +67,21 @@ private:
 	double m_reference = 0.0;
 };
 
+// Labels drawn inside the canvas go through the PlotAxis formatter, not the QwtPlot scale draw.
+class TimeFormatter : public MetricPrefixFormatter
+{
+public:
+	using MetricPrefixFormatter::MetricPrefixFormatter;
+	void setScaleDraw(TimeScaleDraw *draw) { m_draw = draw; }
+	QString format(double value, QString unitType, int precision) const override
+	{
+		return m_draw ? m_draw->label(value).text() : MetricPrefixFormatter::format(value, unitType, precision);
+	}
+
+private:
+	TimeScaleDraw *m_draw = nullptr;
+};
+
 class SCOPY_DATALOGGER_EXPORT MonitorPlot : public PlotComponent
 {
 	friend class DataMonitorStyleHelper;
@@ -109,6 +124,7 @@ private:
 	PlotWidget *m_plot;
 	PlotBufferPreviewer *m_bufferPreviewer = nullptr;
 	TimeScaleDraw *m_scaleDraw;
+	TimeFormatter *m_timeFormatter;
 	QMap<QString, MonitorPlotCurve *> *m_monitorCurves;
 	bool m_firstMonitor = true;
 

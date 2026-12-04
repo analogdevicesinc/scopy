@@ -321,11 +321,26 @@ void PlotWidget::setupAxes()
 	m_plot->setAxisVisible(QwtAxis::YLeft, false);
 	m_plot->setAxisVisible(QwtAxis::XBottom, false);
 
-	m_xPosition = Preferences::get("adc_plot_xaxis_label_position").toInt();
-	m_yPosition = Preferences::get("adc_plot_yaxis_label_position").toInt();
 	QPen pen(QColor(Style::getAttribute(json::theme::content_subtle)));
-	m_xAxis = new PlotAxis(m_xPosition, this, pen, this);
-	m_yAxis = new PlotAxis(m_yPosition, this, pen, this);
+	m_xAxis = new PlotAxis(QwtAxis::XBottom, this, pen, this);
+	m_yAxis = new PlotAxis(QwtAxis::YLeft, this, pen, this);
+}
+
+void PlotWidget::setXAxisPosition(int position) { moveAxis(m_xAxis, position); }
+
+void PlotWidget::setYAxisPosition(int position) { moveAxis(m_yAxis, position); }
+
+void PlotWidget::moveAxis(PlotAxis *axis, int position)
+{
+	if(axis->position() == position) {
+		return;
+	}
+
+	m_navigator->removeAxis(axis);
+	m_plotAxis[axis->position()].removeOne(axis);
+	axis->setPosition(position);
+	addPlotAxis(axis);
+	m_plotScales->setAxes(m_xAxis->axisId(), m_yAxis->axisId());
 }
 
 void PlotWidget::setupPlotButtonManager()

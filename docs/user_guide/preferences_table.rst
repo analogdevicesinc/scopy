@@ -68,12 +68,6 @@
    * - adc_acquisition_timeout
      - ADC Acquisition timeout
      - Select the timeout for the I/O operation. A valid value is a positive integer representing the time in milliseconds after which a timeout should occur. 
-   * - adc_plot_xaxis_label_position
-     - Plot X-Axis scale position
-     - Select whether the X-Axis labels are displayed on the top or bottom of the plot. Only applied after restart.
-   * - adc_plot_yaxis_label_position
-     - Plot Y-Axis scale position
-     - Select whether the Y-Axis labels are displayed on the left or right side of the       plot. Only applied after restart.
    * - adc_plot_yaxis_handle_position
      - Plot channel Y-handle position
      - Select whether the Y-Axis handle is located on the left or right side of the plot.Only applied after restart.

@@ -44,6 +44,7 @@ public:
 	~PlotAxis();
 
 	int position();
+	void setPosition(int position);
 	bool isHorizontal();
 	bool isVertical();
 	QwtPlot *plot();
@@ -112,6 +113,7 @@ private:
 	double m_max;
 
 	void setupAxisScale();
+	void updateScaleItem();
 	BasicScaleDraw *insideScaleDraw() const;
 	Q_PROPERTY(double max READ max WRITE setMax NOTIFY maxChanged)
 	Q_PROPERTY(double min READ min WRITE setMin NOTIFY minChanged)

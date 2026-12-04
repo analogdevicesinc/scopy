@@ -78,7 +78,7 @@ void FFTPlotComponentChannel::initPlotComponent(PlotComponent *pc)
 
 	m_plotComponent = plotComponent;
 
-	int yPlotAxisPosition = Preferences::get("adc_plot_yaxis_label_position").toInt();
+	int yPlotAxisPosition = fftplot->yAxis()->position();
 	int yPlotAxisHandle = Preferences::get("adc_plot_yaxis_handle_position").toInt();
 	m_fftPlotYAxis = new PlotAxis(yPlotAxisPosition, fftplot, m_ch->pen(), this);
 	m_fftPlotYAxis->setUnits("dBFS");

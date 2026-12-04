@@ -70,6 +70,7 @@ public:
 	void addChannel(PlotChannel *channel);
 	void removeChannel(PlotChannel *channel);
 	void addAxis(PlotAxis *axis);
+	void removeAxis(PlotAxis *axis);
 
 	bool isZoomed();
 	void forcePan(QwtAxisId axisId, double factor);

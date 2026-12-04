@@ -74,5 +74,15 @@ public:
 						 FileBrowserWidget::BrowserDialogType type, QObject *parent = nullptr);
 	static QWidget *setupDescriptionButton(QString id, QString description, QObject *parent);
 };
+
+// Opt-in "<prefix>_plot_xaxis_label_position" / "<prefix>_plot_yaxis_label_position" preferences.
+class SCOPY_GUI_EXPORT PlotLabelPositionPreference
+{
+public:
+	static void init(QString prefix);
+	static QWidget *createWidget(QString prefix, QObject *parent);
+	static int xPosition(QString prefix);
+	static int yPosition(QString prefix);
+};
 } // namespace scopy
 #endif // PREFERENCESHELPER_H
