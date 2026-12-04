@@ -43,6 +43,7 @@
 #include <component/backends/iio/iioregisterreader.h>
 #include <component/regmap/registerstrategies.h>
 #include <pluginbase/preferences.h>
+#include <pluginbase/statusbarmanager.h>
 #include <gui/preferenceshelper.h>
 #include <core/deviceimpl.h>
 #include <core/deviceinfopage.h>
@@ -424,14 +425,25 @@ bool RegmapPlugin::setupDevice(const RegisterMapToolConfig &entry, const compone
 	RegisterMapTemplate *registerMapTemplate = nullptr;
 	if(!entry.templatePath.isEmpty()) {
 		registerMapTemplate = new RegisterMapTemplate();
-		if(!RegisterMapTemplateLoader::load(entry.templatePath, registerMapTemplate)) {
-			// the device still gets read/write, without a table
+		QString error;
+		if(!RegisterMapTemplateLoader::load(entry.templatePath, registerMapTemplate, &error)) {
+			// the device still gets read/write if it has it, without a table
+			qWarning(CAT_REGMAP) << entry.target << ":" << error;
+			StatusBarManager::pushMessage("Register map " + entry.target + ": " + error);
 			delete registerMapTemplate;
 			registerMapTemplate = nullptr;
 		}
 	}
 
-	RegisterMapValues *registerMapValues = new RegisterMapValues(strategies.read, strategies.write, entry.target);
+	// no strategy (Access::None) is deliberate: the device has no read/write, only its template
+	const bool hasReadWrite = strategies.read || strategies.write;
+	if(!registerMapTemplate && !hasReadWrite) {
+		qWarning(CAT_REGMAP) << entry.target << ": no template and no read/write strategy, nothing to show";
+		return false;
+	}
+
+	RegisterMapValues *registerMapValues =
+		hasReadWrite ? new RegisterMapValues(strategies.read, strategies.write, entry.target) : nullptr;
 
 	registerMapTool->addDevice(entry.target, registerMapTemplate, registerMapValues);
 	return true;

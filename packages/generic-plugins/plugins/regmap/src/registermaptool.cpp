@@ -67,7 +67,9 @@ RegisterMapTool::RegisterMapTool(QWidget *parent)
 	connect(infoBtn, &InfoBtn::clicked, this, [this, infoBtn]() {
 		infoBtn->generateInfoPopup(this);
 		connect(infoBtn->getTutorialButton(), &QPushButton::clicked, this, [this]() {
-			if(searchBarWidget->isVisible()) {
+			// the full tutorial for a device with a template, the simple one (read/write only) otherwise
+			DeviceRegisterMap *active = deviceList->value(activeRegisterMap);
+			if(active && active->hasTemplate()) {
 				startTutorial();
 			} else {
 				startSimpleTutorial();
@@ -121,6 +123,9 @@ RegisterMapTool::RegisterMapTool(QWidget *parent)
 	});
 
 	initTutorialProperties();
+
+	// no register map yet: nothing to read or write until the first device is added
+	toggleReadWriteSettings(false);
 }
 
 RegisterMapTool::~RegisterMapTool() { delete deviceList; }
@@ -180,6 +185,7 @@ bool RegisterMapTool::removeDevice(const QString &devName)
 		} else {
 			first = true;
 			toggleSearchBarEnabled(false);
+			toggleReadWriteSettings(false);
 		}
 	}
 	return true;
@@ -201,6 +207,17 @@ void RegisterMapTool::showRegisterMap(const QString &registerName)
 	deviceList->value(registerName)->show();
 	toggleSettingsMenu(registerName, true);
 	toggleSearchBarEnabled(deviceList->value(registerName)->hasTemplate());
+	toggleReadWriteSettings(deviceList->value(registerName)->hasReadWrite());
+}
+
+void RegisterMapTool::toggleReadWriteSettings(bool enabled)
+{
+	// every setting of the menu reads or writes: without read/write the gear stays in place, disabled
+	if(!enabled && settingsMenu->isChecked()) {
+		settingsMenu->setChecked(false);
+	}
+	settingsMenu->setEnabled(enabled);
+	settingsMenu->setToolTip(enabled ? QString() : "No read/write strategy is set");
 }
 
 void RegisterMapTool::toggleSettingsMenu(QString registerName, bool toggle)
@@ -238,18 +255,28 @@ void RegisterMapTool::startTutorial()
 	if(!deviceList->contains(activeRegisterMap)) {
 		return; // empty tool, nothing to show
 	}
-	settingsMenu->setChecked(true);
+	// the chapters follow what the device has: no settings chapter without read/write
+	const bool hasReadWrite = deviceList->value(activeRegisterMap)->hasReadWrite();
 
 	QWidget *parent = Util::findContainingWindow(this);
 	gui::TutorialBuilder *registerMapTutorial =
-		new gui::TutorialBuilder(this, ":/registermap/tutorial_chapters.json", "registermap", parent);
+		new gui::TutorialBuilder(this, ":/registermap/tutorial_chapters.json",
+					 hasReadWrite ? "registermap" : "registermap_template_only", parent);
 
-	settingsTutorialFinish = connect(registerMapTutorial, &gui::TutorialBuilder::finished, settings,
-					 &RegisterMapSettingsMenu::startTutorial, Qt::UniqueConnection);
+	if(hasReadWrite) {
+		settingsMenu->setChecked(true);
+		settingsTutorialFinish = connect(registerMapTutorial, &gui::TutorialBuilder::finished, settings,
+						 &RegisterMapSettingsMenu::startTutorial, Qt::UniqueConnection);
 
-	controllerTutorial = connect(
-		settings, &RegisterMapSettingsMenu::tutorialDone, this,
-		[this]() { deviceList->value(activeRegisterMap)->startTutorial(); }, Qt::UniqueConnection);
+		controllerTutorial = connect(
+			settings, &RegisterMapSettingsMenu::tutorialDone, this,
+			[this]() { deviceList->value(activeRegisterMap)->startTutorial(); }, Qt::UniqueConnection);
+	} else {
+		// straight to the device's chapters (the table and the bitfields)
+		controllerTutorial = connect(
+			registerMapTutorial, &gui::TutorialBuilder::finished, this,
+			[this]() { deviceList->value(activeRegisterMap)->startTutorial(); }, Qt::UniqueConnection);
+	}
 
 	connect(deviceList->value(activeRegisterMap), &DeviceRegisterMap::tutorialFinished, this,
 		&RegisterMapTool::tutorialAborted);

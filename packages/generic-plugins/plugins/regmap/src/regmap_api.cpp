@@ -27,6 +27,11 @@ using namespace scopy::regmap;
 
 Q_LOGGING_CATEGORY(CAT_REGMAP_API, "RegMap_API")
 
+namespace {
+// a template-only device has no read/write on purpose: this is not an error
+QString noReadWrite(const QString &device) { return QString("Device %1: no read/write strategy is set").arg(device); }
+} // namespace
+
 RegMap_API::RegMap_API(RegmapPlugin *regMapPlugin)
 	: ApiObject()
 	, m_regMapPlugin(regMapPlugin)
@@ -37,8 +42,12 @@ RegMap_API::~RegMap_API() {}
 void RegMap_API::write(const QString &addr, const QString &val)
 {
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap || !devRegMap->registerMapValues) {
+	if(!devRegMap) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
+		return;
+	}
+	if(!devRegMap->hasReadWrite()) {
+		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice()) + ", write ignored";
 		return;
 	}
 	uint32_t address = Utils::convertQStringToUint32(addr);
@@ -60,6 +69,15 @@ void RegMap_API::writeBitField(const QString &addr, const QString &val)
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
 	if(!devRegMap) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
+		return;
+	}
+	if(!devRegMap->hasReadWrite()) {
+		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice()) + ", writeBitField ignored";
+		return;
+	}
+	// a read/write-only device has no bitfields to change
+	if(!devRegMap->registerDetailedWidget) {
+		qWarning(CAT_REGMAP_API) << "Device" << getDevice() << "has no template, writeBitField ignored";
 		return;
 	}
 	uint32_t address = Utils::convertQStringToUint32(addr);
@@ -99,8 +117,12 @@ QList<QString> RegMap_API::search(QString searchParam)
 {
 	QList<uint32_t> resultIndexes;
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap || !devRegMap->registerMapTemplate) {
+	if(!devRegMap) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
+		return {};
+	}
+	if(!devRegMap->registerMapTemplate) {
+		qWarning(CAT_REGMAP_API) << "Device" << getDevice() << "has no template, nothing to search";
 		return {};
 	}
 	resultIndexes = Search::searchForRegisters(devRegMap->registerMapTemplate->getRegisterList(), searchParam);
@@ -115,8 +137,12 @@ QList<QString> RegMap_API::search(QString searchParam)
 void RegMap_API::readInterval(QString startAddr, QString stopAddr)
 {
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap || !devRegMap->registerMapValues) {
+	if(!devRegMap) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
+		return;
+	}
+	if(!devRegMap->hasReadWrite()) {
+		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice()) + ", readInterval ignored";
 		return;
 	}
 	uint32_t start = Utils::convertQStringToUint32(startAddr);
@@ -130,6 +156,10 @@ bool RegMap_API::enableAutoread(bool enable)
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
 	if(!devRegMap) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
+		return false;
+	}
+	if(enable && !devRegMap->hasReadWrite()) {
+		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice()) + ", autoread not enabled";
 		return false;
 	}
 	devRegMap->toggleAutoread(enable);
@@ -153,8 +183,12 @@ bool RegMap_API::isAutoreadEnabled()
 void RegMap_API::registerDump(const QString &filePath)
 {
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap || !devRegMap->registerMapValues) {
+	if(!devRegMap) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
+		return;
+	}
+	if(!devRegMap->hasReadWrite()) {
+		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice()) + ", registerDump ignored";
 		return;
 	}
 	// writes the Ok values read so far
@@ -179,8 +213,12 @@ void RegMap_API::writeFromFile(const QString &filePath)
 		return;
 	}
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap || !devRegMap->registerMapValues) {
+	if(!devRegMap) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
+		return;
+	}
+	if(!devRegMap->hasReadWrite()) {
+		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice()) + ", writeFromFile ignored";
 		return;
 	}
 	setPath(filePath);
@@ -191,9 +229,13 @@ void RegMap_API::writeFromFile(const QString &filePath)
 QString RegMap_API::readRegister(const QString &addr)
 {
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap || !devRegMap->registerMapValues) {
+	if(!devRegMap) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
 		return "";
+	}
+	if(!devRegMap->hasReadWrite()) {
+		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice());
+		return noReadWrite(getDevice());
 	}
 	// a real sync call: returns the value just read, in the value field's format
 	const component::RegisterData r =
@@ -210,9 +252,13 @@ QString RegMap_API::readRegister(const QString &addr)
 QString RegMap_API::getValueOfRegister(const QString &addr)
 {
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap || !devRegMap->registerMapValues) {
+	if(!devRegMap) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
 		return "";
+	}
+	if(!devRegMap->hasReadWrite()) {
+		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice());
+		return noReadWrite(getDevice());
 	}
 	uint32_t address = Utils::convertQStringToUint32(addr);
 	const component::RegisterData *entry = devRegMap->registerMapValues->get(address);

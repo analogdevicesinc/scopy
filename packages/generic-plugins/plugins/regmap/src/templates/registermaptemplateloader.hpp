@@ -42,8 +42,8 @@ public:
 	static void registerParser(IRegisterMapTemplateParser *parser);
 	// every file name ending a parser handles, e.g. ".xml"
 	static QStringList fileSuffixes();
-	// false if no parser handles the file or it can't be read
-	static bool load(const QString &path, RegisterMapTemplate *registerMapTemplate);
+	// false if no parser handles the file, it can't be read or it has no registers; error says which
+	static bool load(const QString &path, RegisterMapTemplate *registerMapTemplate, QString *error = nullptr);
 
 private:
 	static QList<IRegisterMapTemplateParser *> &parsers();

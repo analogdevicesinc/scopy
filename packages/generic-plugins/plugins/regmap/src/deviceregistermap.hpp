@@ -34,6 +34,7 @@
 class QVBoxLayout;
 
 class QDockWidget;
+class QSplitter;
 
 namespace scopy::regmap {
 class RegisterMapTemplate;
@@ -57,6 +58,8 @@ public:
 	void toggleAutoread(bool toggled);
 	void applyFilters(QString filter);
 	bool hasTemplate();
+	// false for a template-only device: no read/write strategy is set
+	bool hasReadWrite() const;
 	bool getAutoread();
 	void startTutorial();
 	void startSimpleTutorial();
@@ -82,6 +85,12 @@ private:
 	QDockWidget *docRegisterMapTable = nullptr;
 
 	RegisterDetailedWidget *registerDetailedWidget = nullptr;
+	// with a template: the table | the read/write row and the bitfield details
+	QSplitter *splitter = nullptr;
+	QWidget *detailsHost = nullptr;
+	QVBoxLayout *detailsLayout = nullptr;
+	// the splitter sizes before the details were collapsed
+	QList<int> detailsSizes;
 	void initSettings();
 	// shows the latest read result of a register: the table row, and the value field and bitfields if selected
 	void showRegisterData(uint32_t address);
@@ -91,6 +100,8 @@ private:
 	int selectedRegister;
 
 	void initTutorial();
+	// the table and the bitfields
+	void startDeviceMapTutorial();
 	void initSimpleTutorial();
 	void abortTutorial();
 	gui::TutorialBuilder *tutorial;

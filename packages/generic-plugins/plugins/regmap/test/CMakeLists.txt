@@ -36,3 +36,15 @@ target_include_directories(
 )
 target_link_libraries(${VALUES_TEST_TARGET} Qt${QT_VERSION_MAJOR}::Test component scopy-pluginbase)
 add_test(NAME ${VALUES_TEST_TARGET} COMMAND ${VALUES_TEST_TARGET})
+
+# template-only mode and the template load errors, on the plugin library
+set(TEMPLATE_ONLY_TEST_TARGET ${PROJECT_NAME}_test_templateonly)
+add_executable(${TEMPLATE_ONLY_TEST_TARGET} tst_templateonly.cpp)
+set_target_properties(${TEMPLATE_ONLY_TEST_TARGET} PROPERTIES AUTOMOC ON)
+target_include_directories(
+	${TEMPLATE_ONLY_TEST_TARGET} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src
+					     ${CMAKE_CURRENT_SOURCE_DIR}/../include/regmap
+)
+target_link_libraries(${TEMPLATE_ONLY_TEST_TARGET} Qt${QT_VERSION_MAJOR}::Test ${PROJECT_NAME} scopy-gui)
+add_test(NAME ${TEMPLATE_ONLY_TEST_TARGET} COMMAND ${TEMPLATE_ONLY_TEST_TARGET})
+set_tests_properties(${TEMPLATE_ONLY_TEST_TARGET} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

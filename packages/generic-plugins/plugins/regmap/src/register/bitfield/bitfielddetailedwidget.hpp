@@ -53,6 +53,8 @@ public:
 	// the latest read failed: no value read
 	void clearReadValue();
 	QString getValue();
+	// the value can be seen, not edited: the combo box, switch and line edit are disabled
+	void setReadOnly(bool readOnly);
 
 	int getWidth() const;
 
