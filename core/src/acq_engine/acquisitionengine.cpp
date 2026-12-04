@@ -286,19 +286,27 @@ bool AcquisitionEngine::guarded(const QString &id, const QString &what, Fn &&fn)
 // --- Run control -------------------------------------------------------------
 
 void AcquisitionEngine::run() { startLoop(0); }
-void AcquisitionEngine::single(unsigned int count) { startLoop(static_cast<int>(count)); }
+void AcquisitionEngine::single(unsigned int count)
+{
+	if(m_running) {
+		m_acqCount = m_cyclesDone + 1 + static_cast<int>(count);
+		return;
+	}
+	startLoop(static_cast<int>(count));
+}
 
 void AcquisitionEngine::startLoop(int acqCount)
 {
-	if(m_threadAlive)
+	if(m_running)
 		return;
 
-	// A previous self-terminated run may have left a finished thread behind.
+	// A previous self-terminated run may have left a thread behind, still in its teardown.
 	joinThread();
 	syncBlocks();
 	publishIndexRamp(indexRampLength());
 
 	m_acqCount = acqCount;
+	m_cyclesDone = 0;
 	m_faultStop = false;
 	m_cyclePending = false;
 
@@ -404,8 +412,6 @@ void AcquisitionEngine::loop()
 		}
 	}
 
-	const int acqCount = m_acqCount;
-	int cyclesDone = 0;
 	QElapsedTimer cycleTimer, heartbeatTimer;
 	heartbeatTimer.start();
 
@@ -463,7 +469,8 @@ void AcquisitionEngine::loop()
 			}
 		}
 
-		if(acqCount > 0 && ++cyclesDone >= acqCount)
+		const int acqCount = m_acqCount;
+		if(++m_cyclesDone >= acqCount && acqCount > 0)
 			break;
 	}
 

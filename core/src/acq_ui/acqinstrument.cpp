@@ -160,7 +160,14 @@ void AcqInstrument::start(unsigned int cycles)
 
 void AcqInstrument::run() { start(0); }
 
-void AcqInstrument::single(unsigned int cycles) { start(qMax(1u, cycles)); }
+void AcqInstrument::single(unsigned int cycles)
+{
+	if(m_engine->isRunning()) {
+		m_engine->single(qMax(1u, cycles));
+		return;
+	}
+	start(qMax(1u, cycles));
+}
 
 void AcqInstrument::stop() { m_engine->stop(); }
 
@@ -181,7 +188,6 @@ void AcqInstrument::setRunning(bool running)
 	// Not blocked: the button's own toggled handler is what puts its label back to
 	// "Single", and the controller's handler ignores an uncheck.
 	m_it->singleBtn()->setChecked(false);
-	m_it->singleBtn()->setEnabled(!running);
 	m_modeCombo->setEnabled(!running);
 	m_bufferSpin->setEnabled(!running);
 }
