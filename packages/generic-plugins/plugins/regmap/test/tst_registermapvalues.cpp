@@ -21,6 +21,9 @@
 
 #include "registermapvalues.hpp"
 
+#include <component/backends/file/regmap/fileregisterreadstrategy.h>
+#include <component/backends/file/regmap/fileregisterwritestrategy.h>
+
 #include <QFile>
 #include <QHash>
 #include <QSet>
@@ -144,6 +147,7 @@ private Q_SLOTS:
 	void dumpWritesOkEntries();
 	void dumpReplacesTheFile();
 	void noStrategy();
+	void fileStrategies();
 	void errorText();
 };
 
@@ -356,6 +360,36 @@ void TstRegisterMapValues::noStrategy()
 	const RegisterData w = QCoro::waitFor(values.writeThenRead(0x1, 0x1));
 	QCOMPARE(w.error->code, -ENOTSUP);
 	QVERIFY(!values.get(0x1));
+}
+
+void TstRegisterMapValues::fileStrategies()
+{
+	// a device whose registers live in a file (Access::File): the real file pair, no fake
+	QTemporaryDir dir;
+	const QString path = dir.filePath("values.csv");
+	QFile file(path);
+	QVERIFY(file.open(QIODevice::WriteOnly));
+	file.write("1,11\n");
+	file.close();
+
+	file::FileRegisterReadStrategy reader(path);
+	file::FileRegisterWriteStrategy writer(path);
+	RegisterMapValues values(&reader, &writer, "file");
+
+	const RegisterData inFile = QCoro::waitFor(values.read(0x1));
+	QVERIFY(inFile.isOk());
+	QCOMPARE(*inFile.value, 0x11u);
+
+	// an address with no line in the file
+	const RegisterData missing = QCoro::waitFor(values.read(0x2));
+	QVERIFY(missing.isError());
+	QCOMPARE(missing.error->code, -ENOENT);
+
+	// a write goes to the file and is read back from it
+	const RegisterData written = QCoro::waitFor(values.writeThenRead(0x2, 0x22));
+	QVERIFY(written.isOk());
+	QCOMPARE(*values.get(0x2)->value, 0x22u);
+	QCOMPARE(readText(path), QString("1,11\n2,22\n"));
 }
 
 void TstRegisterMapValues::errorText()
