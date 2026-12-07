@@ -228,8 +228,10 @@ ScopyMainWindow::ScopyMainWindow(QWidget *parent)
 	//	 auto id = api->addDevice("ip:10.48.65.163", "iio");
 	auto id = api->addDevice("ip:192.168.2.1", "iio");
 	//	 auto id = api->addDevice("", "test");
+	ScopyJS::GetInstance()->logPendingError();
 
 	api->connectDevice(id);
+	ScopyJS::GetInstance()->logPendingError();
 	// api->switchTool(id, "Time");
 #endif
 	if(Preferences::get("autoconnect_previous").toBool())
@@ -283,10 +285,12 @@ void ScopyMainWindow::deviceAutoconnect()
 	for(const QString &uri : keys) {
 		QStringList plugins = devicesMap[uri].toString().split(";");
 		auto id = api->addDevice(uri, plugins, "iio");
+		ScopyJS::GetInstance()->logPendingError();
 		if(id.isEmpty()) {
 			DeviceAutoConnect::removeDevice(uri);
 		} else {
 			api->connectDevice(id);
+			ScopyJS::GetInstance()->logPendingError();
 		}
 	}
 }
