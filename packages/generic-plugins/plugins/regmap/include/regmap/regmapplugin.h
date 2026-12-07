@@ -103,7 +103,8 @@ private:
 	// The strategies of the entry's access, from the device controller. None gives no strategies.
 	bool findStrategies(const RegisterMapToolConfig &entry, component::RegisterStrategies &strategies);
 	bool setupDevice(const RegisterMapToolConfig &entry, const component::RegisterStrategies &strategies);
-	// the template whose file name is the device name, ignoring case; empty if there is none
+	// the first template, in file name order, whose lower-case file name without suffix contains the device
+	// name; empty if there is none
 	static QString genericTemplatePath(const QString &deviceName, const QFileInfoList &files);
 };
 } // namespace regmap
