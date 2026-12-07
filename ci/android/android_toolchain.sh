@@ -19,7 +19,7 @@ SRC_SCRIPT=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 # Pins track ci/ubuntu/ubuntu_build_process.sh so Android does not silently
 # diverge from the desktop builds. Only the deps the slim build actually needs
 # are listed: M2K is force-disabled (packages/CMakeLists.txt) and ENABLE_PLUGIN_ADC
-# defaults OFF, which skips gr-util, so gnuradio, volk, genalyzer, boost, matio,
+# defaults OFF, which skips gr-util, so gnuradio, volk, boost, matio,
 # libsigrokdecode, glib and python are all out of scope.
 #
 # libserialport is NOT optional: iioutil/src/iioscantask.cpp includes
@@ -33,11 +33,16 @@ ZSTD_BRANCH=v1.5.7
 LIBAD9361_BRANCH=main
 LIBAD9361_V0_BRANCH=libad9361-iio-v0
 LIBAD9166_BRANCH=libad9166-iio-v0
+LIBM2K_BRANCH=libiio-v1
+LIBM2K_V0_BRANCH=main
 QWT_BRANCH=qwt-multiaxes-rebased-qt6
 ECM_BRANCH=v6.8.0
 KARCHIVE_BRANCH=v6.8.0
 QCORO_BRANCH=v0.13.0
 KDDOCK_BRANCH=2.2
+GENALYZER_BRANCH=main
+FFTW_VERSION=3.3.8
+FFTW_SHA256=6113262f6e92c5bd474f2875fa1b01054c4ad5040f6b0da7c03c98821d9ae303
 
 ############### ANDROID CONFIGURATION ###############
 # NDK r26b is what Qt 6.8 documents and what Qt's own doc examples use.
