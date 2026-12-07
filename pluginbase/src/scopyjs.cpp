@@ -135,6 +135,13 @@ QString ScopyJS::errorText(const QJSValue &error)
 	return text + " at " + file + ":" + line.toString();
 }
 
+void ScopyJS::logPendingError()
+{
+	if(m_engine.hasError()) {
+		qWarning(CAT_JS).noquote() << errorText(m_engine.catchError());
+	}
+}
+
 void ScopyJS::registerApi(ApiObject *obj) { registerApi(obj, m_engine.globalObject()); }
 
 void ScopyJS::unregisterApi(ApiObject *obj) { unregisterApi(obj, m_engine.globalObject()); }

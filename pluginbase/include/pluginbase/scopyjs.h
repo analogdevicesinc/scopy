@@ -65,6 +65,9 @@ public:
 
 	QJSEngine *engine();
 	static QString errorText(const QJSValue &error);
+	// An API called from C++ (no script running) leaves its ApiObject::fail() error pending in the
+	// engine, where the next script would receive it as its own. Log it and clear it instead.
+	void logPendingError();
 
 	void registerApi(ApiObject *obj);
 	void unregisterApi(ApiObject *obj);
