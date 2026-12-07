@@ -1,0 +1,8 @@
+/* Padding-only add-on for fixed-size buttons (bit toggles, path breadcrumb). The Harmonic themes
+   keep the global QPushButton padding (padding_1 padding_2), which leaves no room for the text of
+   a 28px-wide / unit_2-tall button. The pseudo-states raise the specificity above the look
+   property (basicButton / borderButton) so this padding wins whatever the stylesheet order. */
+QPushButton[&&property&&=true]:enabled,
+QPushButton[&&property&&=true]:disabled {
+	padding: 0 &padding_1&;
+}
