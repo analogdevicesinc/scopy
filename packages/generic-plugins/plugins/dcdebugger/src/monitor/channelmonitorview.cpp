@@ -233,6 +233,7 @@ QWidget *ChannelMonitorView::buildSettings(QWidget *parent)
 					section);
 	m_period->setObjectName("channelMonitorPeriod");
 	m_period->setIncrementMode(gui::MenuSpinbox::IS_125);
+	m_period->setValueSilent(m_monitor->period() / 1000.0);
 	m_history =
 		new gui::MenuSpinbox("History", m_monitor->history(), "s", 1, 24 * 3600, true, false, false, section);
 	m_history->setObjectName("channelMonitorHistory");
