@@ -174,8 +174,18 @@ Test 3 : Write wrong value
     1. Open Register Map plugin
     2. Select a register address "0x2" using address picker
     3. Read current value of the register
-    4. Change the value to 0xtest
-        - **Expected result:** The value "0x00" is displayed in the **Value** field 
+    4. Change the value to 0xtest and press **Write**
+        - **Expected result:** The status bar shows: Register map: "0xtest" is not a hex
+          value, write skipped
+        - **Actual result:**
+
+..
+  Actual test result goes here.
+..
+
+    5. Press **Read**
+        - **Expected result:** The value read in step 3 is displayed in the **Value** field
+          (the register was not written)
         - **Actual result:**
 
 ..
@@ -1532,6 +1542,8 @@ Test 28 : Info button tutorial no XML
   The result of the test goes here (PASS/FAIL).
 
 
+.. _TST_REGMAP_CUSTOM_XML_FILE:
+
 Test 29 : Custom XML file
 ^^^^^^^^^^^^^^^^^^^^^^^^^^
 
@@ -1585,6 +1597,7 @@ Test 29 : Custom XML file
                 <Option>
                     <Description>1 = LSB first</Description>
                     <Value>1</Value>
+                </Option>
                 </Options>
                 <BitOffset>0</BitOffset>
                 <RegOffset>6</RegOffset>
@@ -1606,6 +1619,7 @@ Test 29 : Custom XML file
                 <Option>
                     <Description>1 = SDIO - bidirectional input/output</Description>
                     <Value>1</Value>
+                </Option>
                 </Options>
                 <BitOffset>0</BitOffset>
                 <RegOffset>7</RegOffset>
@@ -1630,8 +1644,9 @@ Test 29 : Custom XML file
 ..
 
     6. Close Scopy
-    7. Copy the XML file where you have installed Scopy in the 
-       "plugins/xmls" folder
+    7. Save the XML file as "ad9963.xml" and copy it to the Register Map folder
+       "<packages folder>/generic-plugins/plugins/regmap/resources/regmap-xml/"
+       (see :ref:`Where the XML files are <xml_file_location>`)
     8. Open Scopy   
     9. Enable the M2k.Emu with the "Register Map" plugin enabled
     10. Connect to the M2k.Emu

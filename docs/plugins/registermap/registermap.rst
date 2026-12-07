@@ -128,9 +128,37 @@ The structure of an Option type object:
     :align: center
 
 
-.. tip::  
-   User can create it's own .xml file for any device and add it to where scopy 
-   is build in "/plugins/regmap/xmls/" to be able to see the register map table 
+.. _xml_file_location:
+
+Where the XML files are
+--------------------------------------------------------------------------------
+
+The Register Map looks for XML files in every "regmap-xml" folder of the
+installed Scopy packages. A device gets the table of the XML file whose name
+contains the device name (for example "ad9361-phy.xml" for "ad9361-phy").
+
+   * **Register Map XML files**: they are in the "regmap-xml" folder of the
+     Register Map plugin and are always part of Scopy.
+
+   * **Package XML files**: a package can add its own XML files in its
+     "regmap-xml" folder. They are available only while that package is
+     installed.
+
+The packages are in the Scopy packages folder:
+
+   * Windows: "<Scopy install folder>/packages"
+   * macOS: "Scopy.app/Contents/Resources/packages"
+   * Linux AppImage: "usr/lib/scopy/packages" inside the AppImage
+
+Packages installed from the Package Manager are in the folder set in
+Preferences, "Packages location".
+
+.. tip::
+   You can add a new .xml file for a device that has no register map table:
+   place it in the Register Map folder
+   "<packages folder>/generic-plugins/plugins/regmap/resources/regmap-xml/".
+   A file is found only inside a package folder (one that has a MANIFEST.json);
+   a "regmap-xml" folder on its own is not searched.
 
 
 Preferences
