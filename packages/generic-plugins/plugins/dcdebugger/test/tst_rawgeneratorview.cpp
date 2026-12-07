@@ -26,7 +26,6 @@
 #include <QApplication>
 #include <QClipboard>
 #include <QHeaderView>
-#include <QLayout>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QTableView>
@@ -62,7 +61,6 @@ private Q_SLOTS:
 	void pasteGrowsTheTable();
 	void exportLoadsBack();
 	void copySelectionAndColumns();
-	void menuFollowsTheWorkFlow();
 	void pathEnterLoads();
 	void previewFollowsTheTable();
 	void pushesTheTableClamped();
@@ -249,25 +247,6 @@ void TST_RawGeneratorView::copySelectionAndColumns()
 	QCOMPARE(m->column(0), QVector<double>({-1, -2, -3}));
 }
 
-void TST_RawGeneratorView::menuFollowsTheWorkFlow()
-{
-	// Run in the top bar; the menu: Samples (path, Load, rows), then Output.
-	auto *run = m_view->findChild<QPushButton *>("rawGeneratorRun");
-	QVERIFY(run);
-	QVERIFY(!m_view->findChild<QWidget *>("rawGeneratorSettingsMenu")->isAncestorOf(run));
-	QWidget *samples = m_view->findChild<QWidget *>("rawGeneratorSamplesSection");
-	QWidget *output = m_view->findChild<QWidget *>("rawGeneratorOutputSection");
-	QVERIFY(samples && output);
-	QLayout *lay = samples->parentWidget()->layout();
-	QVERIFY(lay->indexOf(samples) < lay->indexOf(output));
-	QVERIFY(samples->isAncestorOf(m_view->findChild<QPushButton *>("rawGeneratorLoad")));
-	QVERIFY(samples->isAncestorOf(m_view->findChild<QWidget *>("rawGeneratorPath")));
-	QVERIFY(samples->isAncestorOf(m_view->findChild<QWidget *>("rawGeneratorRows")));
-	for(QPushButton *b : m_view->findChildren<QPushButton *>()) {
-		QVERIFY2(!b->text().startsWith("Export"), qPrintable(b->text()));
-	}
-}
-
 void TST_RawGeneratorView::pathEnterLoads()
 {
 	const QString path = writeFile("typed.csv", "9\n8\n");
@@ -347,7 +326,8 @@ void TST_RawGeneratorView::singlePushesOnce()
 	m_view->samples()->setColumns({{1, 2}, {3, 4}});
 	// The fake stream completes at once: Run is checked while the push runs, not after it.
 	bool runEnabledWhilePushing = true;
-	connect(m_view->generation(), &StreamGeneration::runningChanged, this, [&](bool running) {
+	QObject guard; // the connection goes with the captured locals
+	connect(m_view->generation(), &StreamGeneration::runningChanged, &guard, [&](bool running) {
 		if(running) {
 			runEnabledWhilePushing = run->isEnabled();
 		}

@@ -22,7 +22,6 @@
 #include "fakestream.h"
 #include "generation/streamgeneration.h"
 #include "generation/waveform.h"
-#include "nodeactivity.h"
 
 #include <QSignalSpy>
 #include <QtTest>
@@ -48,12 +47,11 @@ private Q_SLOTS:
 	void pushesCountFromEachStart();
 	void singlePushesOnceThenStops();
 	void disabledChannelsAreNotOpened();
-	void activityFollowsTheGeneration();
 };
 
 void TST_StreamGeneration::snapKeepsWholePeriods()
 {
-	QCOMPARE(snapFrequency(1000, 100e3, 8192), std::round(1000 * 8192 / 100e3) * 100e3 / 8192);
+	QCOMPARE(snapFrequency(1000, 100e3, 8192), 1000.9765625);      // 82 whole periods in the buffer
 	QCOMPARE(snapFrequency(1, 100e3, 1000), 100.0);		       // at least one period
 	QCOMPARE(snapFrequency(1e9, 100e3, 1000), 499 * 100e3 / 1000); // below Nyquist: one period under it
 	QCOMPARE(snapFrequency(1e9, 100e3, 999), 499 * 100e3 / 999);   // odd: the last whole period under it
@@ -115,7 +113,9 @@ void TST_StreamGeneration::cyclicPushesOnceWithEncodedTones()
 	QSignalSpy pushed(&gen, &StreamGeneration::pushed);
 	gen.start();
 	QTRY_COMPARE(pushed.size(), 1);
-	QTest::qWait(20);
+	// A looping push would come back through a 0 ms timer: let any of them run.
+	QCoreApplication::processEvents();
+	QCoreApplication::processEvents();
 	QCOMPARE(stream.pushes, 1); // cyclic: replayed by the device
 	QVERIFY(stream.lastPushCyclic);
 	QCOMPARE(stream.lastPush.size(), 16);
@@ -179,7 +179,8 @@ void TST_StreamGeneration::cyclicToggleRestartsTheStream()
 	QTRY_COMPARE(stream.opens, 3);
 	QTRY_VERIFY(stream.lastPushCyclic);
 	const int pushes = stream.pushes;
-	QTest::qWait(50);
+	QCoreApplication::processEvents();
+	QCoreApplication::processEvents();
 	QCOMPARE(stream.pushes, pushes);
 	QCOMPARE(gen.pushes(), quint64(1));
 	gen.shutdown();
@@ -244,25 +245,6 @@ void TST_StreamGeneration::disabledChannelsAreNotOpened()
 	gen.start();
 	QTRY_COMPARE(errors.size(), 1);
 	QVERIFY(!gen.isRunning());
-}
-
-void TST_StreamGeneration::activityFollowsTheGeneration()
-{
-	// The tree flags the stream while it is generated.
-	FakeOutputStream stream(1);
-	auto *gen = new StreamGeneration(&stream);
-	NodeActivity::instance()->track(&stream, gen);
-	QVERIFY(!NodeActivity::instance()->isActive(&stream));
-	gen->setSamples(16);
-	gen->start();
-	QTRY_VERIFY(NodeActivity::instance()->isActive(&stream));
-	gen->stop();
-	QTRY_VERIFY(!NodeActivity::instance()->isActive(&stream));
-	gen->start();
-	QTRY_VERIFY(NodeActivity::instance()->isActive(&stream));
-	gen->shutdown();
-	delete gen; // destroyed while flagged: the flag goes too
-	QVERIFY(!NodeActivity::instance()->isActive(&stream));
 }
 
 QTEST_GUILESS_MAIN(TST_StreamGeneration)

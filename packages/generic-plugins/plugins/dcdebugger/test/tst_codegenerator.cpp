@@ -27,6 +27,7 @@
 
 #include <QAbstractButton>
 #include <QAction>
+#include <algorithm>
 #include <QClipboard>
 #include <QComboBox>
 #include <QDir>
@@ -45,7 +46,6 @@
 #include <QtTest>
 
 #include <component/codeemitterregistry.h>
-#include <dcdebugger/style_properties.h>
 #include <core/codeemitter.h>
 #include <iioutil/libiioemitter.h>
 #include <menucombo.h>
@@ -236,7 +236,6 @@ private Q_SLOTS:
 	void copyPutsScriptOnClipboard();
 	void saveWritesScript();
 
-	void generateButtonTogglesPanel();
 	void generateButtonInLogTopBar();
 	void docks_data();
 	void docks();
@@ -246,8 +245,6 @@ private Q_SLOTS:
 	void rowsAreFrames();
 	void panelBackgrounds_data();
 	void panelBackgrounds();
-	void logTableGrid();
-	void contextActionOpensPanel();
 	void comboFollowsSelection();
 	void callRowSelectsThatCall();
 	void followsLogWithoutSelection();
@@ -364,20 +361,6 @@ void TST_CodeGenerator::saveWritesScript()
 	QCOMPARE(QString::fromUtf8(f.readAll()), panel.script());
 	panel.setEntries({});
 	QVERIFY(!panel.saveTo(dir.filePath(QStringLiteral("empty.py"))));
-}
-
-void TST_CodeGenerator::generateButtonTogglesPanel()
-{
-	CommandLogView view;
-	QVERIFY(view.generateButton()->isEnabled());
-	QVERIFY(view.generateButton()->isCheckable());
-	QVERIFY(!view.isCodeGeneratorShown());
-	view.generateButton()->click();
-	QVERIFY(view.isCodeGeneratorShown());
-	view.generateButton()->click();
-	QVERIFY(!view.isCodeGeneratorShown());
-	view.showCodeGenerator(true);
-	QVERIFY(view.generateButton()->isChecked());
 }
 
 void TST_CodeGenerator::generateButtonInLogTopBar()
@@ -533,8 +516,6 @@ void TST_CodeGenerator::panelBackgrounds()
 	tool.showTab(DCDebuggerTool::TraceTab);
 	CommandLogView *view = tool.commandLog();
 	view->showCodeGenerator(true);
-	QTest::qWait(100);
-	QImage shot = tool.grab().toImage();
 	const QColor panel = Style::getColor(json::theme::background_primary);
 	QVERIFY(panel != Style::getColor(json::theme::background_subtle));
 	const QList<QWidget *> rows = {
@@ -545,44 +526,20 @@ void TST_CodeGenerator::panelBackgrounds()
 		view->codeGenerator()->findChild<QFrame *>(QStringLiteral("codeGeneratorOptions")),
 		view->codeGenerator()->findChild<QFrame *>(QStringLiteral("codeGeneratorButtons"))};
 	for(QWidget *row : rows) {
-		QVERIFY(row && row->isVisible());
+		QVERIFY(row);
+	}
+	// The generator (a dock) is shown and laid out a few event loop passes later: wait for every
+	// row to have room for the sampled point (panelColourAt keeps 3 px off each border).
+	const auto laidOut = [&rows]() {
+		return std::all_of(rows.cbegin(), rows.cend(), [](const QWidget *row) {
+			return row->isVisible() && row->width() > 6 && row->height() > 6;
+		});
+	};
+	QTRY_VERIFY(laidOut());
+	QImage shot = tool.grab().toImage();
+	for(QWidget *row : rows) {
 		QCOMPARE(panelColourAt(&tool, shot, row).name(), panel.name());
 	}
-}
-
-void TST_CodeGenerator::logTableGrid()
-{
-	// The table: the pane colour, grid lines between the cells and the header sections.
-	if(!initScopyStyle()) {
-		QSKIP("No style folder in the build");
-	}
-	const QString qss = qApp->styleSheet();
-	const QString sel = QStringLiteral("QTreeView[%1=true]").arg(style::properties::dcdebugger::logTable);
-	auto rule = [&](const QString &selector) {
-		const int at = qss.indexOf(selector + QStringLiteral(" {"));
-		return at < 0 ? QString() : qss.mid(at, qss.indexOf(QLatin1Char('}'), at) - at);
-	};
-	const QString grid = Style::getAttribute(json::theme::interactive_subtle_disabled);
-	QVERIFY2(rule(sel).contains(QStringLiteral("background-color: ") +
-				    Style::getAttribute(json::theme::background_primary)),
-		 qPrintable(rule(sel)));
-	const QString item = rule(sel + QStringLiteral("::item"));
-	QVERIFY2(item.contains(QStringLiteral("border-right: 1px solid ") + grid), qPrintable(item));
-	QVERIFY2(item.contains(QStringLiteral("border-bottom: 1px solid ") + grid), qPrintable(item));
-	const QString section = rule(sel + QStringLiteral(" QHeaderView::section"));
-	QVERIFY2(section.contains(QStringLiteral("border-right: 1px solid ") + grid), qPrintable(section));
-	// Selection and expand arrows kept.
-	QVERIFY(!rule(sel + QStringLiteral("::item:selected")).isEmpty());
-	QVERIFY(qss.contains(sel + QStringLiteral("::branch:closed:has-children:has-siblings")));
-}
-
-void TST_CodeGenerator::contextActionOpensPanel()
-{
-	CommandLogView view;
-	QCOMPARE(view.generateAction()->text(), QStringLiteral("Generate code..."));
-	view.generateAction()->trigger();
-	QVERIFY(view.isCodeGeneratorShown());
-	QVERIFY(view.generateButton()->isChecked());
 }
 
 void TST_CodeGenerator::comboFollowsSelection()

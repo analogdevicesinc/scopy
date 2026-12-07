@@ -32,6 +32,7 @@
 #include "core/pooledcmdexecutor.h"
 
 #include <QPointer>
+#include <algorithm>
 #include <atomic>
 #include <QSemaphore>
 #include <QSignalSpy>
@@ -634,7 +635,13 @@ void TstComponentController::lostConnectionFailsFast()
 		gate.release();
 	}
 	QTRY_COMPARE(b->destroyed.load(), 1);
-	QTRY_COMPARE(viewClosed.count(), 1); // destroy() runs before the view leaves closingViews
+	// Only this URI: a late viewClosed of the previous test's view may still land in the spy.
+	const auto closedHere = [&viewClosed]() {
+		return int(std::count_if(viewClosed.cbegin(), viewClosed.cend(), [](const QList<QVariant> &args) {
+			return args.at(0).toString() == QStringLiteral("fake:lost");
+		}));
+	};
+	QTRY_COMPARE(closedHere(), 1); // destroy() runs before the view leaves closingViews
 	QVERIFY(running.ran);
 	QVERIFY(!queued.ran);
 	QVERIFY(!late.ran);

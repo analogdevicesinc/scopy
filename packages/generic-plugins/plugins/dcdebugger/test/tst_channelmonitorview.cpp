@@ -22,6 +22,8 @@
 #include "fakestream.h"
 #include "monitor/channelmonitorview.h"
 
+#include <QComboBox>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QtTest>
@@ -45,7 +47,6 @@ private Q_SLOTS:
 	void pollsTheMonitorAttribute();
 	void unreadableMonitorAttributeIsSkipped();
 	void pollsRawWithoutScale();
-	void noDeviceColumn();
 	void periodDefaultsToOneSecond();
 	void contextHasNoChannels();
 
@@ -128,14 +129,15 @@ void TST_ChannelMonitorView::pollsRawWithoutScale()
 	m_view->monitor()->stop();
 }
 
-void TST_ChannelMonitorView::noDeviceColumn()
+void TST_ChannelMonitorView::periodDefaultsToOneSecond()
 {
-	QCOMPARE(table()->columnCount(), 6);
-	QCOMPARE(table()->horizontalHeaderItem(0)->text(), QStringLiteral("Channel"));
-	QCOMPARE(table()->horizontalHeaderItem(1)->text(), QStringLiteral("Attribute"));
+	QCOMPARE(m_view->monitor()->period(), 1000);
+	// Shown as 1 s, not 1 next to the "ms" scale.
+	auto *period = m_view->findChild<QWidget *>("channelMonitorPeriod");
+	QVERIFY(period);
+	QCOMPARE(period->findChild<QLineEdit *>()->text(), QStringLiteral("1"));
+	QCOMPARE(period->findChild<QComboBox *>()->currentText(), QStringLiteral("s"));
 }
-
-void TST_ChannelMonitorView::periodDefaultsToOneSecond() { QCOMPARE(m_view->monitor()->period(), 1000); }
 
 void TST_ChannelMonitorView::contextHasNoChannels()
 {

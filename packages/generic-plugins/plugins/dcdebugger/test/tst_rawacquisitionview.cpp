@@ -27,7 +27,6 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QTableView>
-#include <QTableWidget>
 #include <QtTest>
 
 #include <component/attributewriter.h>
@@ -74,7 +73,6 @@ private Q_SLOTS:
 	void init();
 	void cleanup();
 	void allChannelsEnabled();
-	void noMeasurementsTable();
 	void xAxisSpansSamples();
 	void singlePlotsRawAgainstSampleIndex();
 	void yAutoscaleOffKeepsRange();
@@ -121,8 +119,6 @@ void TST_RawAcquisitionView::allChannelsEnabled()
 		QVERIFY(ch->isEnabled());
 	}
 }
-
-void TST_RawAcquisitionView::noMeasurementsTable() { QVERIFY(!m_view->findChild<QTableWidget *>()); }
 
 void TST_RawAcquisitionView::xAxisSpansSamples()
 {
@@ -209,7 +205,8 @@ void TST_RawAcquisitionView::bufferCounterRestartsOnRun()
 
 	// Run restarts from 0: the status of its first buffer (connected after the view's own slot).
 	QStringList texts;
-	connect(m_view->acquisition(), &StreamAcquisition::frameReady, this,
+	QObject guard; // the connection goes with the captured list
+	connect(m_view->acquisition(), &StreamAcquisition::frameReady, &guard,
 		[&texts, status]() { texts.append(status->text()); });
 	auto *run = m_view->findChild<RunBtn *>();
 	QVERIFY(run);

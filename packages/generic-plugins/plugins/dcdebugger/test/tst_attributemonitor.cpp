@@ -99,9 +99,9 @@ void TST_AttributeMonitor::historyIsTrimmed()
 	mon.setPeriod(5);
 	mon.setHistory(0.1);
 	mon.start();
-	QTest::qWait(400);
+	// Polled past the window: the first samples have been dropped.
+	QTRY_VERIFY(!mon.samples("a").isEmpty() && mon.samples("a").first().x() > 0.1);
 	const QVector<QPointF> s = mon.samples("a");
-	QVERIFY(!s.isEmpty());
 	QVERIFY(s.last().x() - s.first().x() <= 0.1 + 0.02);
 }
 

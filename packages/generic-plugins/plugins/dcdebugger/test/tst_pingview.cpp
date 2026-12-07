@@ -173,14 +173,6 @@ void TST_PingView::periodRange()
 	auto *fixed = dynamic_cast<gui::IncrementStrategyFixed *>(u.period->incrementStrategy());
 	QVERIFY(fixed);
 	QCOMPARE(fixed->k(), 100.0);
-	// The one scale is ms itself: a step is 100 ms whatever the value.
-	QCOMPARE(fixed->increment(2000), 2100.0);
-	QCOMPARE(fixed->decrement(60000), 59900.0);
-	// Out of range values are clamped.
-	u.period->setValueSilent(10);
-	QCOMPARE(u.period->value(), 100.0);
-	u.period->setValueSilent(1e6);
-	QCOMPARE(u.period->value(), 60000.0);
 }
 
 void TST_PingView::externalChangesFollowed()

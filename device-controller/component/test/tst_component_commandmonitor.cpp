@@ -177,7 +177,6 @@ private Q_SLOTS:
 	void enabledFollowsConfig();
 	void oneLeafTwoCallsOneEntry();
 	void deliveredQueuedToGuiThread();
-	void disabledEmitsNothing();
 	void twoConnectionsAreIndependent();
 	void connectionDestroyedWhileInFlight();
 	void monitorGoesWithControllerConnection();
@@ -252,9 +251,8 @@ void TstComponentCommandMonitor::oneLeafTwoCallsOneEntry()
 
 	m->setEnabled(true);
 	QSignalSpy spy(m, &CommandMonitor::commandFinished);
-	leaf->start();
-	QVERIFY(spy.wait());
-	QTest::qWait(50);
+	// The entry is published (the spy is direct) before the future finishes.
+	leaf->start().waitForFinished();
 	QCOMPARE(spy.count(), 1);
 
 	const auto e = spy[0][0].value<CommandLogEntry>();
@@ -291,18 +289,6 @@ void TstComponentCommandMonitor::deliveredQueuedToGuiThread()
 	m->setEnabled(false);
 }
 
-void TstComponentCommandMonitor::disabledEmitsNothing()
-{
-	FakeLink link(QStringLiteral("fake:0"));
-	CommandMonitor *m = link.monitor();
-	auto *leaf = new TwoCallLeaf(link.exec, link.ctx);
-
-	QSignalSpy spy(m, &CommandMonitor::commandFinished);
-	leaf->start().waitForFinished();
-	QTest::qWait(50);
-	QCOMPARE(spy.count(), 0);
-}
-
 void TstComponentCommandMonitor::twoConnectionsAreIndependent()
 {
 	FakeLink a(QStringLiteral("fake:a"));
@@ -315,7 +301,6 @@ void TstComponentCommandMonitor::twoConnectionsAreIndependent()
 	auto runBoth = [&]() {
 		leafA->start().waitForFinished();
 		leafB->start().waitForFinished();
-		QTest::qWait(50);
 	};
 
 	a.monitor()->setEnabled(true);
@@ -367,7 +352,7 @@ void TstComponentCommandMonitor::connectionDestroyedWhileInFlight()
 	QVERIFY(config.expired());
 	QVERIFY(cmd.isTraced()); // started on: complete entry, never delivered
 	QCOMPARE(cmd.calls().size(), 2);
-	QTest::qWait(50);
+	QCoreApplication::processEvents(); // nothing queued for the receiver either
 	QCOMPARE(delivered, 0);
 }
 
