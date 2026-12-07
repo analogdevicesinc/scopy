@@ -26,6 +26,7 @@
 #include <QPushButton>
 #include <algorithm>
 
+#include <dcdebugger/style_properties.h>
 #include <style.h>
 
 using namespace scopy;
@@ -85,6 +86,7 @@ void BitToggleGrid::rebuild()
 		btn->setFixedWidth(28);
 		btn->setToolTip(QStringLiteral("bit %1").arg(bit));
 		Style::setStyle(btn, style::properties::button::basicButton);
+		Style::setStyle(btn, style::properties::dcdebugger::compactButton);
 		connect(btn, &QPushButton::toggled, this, [this, bit](bool on) {
 			const uint32_t b = 1u << bit;
 			m_value = on ? (m_value | b) : (m_value & ~b);

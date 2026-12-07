@@ -24,6 +24,7 @@
 #include <QHBoxLayout>
 #include <QPushButton>
 
+#include <dcdebugger/style_properties.h>
 #include <style.h>
 
 using namespace scopy;
@@ -39,6 +40,7 @@ PathTitle::PathTitle(const QList<Segment> &segments, QWidget *parent)
 		auto *btn = new QPushButton(s.first, this);
 		btn->setToolTip(s.first);
 		Style::setStyle(btn, style::properties::button::borderButton);
+		Style::setStyle(btn, style::properties::dcdebugger::compactButton);
 		btn->setFixedHeight(buttonHeight());
 		QPointer<QObject> node = s.second;
 		connect(btn, &QPushButton::clicked, this, [this, node]() {
