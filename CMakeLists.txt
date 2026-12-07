@@ -418,8 +418,9 @@ if(QT_VERSION_MAJOR EQUAL 6)
 		# points at the app cache dir and Helpers.java fills from the APK assets on first run. So those three
 		# trees have to ship as assets.
 		#
-		# The packages/ tree is copied complete, plugin .so files included: PkgManager discovers plugins by
-		# listing <pkg>/plugins/ and the manifest does not name them, and those extracted copies are what
+		# packages/ is staged with the files the desktop install rules ship, plugin .so files included (the
+		# build tree shares that dir, so a plain copy would drag in object files): PkgManager discovers plugins
+		# by listing <pkg>/plugins/ and the manifest does not name them, and those extracted copies are what
 		# PluginManager dlopen's. lib/<abi>/ carries no plugin at all, only the libraries the plugins link
 		# against - which is why QT_ANDROID_EXTRA_LIBS above has to name the ones nothing else pulls in.
 		add_custom_target(
@@ -430,8 +431,10 @@ if(QT_VERSION_MAJOR EQUAL 6)
 				${SCOPY_ANDROID_PACKAGE_DIR}/assets/style
 			COMMAND ${CMAKE_COMMAND} -E copy_directory ${SCOPY_TRANSLATION_BUILD_PATH}
 				${SCOPY_ANDROID_PACKAGE_DIR}/assets/translations
-			COMMAND ${CMAKE_COMMAND} -E copy_directory ${SCOPY_PACKAGE_BUILD_PATH}
-				${SCOPY_ANDROID_PACKAGE_DIR}/assets/packages
+			COMMAND
+				${CMAKE_COMMAND} -DPACKAGES_SRC=${SCOPY_PACKAGE_BUILD_PATH}
+				-DPACKAGES_DST=${SCOPY_ANDROID_PACKAGE_DIR}/assets/packages -P
+				${CMAKE_CURRENT_SOURCE_DIR}/cmake/Modules/ScopyAndroidPackages.cmake
 			COMMENT "Staging Android package source dir and data assets"
 		)
 		# Plugins are loaded at runtime, so nothing links them and the build system has no reason to finish them

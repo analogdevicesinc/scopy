@@ -7,8 +7,8 @@
 #
 # Builds only what the slim Scopy build actually links. M2K is force-disabled in
 # packages/CMakeLists.txt and ENABLE_PLUGIN_ADC defaults OFF (which skips
-# gr-util), so gnuradio, volk, genalyzer, boost, matio, libsigrokdecode, glib and
-# python are all out of scope. libserialport IS built: iioscantask.cpp includes
+# gr-util), so gnuradio, volk, boost, matio, libsigrokdecode, glib and python are
+# all out of scope. libserialport IS built: iioscantask.cpp includes
 # libserialport.h and calls sp_* unconditionally, so Scopy cannot build without it.
 
 SRC_SCRIPT=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
@@ -49,7 +49,7 @@ build_with_configure() {
 	INSTALL=$1
 	[ -z $INSTALL ] && INSTALL=ON
 	set_configure_opts
-	./autogen.sh
+	if [ -x ./autogen.sh ]; then ./autogen.sh; fi
 	./configure "${CONFIG_OPTS[@]}" $CURRENT_BUILD_CONFIG_OPTS
 	make $JOBS "${CURRENT_BUILD_MAKE_ARGS[@]}"
 	[ "$INSTALL" == "ON" ] && make install "${CURRENT_BUILD_MAKE_ARGS[@]}"
@@ -97,11 +97,21 @@ clone() {
 	[ -d 'libad9361' ]	|| git clone --recursive https://github.com/analogdevicesinc/libad9361-iio.git -b $LIBAD9361_BRANCH libad9361
 	[ -d 'libad9361-v0' ]	|| git clone --recursive https://github.com/analogdevicesinc/libad9361-iio.git -b $LIBAD9361_V0_BRANCH libad9361-v0
 	[ -d 'libad9166' ]	|| git clone --recursive https://github.com/analogdevicesinc/libad9166-iio.git -b $LIBAD9166_BRANCH libad9166
+	[ -d 'libm2k' ]		|| git clone --recursive https://github.com/analogdevicesinc/libm2k.git -b $LIBM2K_BRANCH libm2k
+	[ -d 'libm2k-v0' ]	|| git clone --recursive https://github.com/analogdevicesinc/libm2k.git -b $LIBM2K_V0_BRANCH libm2k-v0
 	[ -d 'qwt' ]		|| git clone --recursive https://github.com/cseci/qwt.git -b $QWT_BRANCH qwt
 	[ -d 'extra-cmake-modules' ] || git clone --recursive https://github.com/KDE/extra-cmake-modules.git -b $ECM_BRANCH extra-cmake-modules
 	[ -d 'karchive' ]	|| git clone --recursive https://github.com/KDE/karchive.git -b $KARCHIVE_BRANCH karchive
 	[ -d 'qcoro' ]		|| git clone --recursive https://github.com/qcoro/qcoro.git -b $QCORO_BRANCH qcoro
 	[ -d 'KDDockWidgets' ]	|| git clone --recursive https://github.com/KDAB/KDDockWidgets.git -b $KDDOCK_BRANCH KDDockWidgets
+	[ -d 'genalyzer' ]	|| git clone --recursive https://github.com/analogdevicesinc/genalyzer.git -b $GENALYZER_BRANCH genalyzer
+	if [ ! -d 'fftw' ]; then
+		wget -q http://swdownloads.analog.com/cse/scopydeps/fftw-$FFTW_VERSION.tar.gz -O fftw.tar.gz
+		echo "$FFTW_SHA256  fftw.tar.gz" | sha256sum -c -
+		tar xzf fftw.tar.gz
+		mv fftw-$FFTW_VERSION fftw
+		rm fftw.tar.gz
+	fi
 	popd
 }
 
@@ -223,6 +233,36 @@ build_libad9166() {
 	popd
 }
 
+build_libm2k() {
+	echo "### Building libm2k - $LIBM2K_BRANCH"
+	pushd $STAGING_AREA_SRC/libm2k
+	CURRENT_BUILD_CMAKE_OPTS="\
+		-DENABLE_PYTHON=OFF \
+		-DENABLE_CSHARP=OFF \
+		-DBUILD_EXAMPLES=OFF \
+		-DENABLE_TOOLS=OFF \
+		-DINSTALL_UDEV_RULES=OFF \
+		"
+	build_with_cmake $1
+	popd
+}
+
+build_libm2k_v0() {
+	echo "### Building libm2k - $LIBM2K_V0_BRANCH (prefix $LIBIIO_V0_PREFIX)"
+	pushd $STAGING_AREA_SRC/libm2k-v0
+	CURRENT_BUILD_CMAKE_OPTS="\
+		-DENABLE_PYTHON=OFF \
+		-DENABLE_CSHARP=OFF \
+		-DBUILD_EXAMPLES=OFF \
+		-DENABLE_TOOLS=OFF \
+		-DINSTALL_UDEV_RULES=OFF \
+		-DIIO_LIBRARIES=$LIBIIO_V0_PREFIX/lib/libiio.so \
+		-DIIO_INCLUDE_DIRS=$LIBIIO_V0_PREFIX/include \
+		"
+	build_with_cmake_v0 $1
+	popd
+}
+
 build_qwt() {
 	echo "### Building qwt - $QWT_BRANCH (as qwt_scopy_$ABI)"
 	pushd $STAGING_AREA_SRC/qwt
@@ -260,6 +300,31 @@ build_qwt() {
 		cp -r $STAGING_AREA_DEPS/usr/local/* $STAGING_AREA_DEPS/
 		rm -rf $STAGING_AREA_DEPS/libs $STAGING_AREA_DEPS/usr
 	fi
+	popd
+}
+
+build_fftw() {
+	echo "### Building fftw - $FFTW_VERSION"
+	pushd $STAGING_AREA_SRC/fftw
+	make distclean > /dev/null 2>&1 || true
+	CURRENT_BUILD_CONFIG_OPTS="\
+		--enable-shared \
+		--disable-static \
+		--disable-fortran \
+		--disable-doc \
+		"
+	CURRENT_BUILD_MAKE_ARGS=("libfftw3_la_LDFLAGS=-avoid-version")
+	build_with_configure $1
+	popd
+}
+
+build_genalyzer() {
+	echo "### Building genalyzer - $GENALYZER_BRANCH"
+	pushd $STAGING_AREA_SRC/genalyzer
+	CURRENT_BUILD_CMAKE_OPTS="\
+		-DBUILD_SHARED_LIBS=ON \
+		"
+	build_with_cmake $1
 	popd
 }
 
@@ -327,10 +392,14 @@ build_deps() {
 	build_zstd ON
 	build_libiio ON
 	build_libad9361 ON
+	build_libm2k ON
 	build_libiio_v0 ON
 	build_libad9361_v0 ON
 	build_libad9166 ON
+	build_libm2k_v0 ON
 	build_qwt ON
+	build_fftw ON
+	build_genalyzer ON
 	build_ecm ON
 	build_karchive ON
 	build_qcoro ON
@@ -380,7 +449,7 @@ verify_deps() {
 # The APK holds one libiio.so, so a v0 build swaps in the v0 prefix's libiio (and libad9361).
 collect_extra_libs() {
 	if [ "$SCOPY_LIBIIO_VERSION" == "0" ]; then
-		{ find $STAGING_AREA_DEPS/lib -maxdepth 1 -name 'lib*.so' -not -name 'libiio.so' -not -name 'libad9361.so'
+		{ find $STAGING_AREA_DEPS/lib -maxdepth 1 -name 'lib*.so' -not -name 'libiio.so' -not -name 'libad9361.so' -not -name 'libm2k.so'
 		  find $LIBIIO_V0_PREFIX/lib -maxdepth 1 -name 'lib*.so'; } | sort | paste -sd';' -
 	else
 		find $STAGING_AREA_DEPS/lib -maxdepth 1 -name 'lib*.so' | sort | paste -sd';' -
@@ -466,6 +535,7 @@ build_scopy() {
 		opts+=(
 			-DIIO_INCLUDE_DIRS="$LIBIIO_V0_PREFIX/include"
 			-DIIO_LIBRARIES="$LIBIIO_V0_PREFIX/lib/libiio.so"
+			-Dlibm2k_DIR="$LIBIIO_V0_PREFIX/lib/cmake/libm2k"
 			-DCMAKE_PREFIX_PATH="$LIBIIO_V0_PREFIX;$STAGING_AREA_DEPS"
 			-DCMAKE_FIND_ROOT_PATH="$LIBIIO_V0_PREFIX;$STAGING_AREA_DEPS"
 			-DQT_NO_COLLECT_IMPORTED_TARGET_APK_DEPS=ON
