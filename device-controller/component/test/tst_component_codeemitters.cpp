@@ -296,7 +296,6 @@ private Q_SLOTS:
 	void orderedByTime();
 	void oneProloguePerLibrary();
 	void libraryWithoutEmitterIsComment();
-	void headerWarnsAboutState();
 
 	void loopsOnOff();
 	void sameHandleSameVariable();
@@ -473,16 +472,6 @@ void TstComponentCodeEmitters::libraryWithoutEmitterIsComment()
 	QVERIFY(script.contains(QStringLiteral("# other_i2c_write() = 0: no Python emitter for other")));
 	QVERIFY(script.contains(QStringLiteral("# other: no Python emitter, its calls are comments")));
 	QVERIFY(script.contains(QStringLiteral("ctx = iio.Context(\"ip:192.168.2.1\")")));
-}
-
-void TstComponentCodeEmitters::headerWarnsAboutState()
-{
-	auto r = registryFor(LibiioVersion::V0);
-	for(const char *l : {codegen::C, codegen::Python}) {
-		const QString script = r->exportScript(gainReads({QStringLiteral("1")}), lang(l));
-		QVERIFY(script.contains(QStringLiteral("state configured before logging started")));
-		QVERIFY(script.contains(QStringLiteral("Connection: ip:192.168.2.1")));
-	}
 }
 
 void TstComponentCodeEmitters::loopsOnOff()

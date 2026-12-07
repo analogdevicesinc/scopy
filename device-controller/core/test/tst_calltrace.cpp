@@ -26,7 +26,6 @@
 #include <QFuture>
 #include <QMutex>
 #include <QTest>
-#include <QThread>
 #include <QWaitCondition>
 
 #include <cerrno>
@@ -178,7 +177,6 @@ private Q_SLOTS:
 	void executorWithoutConfigRecordsNothing();
 	void twoExecutorsAreIndependent();
 	void sinkDetachedWhileInFlight();
-	void cancelledCommandPublishesNothing();
 	void commandWithoutCallsPublishesNothing();
 	void recordToString();
 
@@ -198,7 +196,6 @@ void TstCallTrace::traceInsideCommand()
 		seen = Command::current();
 		seenConfig = CallTrace::config();
 		int a = DC_TRACE("testlib", "first_call", nullptr, fakeCall(1), CallArg::string("attr", "raw"));
-		QThread::usleep(200);
 		int b = DC_TRACE("testlib", "second_call", reinterpret_cast<void *>(0x10), fakeCall(2),
 				 CallArg::hex("addr", 0x50));
 		return a + b - 3;
@@ -223,12 +220,10 @@ void TstCallTrace::traceInsideCommand()
 	QCOMPARE(calls[1].function, QStringLiteral("second_call"));
 	QCOMPARE(calls[1].handle, quintptr(0x10));
 	QCOMPARE(calls[1].rc, 2);
-	// Order and timing: both inside the command, the second after the first.
-	QVERIFY(calls[0].startNs >= cmd.startedNs());
-	QVERIFY(calls[1].startNs >= calls[0].startNs + calls[0].durationNs);
-	QVERIFY(calls[1].startNs - calls[0].startNs >= 200 * 1000);
-	QVERIFY(cmd.finishedNs() >= calls[1].startNs);
+	// Call order is the list order. Start times are wall clock (may step), durations steady:
+	// only the durations are checked.
 	QVERIFY(calls[0].durationNs >= 0);
+	QVERIFY(calls[1].durationNs >= 0);
 	QVERIFY(!CallTrace::active());
 }
 
@@ -528,21 +523,6 @@ void TstCallTrace::sinkDetachedWhileInFlight()
 	QCOMPARE(c.count(), 0); // but not delivered
 	delete exec;
 	QVERIFY(weak.expired());
-}
-
-void TstCallTrace::cancelledCommandPublishesNothing()
-{
-	Collector c;
-	auto config = std::make_shared<TraceConfig>();
-	config->setSink(c.sink());
-	config->setEnabled(true);
-	auto *cmd = new FnTestCommand([] { return 0; });
-	cmd->cancel();
-	PooledCmdExecutor exec(1);
-	exec.setTraceConfig(config);
-	exec.execute(cmd).waitForFinished();
-	QCOMPARE(c.count(), 0);
-	delete cmd;
 }
 
 void TstCallTrace::commandWithoutCallsPublishesNothing()

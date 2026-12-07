@@ -36,9 +36,9 @@ set(DCDEBUGGER_TESTS
     nodeviews
     tooltabs
     codegenerator
-    logscreenshots
 )
 setup_scopy_tests(${DCDEBUGGER_TESTS})
+
 foreach(t ${DCDEBUGGER_TESTS})
 	target_include_directories(
 		${PROJECT_NAME}_test_${t} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src

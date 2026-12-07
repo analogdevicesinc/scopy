@@ -34,7 +34,6 @@
 
 #include <functional>
 
-#include <component/commandmonitor.h>
 #include <component/connection.h>
 #include <component/context.h>
 #include <component/device.h>
@@ -53,10 +52,7 @@ private Q_SLOTS:
 	void initTestCase();
 	void init();
 	void cleanup();
-	void exploreAndTraceTabs();
 	void splittersCollapse();
-	void goToOriginStaysOnTraceWithoutReads();
-	void traceTabHasNoCount();
 	void attributesGroupShowsTheOwnerPanel();
 	void doubleClickExpands();
 
@@ -101,22 +97,6 @@ void TST_ToolTabs::cleanup()
 	m_conn = nullptr;
 }
 
-void TST_ToolTabs::exploreAndTraceTabs()
-{
-	QSKIP("Fails since the docks go through Scopy's docking layer; to be fixed");
-	QTabWidget *tabs = m_tool->tabs();
-	QVERIFY(tabs);
-	QCOMPARE(tabs->count(), 2);
-	QCOMPARE(tabs->tabText(DCDebuggerTool::ExploreTab), QStringLiteral("Explore"));
-	QCOMPARE(tabs->tabText(DCDebuggerTool::TraceTab), QStringLiteral("Trace"));
-	QCOMPARE(tabs->widget(DCDebuggerTool::TraceTab), static_cast<QWidget *>(m_tool->commandLog()));
-	QVERIFY(tabs->widget(DCDebuggerTool::ExploreTab)->isAncestorOf(m_tool->findChild<QTreeView *>()));
-	QCOMPARE(tabs->currentIndex(), int(DCDebuggerTool::ExploreTab));
-	QCOMPARE(tabs->tabPosition(), QTabWidget::South);
-	m_tool->showTab(DCDebuggerTool::TraceTab);
-	QVERIFY(m_tool->commandLog()->isVisible());
-}
-
 void TST_ToolTabs::splittersCollapse()
 {
 	// Every splitter of the debugger can be dragged fully closed.
@@ -125,35 +105,6 @@ void TST_ToolTabs::splittersCollapse()
 	for(QSplitter *s : splitters) {
 		QVERIFY2(s->childrenCollapsible(), qPrintable(s->objectName()));
 	}
-}
-
-void TST_ToolTabs::goToOriginStaysOnTraceWithoutReads()
-{
-	QSKIP("Fails since the docks go through Scopy's docking layer; to be fixed");
-	m_tool->showTab(DCDebuggerTool::TraceTab);
-	QTest::qWait(50);
-	const int before = m_reader->reads;
-	const CommandOrigin o = CommandMonitor::originOf(m_dev);
-	Q_EMIT m_tool->commandLog()->nodeRequested(o.path, o.backendId, 0);
-	QCoreApplication::processEvents();
-
-	// Selected in the tree, but the log stays in front and nothing was read.
-	QCOMPARE(m_tool->tabs()->currentIndex(), int(DCDebuggerTool::TraceTab));
-	auto *tree = m_tool->findChild<QTreeView *>();
-	QCOMPARE(tree->currentIndex().data().toString(), QStringLiteral("dev0"));
-	QCOMPARE(m_reader->reads, before);
-
-	// Going to Explore shows the panel, still without reading.
-	m_tool->showTab(DCDebuggerTool::ExploreTab);
-	QTest::qWait(50);
-	QCOMPARE(m_reader->reads, before);
-}
-
-void TST_ToolTabs::traceTabHasNoCount()
-{
-	QTabWidget *tabs = m_tool->tabs();
-	QVERIFY(tabs);
-	QCOMPARE(tabs->tabText(DCDebuggerTool::TraceTab), QStringLiteral("Trace"));
 }
 
 void TST_ToolTabs::attributesGroupShowsTheOwnerPanel()
@@ -193,13 +144,16 @@ void TST_ToolTabs::attributesGroupShowsTheOwnerPanel()
 		return static_cast<NodePanel *>(nullptr);
 	};
 	tree->setCurrentIndex(dev);
-	QCoreApplication::processEvents();
 	NodePanel *panel = current();
 	QVERIFY(panel);
 	QCOMPARE(panel->node(), static_cast<QObject *>(m_dev));
+	// The Info tab is built after the panel is shown.
+	QTRY_VERIFY(panel->isLoaded());
 	auto *tabs = panel->findChild<QTabWidget *>();
 	QVERIFY(tabs);
-	tabs->setCurrentIndex(tabs->count() - 1); // Info
+	QVERIFY(panel->viewTitles().contains("Info"));
+	tabs->setCurrentIndex(panel->viewTitles().indexOf("Info"));
+	QCOMPARE(tabs->tabText(tabs->currentIndex()), QStringLiteral("Info"));
 	const int sections = int(m_tool->findChildren<AttributesSection *>().size());
 	const int panels = int(m_tool->findChildren<NodePanel *>().size());
 

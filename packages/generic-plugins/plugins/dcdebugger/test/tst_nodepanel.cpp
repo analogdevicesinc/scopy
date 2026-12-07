@@ -100,6 +100,10 @@ private:
 	}
 	void showTool();
 	void selectNode(QObject *node);
+	// Waits until the shown panel has built its views and editors: every read they trigger
+	// (the widgets' own, the policy's automatic one) has been issued by then.
+	void waitShownPanelLoaded();
+	NodePanel *shownPanel() const;
 	QObject *currentNode() const;
 	QTreeView *tree() const;
 
@@ -175,7 +179,23 @@ void TST_NodePanel::selectNode(QObject *node)
 	QVERIFY(idx.isValid());
 	tree()->scrollTo(idx);
 	tree()->setCurrentIndex(idx);
-	QTest::qWait(20);
+	waitShownPanelLoaded();
+}
+
+NodePanel *TST_NodePanel::shownPanel() const
+{
+	for(NodePanel *p : m_tool->findChildren<NodePanel *>()) {
+		if(p->isVisible()) {
+			return p;
+		}
+	}
+	return nullptr;
+}
+
+void TST_NodePanel::waitShownPanelLoaded()
+{
+	QTRY_VERIFY(shownPanel());
+	QTRY_VERIFY(shownPanel()->isLoaded());
 }
 
 QObject *TST_NodePanel::currentNode() const
@@ -371,7 +391,7 @@ void TST_NodePanel::editorsAreBuiltInSlicesWhileShown()
 void TST_NodePanel::hiddenSectionBuildsNothing()
 {
 	AttributesSection section("Attributes", {m_a, m_b});
-	QTest::qWait(20);
+	QCoreApplication::processEvents(); // the slice timer only starts when shown
 	QCOMPARE(section.count(), 0);
 	QCOMPARE(section.total(), 2);
 	QSignalSpy loaded(&section, &AttributesSection::loaded);
@@ -623,7 +643,7 @@ void TST_NodePanel::logNavigationDoesNotRead()
 	// new panel's widget reads (on its own), the policy adds nothing.
 	const CommandOrigin o = CommandMonitor::originOf(m_b);
 	Q_EMIT m_tool->commandLog()->nodeRequested(o.path, o.backendId, o.object);
-	QTest::qWait(50);
+	waitShownPanelLoaded();
 	QCOMPARE(currentNode(), m_b);
 	QCOMPARE(m_ra->reads, 0);
 	QCOMPARE(m_rb->reads, 1);
@@ -631,7 +651,7 @@ void TST_NodePanel::logNavigationDoesNotRead()
 	// The row of the device itself: its new panel's widgets read, nothing more.
 	const CommandOrigin d = CommandMonitor::originOf(m_dev);
 	Q_EMIT m_tool->commandLog()->nodeRequested(d.path, d.backendId, d.object);
-	QTest::qWait(50);
+	waitShownPanelLoaded();
 	QCOMPARE(currentNode(), m_dev);
 	QCOMPARE(m_ra->reads, 1);
 	QCOMPARE(m_rb->reads, 2);

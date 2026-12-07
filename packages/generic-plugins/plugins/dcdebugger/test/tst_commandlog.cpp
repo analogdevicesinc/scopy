@@ -519,7 +519,7 @@ void TST_CommandLog::twoMonitorsAreIndependent()
 	a.run();
 	b.run();
 	QTRY_COMPARE(viewA.model()->entryCount(), 1);
-	QTest::qWait(50);
+	QCoreApplication::processEvents(); // run() returns with the entry already posted
 	QCOMPARE(viewB.model()->entryCount(), 0);
 	QCOMPARE(viewA.model()->entryAt(0).uri, QStringLiteral("ip:a"));
 
@@ -532,7 +532,7 @@ void TST_CommandLog::twoMonitorsAreIndependent()
 	a.run();
 	b.run();
 	QTRY_COMPARE(viewB.model()->entryCount(), 1);
-	QTest::qWait(50);
+	QCoreApplication::processEvents(); // run() returns with the entry already posted
 	QCOMPARE(viewA.model()->entryCount(), 1);
 	QCOMPARE(viewB.model()->entryAt(0).uri, QStringLiteral("ip:b"));
 	b.monitor()->setEnabled(false);
@@ -580,7 +580,7 @@ void TST_CommandLog::disabledRecordsNothingAndKeepsEntries()
 
 	monitor->setEnabled(false);
 	link.run();
-	QTest::qWait(50);
+	QCoreApplication::processEvents();	 // run() returns with the entry already posted
 	QCOMPARE(view.model()->entryCount(), 1); // existing kept, no new
 
 	// Pause: the table is frozen, recording continues.
