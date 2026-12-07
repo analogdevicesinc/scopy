@@ -21,6 +21,8 @@
 
 #include "regmap_api.h"
 
+#include <cerrno>
+
 using namespace scopy::regmap;
 
 Q_LOGGING_CATEGORY(CAT_REGMAP_API, "RegMap_API")
@@ -34,9 +36,8 @@ RegMap_API::~RegMap_API() {}
 
 void RegMap_API::write(const QString &addr, const QString &val)
 {
-	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap) {
-		qWarning(CAT_REGMAP_API) << "No active device register map";
+	DeviceRegisterMap *devRegMap = requireRegMap(__func__);
+	if(!devRegMap || !requireHex(__func__, "address", addr) || !requireHex(__func__, "value", val)) {
 		return;
 	}
 	uint32_t address = Utils::convertQStringToUint32(addr);
@@ -46,15 +47,18 @@ void RegMap_API::write(const QString &addr, const QString &val)
 
 void RegMap_API::writeBitField(const QString &addr, const QString &val)
 {
-	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap) {
-		qWarning(CAT_REGMAP_API) << "No active device register map";
+	DeviceRegisterMap *devRegMap = requireRegMap(__func__);
+	if(!devRegMap || !requireHex(__func__, "address", addr) || !requireHex(__func__, "value", val)) {
 		return;
 	}
 	uint32_t address = Utils::convertQStringToUint32(addr);
 	devRegMap->registerController->registerChanged(address);
 	Q_EMIT devRegMap->registerDetailedWidget->bitFieldValueChanged(val);
-	write(addr, devRegMap->registerController->regValue->text());
+	const QString regVal = devRegMap->registerController->regValue->text();
+	if(!requireHex(__func__, "register value", regVal)) {
+		return;
+	}
+	write(addr, regVal);
 }
 
 QStringList RegMap_API::getAvailableDevicesName()
@@ -73,6 +77,13 @@ bool RegMap_API::setDevice(QString device)
 {
 	if(!m_regMapPlugin || !m_regMapPlugin->registerMapTool) {
 		qWarning(CAT_REGMAP_API) << "Register map tool not initialized";
+		return false;
+	}
+	// updateActiveRegisterMap() dereferences the entry it switches to.
+	if(!m_regMapPlugin->registerMapTool->deviceList ||
+	   !m_regMapPlugin->registerMapTool->deviceList->contains(device)) {
+		fail(__func__, ENOENT,
+		     QString("no register map '%1', see regmap.getAvailableDevicesName()").arg(device));
 		return false;
 	}
 	m_regMapPlugin->registerMapTool->updateActiveRegisterMap(device);
@@ -103,9 +114,9 @@ QList<QString> RegMap_API::search(QString searchParam)
 
 void RegMap_API::readInterval(QString startAddr, QString stopAddr)
 {
-	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap) {
-		qWarning(CAT_REGMAP_API) << "No active device register map";
+	DeviceRegisterMap *devRegMap = requireRegMap(__func__);
+	if(!devRegMap || !requireHex(__func__, "start address", startAddr) ||
+	   !requireHex(__func__, "stop address", stopAddr)) {
 		return;
 	}
 	uint32_t start = Utils::convertQStringToUint32(startAddr);
@@ -142,8 +153,11 @@ bool RegMap_API::isAutoreadEnabled()
 
 void RegMap_API::registerDump(const QString &filePath)
 {
-	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap || !devRegMap->registerMapValues) {
+	DeviceRegisterMap *devRegMap = requireRegMap(__func__);
+	if(!devRegMap) {
+		return;
+	}
+	if(!devRegMap->registerMapValues) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
 		return;
 	}
@@ -173,8 +187,11 @@ void RegMap_API::writeFromFile(const QString &filePath)
 
 QString RegMap_API::readRegister(const QString &addr)
 {
-	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap || !devRegMap->registerController || !devRegMap->registerController->regValue) {
+	DeviceRegisterMap *devRegMap = requireRegMap(__func__);
+	if(!devRegMap || !requireHex(__func__, "address", addr)) {
+		return "";
+	}
+	if(!devRegMap->registerController || !devRegMap->registerController->regValue) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
 		return "";
 	}
@@ -204,6 +221,27 @@ DeviceRegisterMap *RegMap_API::getActiveDevRegMap()
 		return nullptr;
 	}
 	return m_regMapPlugin->registerMapTool->deviceList->value(m_regMapPlugin->registerMapTool->activeRegisterMap);
+}
+
+DeviceRegisterMap *RegMap_API::requireRegMap(const QString &fn)
+{
+	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
+	if(!devRegMap) {
+		fail(fn, ENODEV, "no active register map, connect a device with a register map first");
+	}
+	return devRegMap;
+}
+
+// Utils::convertQStringToUint32() reads anything it cannot parse as 0, so an address typo would
+// write register 0. Checked before it, with the same base-16 parse.
+bool RegMap_API::requireHex(const QString &fn, const QString &what, const QString &text)
+{
+	bool ok = false;
+	text.toUInt(&ok, 16); // uint is 32 bits: rejects non-hex, negative and too-wide values alike
+	if(!ok) {
+		fail(fn, EINVAL, QString("%1 '%2' is not a 32-bit hex number").arg(what, text));
+	}
+	return ok;
 }
 
 QStringList RegMap_API::getRegisterInfo(const QString &addr)
