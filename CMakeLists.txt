@@ -91,7 +91,8 @@ qt_add_resources(SCOPY_RESOURCES ${WHATS_NEW_RESOURCES})
 
 include(ScopyAbout)
 configure_about(./resources/about)
-file(GLOB SCOPY_RESOURCE_FILES gui/res/resources.qrc resources/aboutpage.qrc)
+file(GLOB SCOPY_RESOURCE_FILES gui/res/resources.qrc)
+list(APPEND SCOPY_RESOURCE_FILES ${SCOPY_ABOUT_QRC})
 find_file(SCOPY_ICON_ICO icon.ico PATHS ${CMAKE_SOURCE_DIR}/gui/res)
 message(STATUS "SCOPY_RESOURCE_FILES: " ${SCOPY_RESOURCE_FILES})
 

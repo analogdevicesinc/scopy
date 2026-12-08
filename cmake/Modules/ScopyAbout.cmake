@@ -64,8 +64,8 @@ if(GIT_FOUND)
 
 endif()
 
-# Sets the build date, the CI info and the CI build-status text used by the about pages.
-# A macro, so the variables land in the calling function's scope.
+# Sets the build date, the CI info and the CI build-status text used by the about pages. A macro, so the variables land
+# in the calling function's scope.
 macro(scopy_about_build_vars)
 	string(TIMESTAMP TODAY "%Y-%m-%d")
 	string(TIMESTAMP NOW "%H:%M:%S")
@@ -128,8 +128,9 @@ function(configure_about ABOUT_RESOURCES_DIR)
 	endif()
 	# TODO: Pack these in a GLOB and run foreach
 
+	# The pages are generated into the build directory, so each build directory of one source tree packs its own
 	set(ABOUT_RESOURCES_DIR ${CMAKE_CURRENT_SOURCE_DIR}/${ABOUT_RESOURCES_DIR})
-	set(ABOUT_RESOURCES_TARGET_DIR ${CMAKE_CURRENT_SOURCE_DIR}/resources)
+	set(ABOUT_RESOURCES_TARGET_DIR ${CMAKE_BINARY_DIR}/resources/about)
 	configure_file(${ABOUT_RESOURCES_DIR}/buildinfo.html.cmakein ${ABOUT_RESOURCES_TARGET_DIR}/buildinfo.html)
 	configure_file(${ABOUT_RESOURCES_DIR}/scopy_osp.html.cmakein ${ABOUT_RESOURCES_TARGET_DIR}/scopy_osp.html)
 	configure_file(${ABOUT_RESOURCES_DIR}/credits.html.cmakein ${ABOUT_RESOURCES_TARGET_DIR}/credits.html)
@@ -142,17 +143,19 @@ function(configure_about ABOUT_RESOURCES_DIR)
 	    ${ABOUT_RESOURCES_TARGET_DIR}/credits.html
 	    ${ABOUT_RESOURCES_TARGET_DIR}/about.html
 	    ${ABOUT_RESOURCES_TARGET_DIR}/scopy_home.html
-	    ${ABOUT_RESOURCES_TARGET_DIR}/license.html
+	    ${CMAKE_SOURCE_DIR}/resources/license.html
 	)
 
+	# Absolute paths with an alias keep every page at :/<name>, wherever the file lives
 	set(ABOUT_HTML_QRC_SOURCES)
 	foreach(file ${ABOUT_HTML_SOURCES})
 		get_filename_component(file_name ${file} NAME)
-		set(ABOUT_HTML_QRC_SOURCES "${ABOUT_HTML_QRC_SOURCES}\n<file>${file_name}</file>")
+		set(ABOUT_HTML_QRC_SOURCES "${ABOUT_HTML_QRC_SOURCES}\n<file alias=\"${file_name}\">${file}</file>")
 	endforeach()
 
 	configure_file(${ABOUT_RESOURCES_DIR}/aboutpage.qrc.cmakein ${ABOUT_RESOURCES_TARGET_DIR}/aboutpage.qrc @ONLY)
 	message(STATUS "Built about page in - " ${ABOUT_RESOURCES_TARGET_DIR}/aboutpage.qrc)
+	set(SCOPY_ABOUT_QRC ${ABOUT_RESOURCES_TARGET_DIR}/aboutpage.qrc PARENT_SCOPE)
 
 endfunction()
 
@@ -217,9 +220,12 @@ function(configure_build_info)
 	endif()
 
 	configure_file(
-		${CMAKE_SOURCE_DIR}/resources/about/buildinfo.html.cmakein ${CMAKE_SOURCE_DIR}/resources/buildinfo.html
+		${CMAKE_SOURCE_DIR}/resources/about/buildinfo.html.cmakein
+		${CMAKE_BINARY_DIR}/resources/about/buildinfo.html
 	)
-	message(STATUS "Build info: Qt ${SCOPY_DEP_QT}, KDDockWidgets ${SCOPY_DEP_KDDOCKWIDGETS}, QCoro ${SCOPY_DEP_QCORO}, "
-		       "KArchive ${SCOPY_DEP_KARCHIVE}, libm2k ${SCOPY_DEP_LIBM2K}"
+	message(
+		STATUS
+			"Build info: Qt ${SCOPY_DEP_QT}, KDDockWidgets ${SCOPY_DEP_KDDOCKWIDGETS}, QCoro ${SCOPY_DEP_QCORO}, "
+			"KArchive ${SCOPY_DEP_KARCHIVE}, libm2k ${SCOPY_DEP_LIBM2K}"
 	)
 endfunction()
