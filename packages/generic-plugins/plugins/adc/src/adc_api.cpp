@@ -2508,7 +2508,6 @@ static QStringList toNames(const QVariant &v)
 
 QList<ADC_API::Setting> ADC_API::timeSettings()
 {
-	auto *ctrl = getTimeController();
 	return {
 		{"bufferSize", [=]() { return getTimeBufferSize(); },
 		 [=](const QVariant &v) { return setTimeBufferSize(v.toInt()); }},
@@ -2521,8 +2520,8 @@ QList<ADC_API::Setting> ADC_API::timeSettings()
 		{"xMode", [=]() { return getTimeXMode(); }, [=](const QVariant &v) { return setTimeXMode(v.toInt()); }},
 		{"sampleRate",
 		 [=]() {
-			 bool writable = ctrl && ctrl->m_timePlotSettingsComponent->m_sampleRateSpin->isEnabled();
-			 return writable ? getTimeSampleRate() : QVariant();
+			 bool overridden = getTimeXMode() == TimePlotManagerSettings::XMODE_OVERRIDE;
+			 return overridden ? getTimeSampleRate() : QVariant();
 		 },
 		 [=](const QVariant &v) { return setTimeSampleRate(v.toDouble()); }},
 		{"singleYMode", [=]() { return isTimeSingleYMode(); },
@@ -2619,7 +2618,6 @@ bool ADC_API::setEnabledTimeMeasurements(const QString &ch, const QStringList &e
 
 QList<ADC_API::Setting> ADC_API::freqSettings()
 {
-	auto *ctrl = getFreqController();
 	auto genalyzerParam = [=](int mode, std::function<QVariant()> get) {
 		return [=]() { return getGenalyzerMode() == mode ? get() : QVariant(); };
 	};
@@ -2631,8 +2629,8 @@ QList<ADC_API::Setting> ADC_API::freqSettings()
 		{"xMode", [=]() { return getFreqXMode(); }, [=](const QVariant &v) { return setFreqXMode(v.toInt()); }},
 		{"sampleRate",
 		 [=]() {
-			 bool writable = ctrl && ctrl->m_fftPlotSettingsComponent->m_sampleRateSpin->isEnabled();
-			 return writable ? getFreqSampleRate() : QVariant();
+			 bool overridden = getFreqXMode() == FFTPlotManagerSettings::XMODE_OVERRIDE;
+			 return overridden ? getFreqSampleRate() : QVariant();
 		 },
 		 [=](const QVariant &v) { return setFreqSampleRate(v.toDouble()); }},
 		{"frequencyOffset", [=]() { return getFreqOffset(); },
