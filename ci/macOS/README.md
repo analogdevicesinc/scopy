@@ -68,6 +68,8 @@ Changing either script or a pinned ref produces a new key, so the cache rebuilds
 
 ## Notes
 
+- Qt is installed with aqtinstall; the Qt and aqtinstall versions are set in `macos_config.sh`
+- Minimum supported macOS is 14.4 (Qt 6.12 requirement)
 - Only x86_64 architecture is currently supported
 - Apple Silicon (M1/M2) support is provided by [Rosetta](https://support.apple.com/en-us/102527)
 - All dependencies must be built with same architecture

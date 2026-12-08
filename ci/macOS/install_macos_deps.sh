@@ -51,7 +51,6 @@ restore_brew_kegs() {
 
 OS_VERSION=${1:-$(sw_vers -productVersion)}
 echo "MacOS version $OS_VERSION"
-MACOS_MAJOR=$(echo "$OS_VERSION" | cut -d '.' -f 1)
 
 # Qt6 via aqtinstall -- no Homebrew Qt package needed
 # ghr is deliberately absent: it was never invoked (releases use actions/upload-artifact)
@@ -110,44 +109,12 @@ install_packages() {
 }
 
 install_qt() {
-	echo "### Installing Qt 6.8.3 via aqtinstall"
-	pip3 install --break-system-packages aqtinstall
+	echo "### Installing Qt $QT_VERSION via aqtinstall $AQT_VERSION"
+	pip3 install --break-system-packages aqtinstall==$AQT_VERSION
 	# Use aqt directly (installed by pip3 in same bin dir) to avoid python3/pip3 interpreter mismatch
-	aqt install-qt --outputdir $QT_INSTALL_LOCATION mac desktop 6.8.3 clang_64 -m qt3d qtscxml
-}
-
-patch_qt_macos26() {
-	# Qt 6.8.3 predates Qt's AGL-removal fix (qtbase cdb33c3d, shipped 6.8.4+); AGL.framework is
-	# gone from the macOS 26 SDK. Strip every AGL link reference ("-framework AGL" and AGL.framework
-	# paths) across mkspecs, cmake modules/targets and framework .prl files so qmake and cmake link clean.
-	[ "$MACOS_MAJOR" -ge 26 ] || return 0
-	echo "### Patching Qt: removing AGL.framework references (dropped in macOS 26 SDK)"
-	# FindWrapOpenGL.cmake also find_library()s AGL, which still resolves to the host's
-	# /System/Library/Frameworks copy and becomes "-framework AGL" at link time. Drop the whole
-	# AGL block, matching upstream qtbase 93ff6e6af4.
-	sed -i '' \
-		-e '/find_library(WrapOpenGL_AGL/,/^ *endif()/d' \
-		-e '/if(NOT __opengl_agl_fw_path)/,/^ *endif()/d' \
-		-e '/__opengl_agl_fw_path})/d' \
-		"$QT/lib/cmake/Qt6/FindWrapOpenGL.cmake"
-	local f
-	for f in $(grep -rl "AGL" "$QT/mkspecs" "$QT/lib/cmake" 2>/dev/null; find "$QT/lib" -name "*.prl" 2>/dev/null); do
-		sed -i '' \
-			-e 's#-framework AGL##g' \
-			-e 's#-weak_framework AGL##g' \
-			-e 's#[^;" ]*/AGL\.framework/[^;" ]*##g' \
-			"$f" 2>/dev/null || true
-	done
-	echo "### Verifying no AGL link references remain:"
-	local leftover
-	leftover=$( { grep -rnw "AGL" "$QT/mkspecs" "$QT/lib/cmake" 2>/dev/null; \
-		find "$QT/lib" -name "*.prl" -exec grep -Hnw "AGL" {} + 2>/dev/null; } | grep -v ':[[:space:]]*#' || true)
-	if [ -n "$leftover" ]; then
-		echo "$leftover"
-		echo "ERROR: AGL references remain in Qt after patching"
-		exit 1
-	fi
-	echo "clean - no AGL references remain"
+	# No extra modules: qt3d is only used by the IMU plugin, which is disabled until an aqtinstall
+	# release can install qt3d for Qt 6.12.1 (qt3d moved to its own repository).
+	aqt install-qt --outputdir $QT_INSTALL_LOCATION mac desktop $QT_VERSION clang_64
 }
 
 export_paths(){
@@ -515,7 +482,7 @@ build_ecm() {
 build_karchive () {
 	echo "### Building karchive - version $KARCHIVE_BRANCH"
 	pushd $STAGING_AREA/karchive
-	CURRENT_BUILD_CMAKE_OPTS="-DCMAKE_PREFIX_PATH=$QT -DCMAKE_INSTALL_PREFIX=$STAGING_AREA_DEPS -DBUILD_TESTING=OFF"
+	CURRENT_BUILD_CMAKE_OPTS="-DCMAKE_PREFIX_PATH=$QT -DCMAKE_INSTALL_PREFIX=$STAGING_AREA_DEPS -DBUILD_TESTING=OFF -DWITH_OPENSSL=OFF"
 	build_with_cmake
 	make install
 	popd
@@ -593,7 +560,6 @@ build_deps(){
 install_packages
 install_qt
 export_paths
-patch_qt_macos26
 clone
 build_deps
 generate_status_file
