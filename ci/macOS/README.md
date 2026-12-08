@@ -62,13 +62,13 @@ This directory contains scripts for building Scopy on macOS. The build process u
 The workflow caches two things with `actions/cache`, on every runner (ARM and Intel):
 
 - **Homebrew kegs** (`~/brew-kegs`): the formulae `install_macos_deps.sh` installs or upgrades. Keyed on the runner image (`ImageOS`, `ImageVersion`) and the install script. On a hit `brew update`/`brew install` are skipped and the kegs are linked back into the Cellar.
-- **Built dependencies** (`staging/dependencies`): keyed on the libiio version, the Homebrew key, `macos_config.sh` and the upstream commits resolved by `deps_cache_key.sh`. On a hit clone and `build_deps` are skipped.
+- **Built dependencies** (`staging/dependencies`): keyed on the libiio version, the Homebrew key, `ci/versions.sh`, `macos_config.sh` and the upstream commits resolved by `deps_cache_key.sh`. On a hit clone and `build_deps` are skipped.
 
 Changing either script or a pinned ref produces a new key, so the cache rebuilds automatically.
 
 ## Notes
 
-- Qt is installed with aqtinstall; the Qt and aqtinstall versions are set in `macos_config.sh`
+- Qt is installed with aqtinstall; the Qt and aqtinstall versions are set in `ci/versions.sh`, shared by all platforms
 - Minimum supported macOS is 14.4 (Qt 6.12 requirement)
 - Only x86_64 architecture is currently supported
 - Apple Silicon (M1/M2) support is provided by [Rosetta](https://support.apple.com/en-us/102527)

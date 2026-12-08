@@ -47,7 +47,7 @@ jobs:
             BREW_KEY="brew-${ImageOS}-${{ runner.arch }}-${ImageVersion}-${{ hashFiles('ci/macOS/install_macos_deps.sh') }}"
             DEPS_SHA=$(bash ci/macOS/deps_cache_key.sh)
             echo "brew=$BREW_KEY" >> "$GITHUB_OUTPUT"
-            echo "deps=deps-libiio${SCOPY_LIBIIO_VERSION}-${BREW_KEY}-${{ hashFiles('ci/macOS/macos_config.sh') }}-${DEPS_SHA}" >> "$GITHUB_OUTPUT"
+            echo "deps=deps-libiio${SCOPY_LIBIIO_VERSION}-${BREW_KEY}-${{ hashFiles('ci/versions.sh', 'ci/macOS/macos_config.sh') }}-${DEPS_SHA}" >> "$GITHUB_OUTPUT"
 
         - name: Restore Homebrew cache
           id: brew-cache
