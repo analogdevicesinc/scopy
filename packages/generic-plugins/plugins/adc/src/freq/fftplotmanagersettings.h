@@ -95,6 +95,7 @@ public Q_SLOTS:
 	void addSampleRateProvider(SampleRateProvider *s);
 	void removeSampleRateProvider(SampleRateProvider *s);
 
+	FFTPlotComponent *newPlot();
 	void addPlot(FFTPlotComponent *plt);
 	void removePlot(FFTPlotComponent *p);
 	void updateXAxis();

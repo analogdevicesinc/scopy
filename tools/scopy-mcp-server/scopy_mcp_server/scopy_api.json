@@ -6241,6 +6241,16 @@
     "adc": {
       "methods": [
         {
+          "name": "addFreqPlot",
+          "args": [],
+          "returns": "int"
+        },
+        {
+          "name": "addTimePlot",
+          "args": [],
+          "returns": "int"
+        },
+        {
           "name": "disableTimeMeasurement",
           "args": [
             {
@@ -6314,6 +6324,16 @@
           "returns": "int"
         },
         {
+          "name": "getFreqChannelPlot",
+          "args": [
+            {
+              "name": "channel",
+              "type": "QString"
+            }
+          ],
+          "returns": "int"
+        },
+        {
           "name": "getFreqChannelYMax",
           "args": [
             {
@@ -6342,6 +6362,61 @@
           "name": "getFreqOffset",
           "args": [],
           "returns": "double"
+        },
+        {
+          "name": "getFreqPlotPowerOffset",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "double"
+        },
+        {
+          "name": "getFreqPlotTitle",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "QString"
+        },
+        {
+          "name": "getFreqPlotWindow",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "int"
+        },
+        {
+          "name": "getFreqPlotYMax",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "double"
+        },
+        {
+          "name": "getFreqPlotYMin",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "double"
+        },
+        {
+          "name": "getFreqPlots",
+          "args": [],
+          "returns": "QStringList"
         },
         {
           "name": "getFreqPowerOffset",
@@ -6423,6 +6498,16 @@
           "returns": "int"
         },
         {
+          "name": "getTimeChannelPlot",
+          "args": [
+            {
+              "name": "channel",
+              "type": "QString"
+            }
+          ],
+          "returns": "int"
+        },
+        {
           "name": "getTimeChannelYMax",
           "args": [
             {
@@ -6458,6 +6543,16 @@
           "returns": "QStringList"
         },
         {
+          "name": "getTimeEnabledMeasurements",
+          "args": [
+            {
+              "name": "channel",
+              "type": "QString"
+            }
+          ],
+          "returns": "QStringList"
+        },
+        {
           "name": "getTimeMeasurementValue",
           "args": [
             {
@@ -6485,6 +6580,51 @@
           "name": "getTimePlotSize",
           "args": [],
           "returns": "int"
+        },
+        {
+          "name": "getTimePlotTitle",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "QString"
+        },
+        {
+          "name": "getTimePlotYMax",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "double"
+        },
+        {
+          "name": "getTimePlotYMin",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "double"
+        },
+        {
+          "name": "getTimePlotYMode",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "int"
+        },
+        {
+          "name": "getTimePlots",
+          "args": [],
+          "returns": "QStringList"
         },
         {
           "name": "getTimeSampleRate",
@@ -6557,6 +6697,46 @@
           "returns": "bool"
         },
         {
+          "name": "isFreqPlotAutoscale",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "isFreqPlotLabels",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "isFreqPlotLegend",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "isFreqPlotWaterfall",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
           "name": "isFreqRunning",
           "args": [],
           "returns": "bool"
@@ -6584,6 +6764,36 @@
         {
           "name": "isTimeCursorsEnabled",
           "args": [],
+          "returns": "bool"
+        },
+        {
+          "name": "isTimePlotAutoscale",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "isTimePlotLabels",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "isTimePlotLegend",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
           "returns": "bool"
         },
         {
@@ -6619,6 +6829,26 @@
         {
           "name": "ok",
           "args": [],
+          "returns": "bool"
+        },
+        {
+          "name": "removeFreqPlot",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "removeTimePlot",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
           "returns": "bool"
         },
         {
@@ -6726,6 +6956,20 @@
           "returns": "bool"
         },
         {
+          "name": "setFreqChannelPlot",
+          "args": [
+            {
+              "name": "channel",
+              "type": "QString"
+            },
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
           "name": "setFreqChannelYMax",
           "args": [
             {
@@ -6778,6 +7022,122 @@
           "args": [
             {
               "name": "offset",
+              "type": "double"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "setFreqPlotAutoscale",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            },
+            {
+              "name": "enabled",
+              "type": "bool"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "setFreqPlotLabels",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            },
+            {
+              "name": "enabled",
+              "type": "bool"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "setFreqPlotLegend",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            },
+            {
+              "name": "enabled",
+              "type": "bool"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "setFreqPlotPowerOffset",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            },
+            {
+              "name": "offset",
+              "type": "double"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "setFreqPlotTitle",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            },
+            {
+              "name": "title",
+              "type": "QString"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "setFreqPlotWaterfall",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            },
+            {
+              "name": "enabled",
+              "type": "bool"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "setFreqPlotWindow",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            },
+            {
+              "name": "window",
+              "type": "int"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "setFreqPlotYRange",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            },
+            {
+              "name": "min",
+              "type": "double"
+            },
+            {
+              "name": "max",
               "type": "double"
             }
           ],
@@ -6938,6 +7298,20 @@
           "returns": "bool"
         },
         {
+          "name": "setTimeChannelPlot",
+          "args": [
+            {
+              "name": "channel",
+              "type": "QString"
+            },
+            {
+              "name": "plot",
+              "type": "int"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
           "name": "setTimeChannelYMax",
           "args": [
             {
@@ -6990,11 +7364,99 @@
           "returns": "bool"
         },
         {
+          "name": "setTimePlotAutoscale",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            },
+            {
+              "name": "enabled",
+              "type": "bool"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "setTimePlotLabels",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            },
+            {
+              "name": "enabled",
+              "type": "bool"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "setTimePlotLegend",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            },
+            {
+              "name": "enabled",
+              "type": "bool"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
           "name": "setTimePlotSize",
           "args": [
             {
               "name": "size",
               "type": "int"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "setTimePlotTitle",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            },
+            {
+              "name": "title",
+              "type": "QString"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "setTimePlotYMode",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            },
+            {
+              "name": "mode",
+              "type": "int"
+            }
+          ],
+          "returns": "bool"
+        },
+        {
+          "name": "setTimePlotYRange",
+          "args": [
+            {
+              "name": "plot",
+              "type": "int"
+            },
+            {
+              "name": "min",
+              "type": "double"
+            },
+            {
+              "name": "max",
+              "type": "double"
             }
           ],
           "returns": "bool"

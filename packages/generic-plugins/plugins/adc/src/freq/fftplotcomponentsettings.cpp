@@ -58,19 +58,19 @@ FFTPlotComponentSettings::FFTPlotComponentSettings(FFTPlotComponent *plt, QWidge
 	QLabel *plotTitleLabel = new QLabel("Plot title");
 	Style::setStyle(plotTitleLabel, style::properties::label::menuSmall);
 
-	QLineEdit *plotTitle = new QLineEdit(m_plotComponent->name());
-	Style::setStyle(plotTitle, style::properties::lineedit::menuLineEdit);
-	connect(plotTitle, &QLineEdit::textChanged, this, [=](QString s) {
+	m_plotTitle = new QLineEdit(m_plotComponent->name());
+	Style::setStyle(m_plotTitle, style::properties::lineedit::menuLineEdit);
+	connect(m_plotTitle, &QLineEdit::textChanged, this, [=](QString s) {
 		m_plotComponent->setName(s);
 		//	plotMenu->setTitle("PLOT - " + s);
 	});
 
-	MenuOnOffSwitch *labelsSwitch = new MenuOnOffSwitch("Show plot labels", plotMenu, false);
-	connect(labelsSwitch->onOffswitch(), &QAbstractButton::toggled, m_plotComponent,
+	m_labelsSwitch = new MenuOnOffSwitch("Show plot labels", plotMenu, false);
+	connect(m_labelsSwitch->onOffswitch(), &QAbstractButton::toggled, m_plotComponent,
 		&PlotComponent::showPlotLabels);
 
-	MenuOnOffSwitch *legendSwitch = new MenuOnOffSwitch("Show legend", plotMenu, false);
-	connect(legendSwitch->onOffswitch(), &QAbstractButton::toggled, m_plotComponent->legend(),
+	m_legendSwitch = new MenuOnOffSwitch("Show legend", plotMenu, false);
+	connect(m_legendSwitch->onOffswitch(), &QAbstractButton::toggled, m_plotComponent->legend(),
 		&PlotLegend::setVisible);
 
 	MenuSectionCollapseWidget *yaxis = new MenuSectionCollapseWidget("Y-AXIS", MenuCollapseSection::MHCW_NONE,
@@ -179,9 +179,9 @@ FFTPlotComponentSettings::FFTPlotComponentSettings(FFTPlotComponent *plt, QWidge
 	yaxis->contentLayout()->setSpacing(10);
 
 	plotMenu->contentLayout()->addWidget(plotTitleLabel);
-	plotMenu->contentLayout()->addWidget(plotTitle);
-	plotMenu->contentLayout()->addWidget(labelsSwitch);
-	plotMenu->contentLayout()->addWidget(legendSwitch);
+	plotMenu->contentLayout()->addWidget(m_plotTitle);
+	plotMenu->contentLayout()->addWidget(m_labelsSwitch);
+	plotMenu->contentLayout()->addWidget(m_legendSwitch);
 	plotMenu->contentLayout()->addWidget(exportBtn);
 	plotMenu->contentLayout()->setSpacing(10);
 
@@ -197,7 +197,7 @@ FFTPlotComponentSettings::FFTPlotComponentSettings(FFTPlotComponent *plt, QWidge
 	m_autoscaleBtn->onOffswitch()->setChecked(false);
 	m_yCtrl->setMin(-140);
 	m_yCtrl->setMax(20);
-	labelsSwitch->onOffswitch()->setChecked(Preferences::get("adc_plot_labels").toBool());
+	m_labelsSwitch->onOffswitch()->setChecked(Preferences::get("adc_plot_labels").toBool());
 
 	// Initialize waterfall plot state
 	m_plotComponent->waterfallDockWrapper()->setActivated(false);

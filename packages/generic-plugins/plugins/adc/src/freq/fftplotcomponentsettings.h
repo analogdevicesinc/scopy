@@ -23,6 +23,7 @@
 #define FFTPLOTCOMPONENTSETTINGS_H
 
 #include <QWidget>
+#include <QLineEdit>
 #include "scopy-adc_export.h"
 #include "menuspinbox.h"
 #include "menucombo.h"
@@ -73,6 +74,9 @@ private:
 	QPushButton *m_settingsPlotHover;
 
 	MenuOnOffSwitch *m_autoscaleBtn;
+	MenuOnOffSwitch *m_labelsSwitch;
+	MenuOnOffSwitch *m_legendSwitch;
+	QLineEdit *m_plotTitle;
 	bool m_autoscaleEnabled;
 	bool m_running;
 

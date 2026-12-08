@@ -453,6 +453,7 @@ void ADCPlugin::deleteInstrument(ToolMenuEntry *tool)
 			}
 		}
 		found->stop();
+		found->abortUpdates();
 		m_ctrls.removeAll(found);
 		tool->setTool(nullptr);
 		delete(w);
@@ -504,7 +505,6 @@ void ADCPlugin::initApi()
 	ScopyJS *js = ScopyJS::GetInstance();
 	m_api->setObjectName("adc");
 	js->registerApi(m_api);
-
 }
 
 bool ADCPlugin::onDisconnect()
@@ -532,9 +532,17 @@ bool ADCPlugin::onDisconnect()
 	return true;
 }
 
-void ADCPlugin::saveSettings(QSettings &s) {}
+void ADCPlugin::saveSettings(QSettings &s)
+{
+	if(m_api)
+		m_api->save(s);
+}
 
-void ADCPlugin::loadSettings(QSettings &s) {}
+void ADCPlugin::loadSettings(QSettings &s)
+{
+	if(m_api)
+		m_api->load(s);
+}
 
 QString ADCPlugin::description() { return "Tool for generic IIO ADC visualization and control"; }
 

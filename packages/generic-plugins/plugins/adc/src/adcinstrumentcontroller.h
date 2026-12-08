@@ -71,6 +71,8 @@ public Q_SLOTS:
 
 	virtual void start();
 	virtual void stop() override;
+	/// Stops updates and waits for a pending refill, so none lands after the UI is gone.
+	void abortUpdates();
 
 protected Q_SLOTS:
 	virtual void stopUpdates();

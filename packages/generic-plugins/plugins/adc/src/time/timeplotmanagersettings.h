@@ -99,6 +99,7 @@ public Q_SLOTS:
 	void addSampleRateProvider(SampleRateProvider *s);
 	void removeSampleRateProvider(SampleRateProvider *s);
 
+	TimePlotComponent *newPlot();
 	void addPlot(TimePlotComponent *plt);
 	void removePlot(TimePlotComponent *p);
 

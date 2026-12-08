@@ -22,6 +22,7 @@
 #ifndef TIMEPLOTCOMPONENTSETTINGS_H
 #define TIMEPLOTCOMPONENTSETTINGS_H
 #include <QWidget>
+#include <QLineEdit>
 #include <timeplotcomponent.h>
 #include <gui/toolcomponent.h>
 #include "scopy-adc_export.h"
@@ -70,6 +71,9 @@ private:
 	MenuPlotAxisRangeControl *m_yCtrl;
 	MenuOnOffSwitch *m_xAxisShow;
 	MenuOnOffSwitch *m_autoscaleBtn;
+	MenuOnOffSwitch *m_labelsSwitch;
+	MenuOnOffSwitch *m_legendSwitch;
+	QLineEdit *m_plotTitle;
 	QList<ChannelComponent *> m_channels;
 	QList<ScaleProvider *> m_scaleProviders;
 	QPushButton *m_deletePlot;

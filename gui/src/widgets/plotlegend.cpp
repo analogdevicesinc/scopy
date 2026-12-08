@@ -103,6 +103,7 @@ void PlotLegend::addChannel(PlotChannel *ch)
 			m_labels.value(ch)->setText(name);
 		}
 	});
+	updateStyles();
 }
 
 void PlotLegend::removeChannel(PlotChannel *ch)
@@ -120,7 +121,9 @@ void PlotLegend::removeChannel(PlotChannel *ch)
 	m_labels.remove(ch);
 	m_colorLines.remove(ch);
 	m_legendLayout->removeWidget(entry);
+	entry->hide();
 	entry->deleteLater();
+	m_hoverWidget->adjustSize();
 }
 
 void PlotLegend::updateStyles()
@@ -128,6 +131,8 @@ void PlotLegend::updateStyles()
 	for(auto it = m_entries.begin(); it != m_entries.end(); ++it) {
 		it.value()->setVisible(it.key()->isEnabled());
 	}
+	// the legend floats over the plot outside any layout, so it must be resized by hand
+	m_hoverWidget->adjustSize();
 }
 
 void PlotLegend::updateLineStyle(PlotChannel *ch)

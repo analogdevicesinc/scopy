@@ -42,6 +42,7 @@ public Q_SLOTS:
 	void addPlot(PlotComponent *p);
 	void removePlot(PlotComponent *p);
 	void renamePlot(PlotComponent *p);
+	bool setCurrentPlot(uint32_t uuid);
 
 private Q_SLOTS:
 	void renamePlotSlot();

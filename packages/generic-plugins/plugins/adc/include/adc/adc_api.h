@@ -25,10 +25,22 @@
 #include "scopy-adc_export.h"
 #include <pluginbase/apiobject.h>
 #include <QStringList>
+#include <QVariant>
+#include <functional>
 
 class QComboBox;
+class QLineEdit;
 
 namespace scopy {
+class PlotManager;
+class PlotComponent;
+class PlotAxis;
+class ChannelComponent;
+class MenuOnOffSwitch;
+namespace gui {
+class MenuPlotAxisRangeControl;
+}
+
 namespace adc {
 
 class ADCPlugin;
@@ -38,6 +50,8 @@ class ADCFFTInstrumentController;
 class GRTimeChannelComponent;
 class GRFFTChannelComponent;
 class TimePlotComponentSettings;
+class TimePlotComponent;
+class FFTPlotComponent;
 
 /**
  * Scripting/MCP facade over the ADC plugin.
@@ -62,6 +76,10 @@ class SCOPY_ADC_EXPORT ADC_API : public ApiObject
 public:
 	explicit ADC_API(ADCPlugin *adcPlugin);
 	~ADC_API();
+
+	/// Session: the Time and Frequency instruments with their plots and channels.
+	void save(QSettings &s) override;
+	void load(QSettings &s) override;
 
 	// ==================== ERROR REPORTING ====================
 
@@ -119,6 +137,7 @@ public:
 
 	// Measurements
 	Q_INVOKABLE QStringList getTimeMeasurements(const QString &channel);
+	Q_INVOKABLE QStringList getTimeEnabledMeasurements(const QString &channel);
 	Q_INVOKABLE bool enableTimeMeasurement(const QString &channel, const QString &measurement);
 	Q_INVOKABLE bool disableTimeMeasurement(const QString &channel, const QString &measurement);
 	Q_INVOKABLE double getTimeMeasurementValue(const QString &channel, const QString &measurement);
@@ -174,6 +193,7 @@ public:
 
 	// ==================== AUTOSCALE ====================
 
+	// Plot 0 only; see the per-plot variants under PLOTS.
 	Q_INVOKABLE bool isTimeAutoscaleEnabled();
 	Q_INVOKABLE bool setTimeAutoscaleEnabled(bool enabled);
 	Q_INVOKABLE bool isFreqAutoscaleEnabled();
@@ -189,13 +209,62 @@ public:
 
 	// ==================== Y-MODE ====================
 
-	// The YMODE combo in the time instrument's general settings, alongside XMODE.
-	// Setting it cascades to every channel and rescales the plot's Y axis, which is
-	// what setTimeChannelYMode (a single channel's own menu) does not do.
+	// The YMODE combo in plot 0's settings; see setTimePlotYMode for other plots.
+	// Setting it cascades to every channel on the plot and rescales its Y axis, which
+	// is what setTimeChannelYMode (a single channel's own menu) does not do.
 	// YMode: 0=COUNT, 1=FS, 2=SCALE. SCALE is only offered when every channel
 	// exposes a scale attribute.
 	Q_INVOKABLE int getTimeYMode();
 	Q_INVOKABLE bool setTimeYMode(int mode);
+
+	// ==================== PLOTS ====================
+
+	// Plots are addressed by index: 0 is the primary plot, the rest follow in creation
+	// order. The X axis is shared by all plots of an instrument; everything below is per
+	// plot. Removing a plot moves its channels to plot 0, which cannot be removed.
+	Q_INVOKABLE QStringList getTimePlots();
+	Q_INVOKABLE int addTimePlot();
+	Q_INVOKABLE bool removeTimePlot(int plot);
+	Q_INVOKABLE int getTimeChannelPlot(const QString &channel);
+	Q_INVOKABLE bool setTimeChannelPlot(const QString &channel, int plot);
+	Q_INVOKABLE QString getTimePlotTitle(int plot);
+	Q_INVOKABLE bool setTimePlotTitle(int plot, const QString &title);
+	Q_INVOKABLE bool isTimePlotAutoscale(int plot);
+	Q_INVOKABLE bool setTimePlotAutoscale(int plot, bool enabled);
+	Q_INVOKABLE double getTimePlotYMin(int plot);
+	Q_INVOKABLE double getTimePlotYMax(int plot);
+	/// Fails while autoscale is enabled on the plot, since it would overwrite the range.
+	Q_INVOKABLE bool setTimePlotYRange(int plot, double min, double max);
+	Q_INVOKABLE int getTimePlotYMode(int plot);
+	Q_INVOKABLE bool setTimePlotYMode(int plot, int mode);
+	Q_INVOKABLE bool isTimePlotLabels(int plot);
+	Q_INVOKABLE bool setTimePlotLabels(int plot, bool enabled);
+	Q_INVOKABLE bool isTimePlotLegend(int plot);
+	Q_INVOKABLE bool setTimePlotLegend(int plot, bool enabled);
+
+	Q_INVOKABLE QStringList getFreqPlots();
+	Q_INVOKABLE int addFreqPlot();
+	Q_INVOKABLE bool removeFreqPlot(int plot);
+	Q_INVOKABLE int getFreqChannelPlot(const QString &channel);
+	Q_INVOKABLE bool setFreqChannelPlot(const QString &channel, int plot);
+	Q_INVOKABLE QString getFreqPlotTitle(int plot);
+	Q_INVOKABLE bool setFreqPlotTitle(int plot, const QString &title);
+	Q_INVOKABLE bool isFreqPlotAutoscale(int plot);
+	Q_INVOKABLE bool setFreqPlotAutoscale(int plot, bool enabled);
+	Q_INVOKABLE double getFreqPlotYMin(int plot);
+	Q_INVOKABLE double getFreqPlotYMax(int plot);
+	/// Fails while autoscale is enabled on the plot, since it would overwrite the range.
+	Q_INVOKABLE bool setFreqPlotYRange(int plot, double min, double max);
+	Q_INVOKABLE bool isFreqPlotLabels(int plot);
+	Q_INVOKABLE bool setFreqPlotLabels(int plot, bool enabled);
+	Q_INVOKABLE bool isFreqPlotLegend(int plot);
+	Q_INVOKABLE bool setFreqPlotLegend(int plot, bool enabled);
+	Q_INVOKABLE int getFreqPlotWindow(int plot);
+	Q_INVOKABLE bool setFreqPlotWindow(int plot, int window);
+	Q_INVOKABLE double getFreqPlotPowerOffset(int plot);
+	Q_INVOKABLE bool setFreqPlotPowerOffset(int plot, double offset);
+	Q_INVOKABLE bool isFreqPlotWaterfall(int plot);
+	Q_INVOKABLE bool setFreqPlotWaterfall(int plot, bool enabled);
 
 	// ==================== CHANNEL AVERAGING (FFT) ====================
 
@@ -232,6 +301,45 @@ public:
 	Q_INVOKABLE bool triggerGenalyzerAnalysis(const QString &channel);
 
 private:
+	// --- session ---
+	struct Setting
+	{
+		QString key;
+		std::function<QVariant()> get; // an invalid QVariant means "nothing to save"
+		std::function<bool(const QVariant &)> set;
+	};
+	/// Settings are restored in "layout" then "axes" order: plots and channel placement
+	/// first, since Y mode and ranges depend on which channels sit on a plot.
+	struct Instrument
+	{
+		QString group;
+		QList<Setting> (ADC_API::*settings)();
+		QList<Setting> (ADC_API::*plotLayout)(int);
+		QList<Setting> (ADC_API::*plotAxes)(int);
+		QList<Setting> (ADC_API::*channelLayout)(const QString &);
+		QList<Setting> (ADC_API::*channelAxes)(const QString &);
+		QStringList (ADC_API::*plots)();
+		QStringList (ADC_API::*channels)();
+		int (ADC_API::*addPlot)();
+		bool (ADC_API::*removePlot)(int);
+	};
+	static const QList<Instrument> &instruments();
+	void saveSettings(QSettings &s, const QList<Setting> &settings);
+	void loadSettings(QSettings &s, const QList<Setting> &settings, QStringList &failed);
+	void saveInstrument(QSettings &s, const Instrument &in);
+	void loadInstrument(QSettings &s, const Instrument &in, QStringList &failed);
+	QList<Setting> timeSettings();
+	QList<Setting> timePlotLayout(int plot);
+	QList<Setting> timePlotAxes(int plot);
+	QList<Setting> timeChannelLayout(const QString &ch);
+	QList<Setting> timeChannelAxes(const QString &ch);
+	QList<Setting> freqSettings();
+	QList<Setting> freqPlotLayout(int plot);
+	QList<Setting> freqPlotAxes(int plot);
+	QList<Setting> freqChannelLayout(const QString &ch);
+	QList<Setting> freqChannelAxes(const QString &ch);
+	bool setEnabledTimeMeasurements(const QString &ch, const QStringList &enabled);
+
 	// --- error plumbing ---
 	/// Clears lastError. Called at the top of every public method.
 	void clearError();
@@ -253,15 +361,25 @@ private:
 	// --- lookups; all report via fail() when they return nullptr ---
 	ADCTimeInstrumentController *getTimeController();
 	ADCFFTInstrumentController *getFreqController();
-	/// The time instrument's plot settings widget, which hosts the general-settings
-	/// Y-AXIS controls (autoscale, Y range, YMODE).
-	TimePlotComponentSettings *getTimePlotSettings();
 	GRTimeChannelComponent *findTimeChannel(const QString &name);
 	/// Finds any FFT channel -- real or complex -- so every name returned by
 	/// getFreqChannels()/getComplexChannels() is accepted by every setter.
 	GRFFTChannelComponent *findFreqChannel(const QString &name);
 	/// Finds an FFT channel and requires it to be complex (genalyzer-only operations).
 	GRFFTChannelComponent *findComplexChannel(const QString &name);
+
+	PlotComponent *findPlot(PlotManager *man, int plot);
+	TimePlotComponent *findTimePlot(int plot);
+	FFTPlotComponent *findFreqPlot(int plot);
+
+	// --- plot operations shared by the time and frequency instruments ---
+	static QStringList plotNames(PlotManager *man);
+	int channelPlot(PlotManager *man, ChannelComponent *ch);
+	bool setChannelPlot(PlotManager *man, ChannelComponent *ch, int plot);
+	bool removePlot(PlotManager *man, int plot);
+	bool setPlotTitle(PlotComponent *plt, QLineEdit *edit, const QString &title);
+	bool setPlotSwitch(MenuOnOffSwitch *sw, const std::function<bool()> &state, bool enabled, const QString &what);
+	bool setPlotYRange(gui::MenuPlotAxisRangeControl *ctrl, PlotAxis *axis, bool autoscale, double min, double max);
 
 	/// Lists channel names of the requested kind, for "no such channel" messages.
 	QStringList freqChannelNames();

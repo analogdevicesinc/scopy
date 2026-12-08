@@ -52,6 +52,8 @@
 #include <gui/widgets/menucontrolbutton.h>
 #include <gui/widgets/toolbuttons.h>
 #include <gui/plotmanager.h>
+#include <gui/plotmanagercombobox.h>
+#include <gui/widgets/plotlegend.h>
 #include <QLoggingCategory>
 #include <QComboBox>
 #include <QSpinBox>
@@ -68,7 +70,8 @@ using namespace scopy::gui;
 ADC_API::ADC_API(ADCPlugin *adcPlugin)
 	: ApiObject()
 	, m_adcPlugin(adcPlugin)
-{}
+{
+}
 
 ADC_API::~ADC_API() {}
 
@@ -157,23 +160,6 @@ ADCTimeInstrumentController *ADC_API::getTimeController()
 	}
 	fail("no ADC - Time instrument found; is the device connected?");
 	return nullptr;
-}
-
-TimePlotComponentSettings *ADC_API::getTimePlotSettings()
-{
-	auto *ctrl = getTimeController();
-	if(!ctrl)
-		return nullptr;
-	if(!ctrl->m_plotComponentManager) {
-		fail("time instrument has no plot manager");
-		return nullptr;
-	}
-	auto *plot = dynamic_cast<TimePlotComponent *>(ctrl->m_plotComponentManager->plot(0));
-	if(!plot || !plot->plotMenu()) {
-		fail("time instrument has no plot settings menu");
-		return nullptr;
-	}
-	return plot->plotMenu();
 }
 
 ADCFFTInstrumentController *ADC_API::getFreqController()
@@ -404,8 +390,8 @@ bool ADC_API::setTimeSampleRate(double rate)
 		return fail("sample rate spinbox is disabled; it is only writable in the 'Time - override "
 			    "samplerate' XMode");
 	spin->setValue(rate);
-	return verify(QString("sample rate (allowed %1..%2)").arg(spin->min()).arg(spin->max()),
-		      settings->sampleRate(), rate);
+	return verify(QString("sample rate (allowed %1..%2)").arg(spin->min()).arg(spin->max()), settings->sampleRate(),
+		      rate);
 }
 
 // ==================== TIME DOMAIN - SINGLE Y MODE ====================
@@ -721,35 +707,9 @@ double ADC_API::getTimeMeasurementValue(const QString &channel, const QString &m
 
 // ==================== TIME DOMAIN - AUTOSCALE ====================
 
-bool ADC_API::isTimeAutoscaleEnabled()
-{
-	clearError();
-	auto *ctrl = getTimeController();
-	if(!ctrl)
-		return false;
-	if(!ctrl->m_plotComponentManager)
-		return fail("time instrument has no plot manager");
-	auto *plot = dynamic_cast<TimePlotComponent *>(ctrl->m_plotComponentManager->plot(0));
-	if(!plot || !plot->plotMenu())
-		return fail("time instrument has no plot settings menu");
-	return plot->plotMenu()->m_autoscaleEnabled;
-}
+bool ADC_API::isTimeAutoscaleEnabled() { return isTimePlotAutoscale(0); }
 
-bool ADC_API::setTimeAutoscaleEnabled(bool enabled)
-{
-	clearError();
-	auto *ctrl = getTimeController();
-	if(!ctrl)
-		return false;
-	if(!ctrl->m_plotComponentManager)
-		return fail("time instrument has no plot manager");
-	auto *plot = dynamic_cast<TimePlotComponent *>(ctrl->m_plotComponentManager->plot(0));
-	if(!plot || !plot->plotMenu())
-		return fail("time instrument has no plot settings menu");
-	auto *menu = plot->plotMenu();
-	menu->m_autoscaleBtn->onOffswitch()->setChecked(enabled);
-	return verify("autoscale enabled", menu->m_autoscaleEnabled, enabled);
-}
+bool ADC_API::setTimeAutoscaleEnabled(bool enabled) { return setTimePlotAutoscale(0, enabled); }
 
 // ==================== TIME DOMAIN - X-MODE ====================
 
@@ -1003,8 +963,7 @@ bool ADC_API::setFreqChannelEnabled(const QString &channel, bool enabled)
 			return fail(QString("freq channel '%1' is %2 but the instrument is in %3 mode; call "
 					    "setFreqComplexMode(%4) first")
 					    .arg(channel, ch->isComplex() ? "complex" : "real",
-						 complexMode ? "complex" : "real",
-						 ch->isComplex() ? "true" : "false"));
+						 complexMode ? "complex" : "real", ch->isComplex() ? "true" : "false"));
 	}
 	return verify(QString("freq channel '%1' enabled").arg(channel), ch->enabled(), enabled);
 }
@@ -1031,44 +990,10 @@ bool ADC_API::setFreqWindow(int window)
 	auto *ctrl = getFreqController();
 	if(!ctrl)
 		return false;
-	if(!ctrl->m_plotComponentManager)
-		return fail("frequency instrument has no plots");
-
-	QStringList valid;
-	bool applied = false;
-	for(auto *p : ctrl->m_plotComponentManager->plots()) {
-		auto *plot = dynamic_cast<FFTPlotComponent *>(p);
-		if(!plot || !plot->plotMenu() || !plot->plotMenu()->m_windowCb)
-			continue;
-		QComboBox *cb = plot->plotMenu()->m_windowCb->combo();
-		int idx = cb->findData(window);
-		if(idx < 0) {
-			valid.clear();
-			for(int i = 0; i < cb->count(); ++i)
-				valid.append(QString("%1=%2").arg(cb->itemData(i).toInt()).arg(cb->itemText(i)));
-			continue;
-		}
-		// Drive the combo so its per-channel wiring pushes the window to every channel.
-		cb->setCurrentIndex(idx);
-		applied = true;
+	for(int i = 0; i < ctrl->m_plotComponentManager->plots().size(); ++i) {
+		if(!setFreqPlotWindow(i, window))
+			return false;
 	}
-	if(!applied)
-		return fail(QString("invalid freq window %1; valid values: %2").arg(window).arg(valid.join(", ")));
-
-	QStringList rejected;
-	int channels = 0;
-	for(auto *c : ctrl->components()) {
-		auto *ch = dynamic_cast<GRFFTChannelComponent *>(c);
-		if(!ch)
-			continue;
-		channels++;
-		if(ch->window() != window)
-			rejected.append(ch->name());
-	}
-	if(channels == 0)
-		return fail("no freq channels available");
-	if(!rejected.isEmpty())
-		return fail(QString("freq window %1 was not applied to: %2").arg(window).arg(rejected.join(", ")));
 	return true;
 }
 
@@ -1092,42 +1017,10 @@ bool ADC_API::setFreqPowerOffset(double offset)
 	auto *ctrl = getFreqController();
 	if(!ctrl)
 		return false;
-	if(!ctrl->m_plotComponentManager)
-		return fail("frequency instrument has no plots");
-
-	bool applied = false;
-	for(auto *p : ctrl->m_plotComponentManager->plots()) {
-		auto *plot = dynamic_cast<FFTPlotComponent *>(p);
-		if(!plot || !plot->plotMenu() || !plot->plotMenu()->m_yPwrOffset)
-			continue;
-		gui::MenuSpinbox *spin = plot->plotMenu()->m_yPwrOffset;
-		if(offset < spin->min() || offset > spin->max())
-			return fail(QString("freq power offset %1 is out of range [%2, %3]")
-					    .arg(offset)
-					    .arg(spin->min())
-					    .arg(spin->max()));
-		spin->setValue(offset);
-		applied = true;
+	for(int i = 0; i < ctrl->m_plotComponentManager->plots().size(); ++i) {
+		if(!setFreqPlotPowerOffset(i, offset))
+			return false;
 	}
-	if(!applied)
-		return fail("frequency instrument has no power offset spinbox");
-
-	QStringList rejected;
-	int channels = 0;
-	for(auto *c : ctrl->components()) {
-		auto *ch = dynamic_cast<GRFFTChannelComponent *>(c);
-		if(!ch)
-			continue;
-		channels++;
-		if(qAbs(ch->powerOffset() - offset) > 1e-6 * qMax(1.0, qAbs(offset)))
-			rejected.append(ch->name());
-	}
-	if(channels == 0)
-		return fail("no freq channels available");
-	if(!rejected.isEmpty())
-		return fail(QString("freq power offset %1 was not applied to: %2")
-				    .arg(offset)
-				    .arg(rejected.join(", ")));
 	return true;
 }
 
@@ -1171,10 +1064,8 @@ bool ADC_API::setFreqChannelYMin(const QString &channel, double min)
 
 	gui::MenuSpinbox *spin = ch->m_yCtrl->minSpinbox();
 	if(min < spin->min() || min > spin->max())
-		return fail(QString("freq Y min %1 is out of range [%2, %3]")
-				    .arg(min)
-				    .arg(spin->min())
-				    .arg(spin->max()));
+		return fail(
+			QString("freq Y min %1 is out of range [%2, %3]").arg(min).arg(spin->min()).arg(spin->max()));
 
 	spin->setValue(min);
 	return verify(QString("freq channel '%1' Y min").arg(channel), plotCh->m_fftPlotYAxis->min(), min);
@@ -1194,10 +1085,8 @@ bool ADC_API::setFreqChannelYMax(const QString &channel, double max)
 
 	gui::MenuSpinbox *spin = ch->m_yCtrl->maxSpinbox();
 	if(max < spin->min() || max > spin->max())
-		return fail(QString("freq Y max %1 is out of range [%2, %3]")
-				    .arg(max)
-				    .arg(spin->min())
-				    .arg(spin->max()));
+		return fail(
+			QString("freq Y max %1 is out of range [%2, %3]").arg(max).arg(spin->min()).arg(spin->max()));
 
 	spin->setValue(max);
 	return verify(QString("freq channel '%1' Y max").arg(channel), plotCh->m_fftPlotYAxis->max(), max);
@@ -1396,42 +1285,9 @@ bool ADC_API::setFreqCursorsEnabled(bool enabled)
 
 // ==================== AUTOSCALE ====================
 
-bool ADC_API::isFreqAutoscaleEnabled()
-{
-	clearError();
-	auto *ctrl = getFreqController();
-	if(!ctrl)
-		return false;
-	if(!ctrl->m_plotComponentManager) {
-		fail("frequency instrument has no plots");
-		return false;
-	}
-	auto *plot = dynamic_cast<FFTPlotComponent *>(ctrl->m_plotComponentManager->plot(0));
-	if(!plot || !plot->plotMenu()) {
-		fail("frequency plot has no settings menu");
-		return false;
-	}
-	return plot->plotMenu()->m_autoscaleEnabled;
-}
+bool ADC_API::isFreqAutoscaleEnabled() { return isFreqPlotAutoscale(0); }
 
-bool ADC_API::setFreqAutoscaleEnabled(bool enabled)
-{
-	clearError();
-	auto *ctrl = getFreqController();
-	if(!ctrl)
-		return false;
-	if(!ctrl->m_plotComponentManager)
-		return fail("frequency instrument has no plots");
-	auto *plot = dynamic_cast<FFTPlotComponent *>(ctrl->m_plotComponentManager->plot(0));
-	if(!plot || !plot->plotMenu())
-		return fail("frequency plot has no settings menu");
-	auto *menu = plot->plotMenu();
-	if(!menu->m_autoscaleBtn || !menu->m_autoscaleBtn->onOffswitch())
-		return fail("frequency plot has no autoscale switch");
-
-	menu->m_autoscaleBtn->onOffswitch()->setChecked(enabled);
-	return verify("freq autoscale", menu->m_autoscaleEnabled, enabled);
-}
+bool ADC_API::setFreqAutoscaleEnabled(bool enabled) { return setFreqPlotAutoscale(0, enabled); }
 
 // ==================== X-MODE ====================
 
@@ -1467,36 +1323,9 @@ bool ADC_API::setFreqXMode(int mode)
 
 // ==================== Y-MODE ====================
 
-int ADC_API::getTimeYMode()
-{
-	clearError();
-	auto *menu = getTimePlotSettings();
-	if(!menu)
-		return -1;
-	if(!menu->m_yModeCb)
-		return failInt("time instrument has no Y-mode combo");
-	// yMode() is the mode actually in force on the axis; the combo is kept in sync with it.
-	return static_cast<int>(menu->yMode());
-}
+int ADC_API::getTimeYMode() { return getTimePlotYMode(0); }
 
-bool ADC_API::setTimeYMode(int mode)
-{
-	clearError();
-	auto *menu = getTimePlotSettings();
-	if(!menu)
-		return false;
-	if(!menu->m_yModeCb)
-		return fail("time instrument has no Y-mode combo");
-
-	// YMODE_SCALE is only appended once every channel reports a scale attribute, so the
-	// valid set is runtime dependent - setYMode() rejects the absent ones for us. It also
-	// applies when the combo already sits on mode, which driving the combo would not.
-	if(!menu->setYMode(static_cast<YMode>(mode)))
-		return fail(QString("invalid Y-mode %1; valid values: %2")
-				    .arg(mode)
-				    .arg(comboValues(menu->m_yModeCb->combo())));
-	return verify("Y-mode", static_cast<int>(menu->yMode()), mode);
-}
+bool ADC_API::setTimeYMode(int mode) { return setTimePlotYMode(0, mode); }
 
 // ==================== CHANNEL AVERAGING (FFT) ====================
 
@@ -1606,41 +1435,9 @@ bool ADC_API::setFreqChannelAveragingSize(const QString &channel, int size)
 
 // ==================== WATERFALL ====================
 
-bool ADC_API::isWaterfallEnabled()
-{
-	clearError();
-	auto *ctrl = getFreqController();
-	if(!ctrl)
-		return false;
-	if(!ctrl->m_plotComponentManager) {
-		fail("frequency instrument has no plots");
-		return false;
-	}
-	auto *plot = dynamic_cast<FFTPlotComponent *>(ctrl->m_plotComponentManager->plot(0));
-	if(!plot || !plot->plotMenu() || !plot->plotMenu()->m_waterfallSwitch) {
-		fail("frequency plot has no waterfall switch");
-		return false;
-	}
-	return plot->plotMenu()->m_waterfallSwitch->isChecked();
-}
+bool ADC_API::isWaterfallEnabled() { return isFreqPlotWaterfall(0); }
 
-bool ADC_API::setWaterfallEnabled(bool enabled)
-{
-	clearError();
-	auto *ctrl = getFreqController();
-	if(!ctrl)
-		return false;
-	if(!ctrl->m_plotComponentManager)
-		return fail("frequency instrument has no plots");
-	auto *plot = dynamic_cast<FFTPlotComponent *>(ctrl->m_plotComponentManager->plot(0));
-	if(!plot || !plot->plotMenu() || !plot->plotMenu()->m_waterfallSwitch)
-		return fail("frequency plot has no waterfall switch");
-
-	// Drive the GUI switch so the menu, dock wrapper and plot stay in sync.
-	QAbstractButton *sw = plot->plotMenu()->m_waterfallSwitch;
-	sw->setChecked(enabled);
-	return verify("waterfall enabled", sw->isChecked(), enabled);
-}
+bool ADC_API::setWaterfallEnabled(bool enabled) { return setFreqPlotWaterfall(0, enabled); }
 
 int ADC_API::getWaterfallHistory()
 {
@@ -1902,9 +1699,8 @@ bool ADC_API::setGenalyzerHarmonicOrder(int order)
 
 	sb->setValue(order);
 	if(sb->value() != order)
-		return fail(QString("genalyzer harmonic order spinbox rejected %1, reads %2")
-				    .arg(order)
-				    .arg(sb->value()));
+		return fail(
+			QString("genalyzer harmonic order spinbox rejected %1, reads %2").arg(order).arg(sb->value()));
 	if(gs->getConfig().fixed_tone.harmonic_order != order)
 		gs->onUIChanged();
 
@@ -1945,9 +1741,8 @@ bool ADC_API::setGenalyzerSSBFundamental(int ssb)
 
 	sb->setValue(ssb);
 	if(sb->value() != ssb)
-		return fail(QString("genalyzer SSB fundamental spinbox rejected %1, reads %2")
-				    .arg(ssb)
-				    .arg(sb->value()));
+		return fail(
+			QString("genalyzer SSB fundamental spinbox rejected %1, reads %2").arg(ssb).arg(sb->value()));
 	if(gs->getConfig().fixed_tone.ssb_fundamental != ssb)
 		gs->onUIChanged();
 
@@ -1988,8 +1783,7 @@ bool ADC_API::setGenalyzerSSBDefault(int ssb)
 
 	sb->setValue(ssb);
 	if(sb->value() != ssb)
-		return fail(
-			QString("genalyzer SSB default spinbox rejected %1, reads %2").arg(ssb).arg(sb->value()));
+		return fail(QString("genalyzer SSB default spinbox rejected %1, reads %2").arg(ssb).arg(sb->value()));
 	if(gs->getConfig().fixed_tone.ssb_default != ssb)
 		gs->onUIChanged();
 
@@ -2036,7 +1830,7 @@ double ADC_API::getGenalyzerMetric(const QString &channel, const QString &metric
 	if(!results || !results->rkeys || !results->rvalues || results->results_size == 0)
 		return failDouble(QString("no genalyzer results for channel '%1' yet; enable genalyzer "
 					  "(setGenalyzerEnabled(true)) and run an acquisition first")
-					 .arg(channel));
+					  .arg(channel));
 
 	QStringList available;
 	for(size_t i = 0; i < results->results_size; ++i) {
@@ -2066,8 +1860,8 @@ bool ADC_API::triggerGenalyzerAnalysis(const QString &channel)
 	if(!ch)
 		return false;
 	if(!ch->enabled())
-		return fail(QString("channel '%1' is disabled; call setFreqChannelEnabled('%1', true) first")
-				    .arg(channel));
+		return fail(
+			QString("channel '%1' is disabled; call setFreqChannelEnabled('%1', true) first").arg(channel));
 
 	// triggerGenalyzerAnalysis() only re-broadcasts results the genalyzer block has
 	// already produced, so with no results there is nothing to report and claiming
@@ -2086,3 +1880,865 @@ bool ADC_API::triggerGenalyzerAnalysis(const QString &channel)
 }
 
 #include "moc_adc_api.cpp"
+
+// ==================== PLOTS ====================
+
+PlotComponent *ADC_API::findPlot(PlotManager *man, int plot)
+{
+	if(!man) {
+		fail("instrument has no plot manager");
+		return nullptr;
+	}
+	const QList<PlotComponent *> plots = man->plots();
+	if(plot < 0 || plot >= plots.size()) {
+		fail(QString("no such plot %1; valid range: 0..%2").arg(plot).arg(plots.size() - 1));
+		return nullptr;
+	}
+	return plots[plot];
+}
+
+TimePlotComponent *ADC_API::findTimePlot(int plot)
+{
+	auto *ctrl = getTimeController();
+	if(!ctrl)
+		return nullptr;
+	return dynamic_cast<TimePlotComponent *>(findPlot(ctrl->m_plotComponentManager, plot));
+}
+
+FFTPlotComponent *ADC_API::findFreqPlot(int plot)
+{
+	auto *ctrl = getFreqController();
+	if(!ctrl)
+		return nullptr;
+	return dynamic_cast<FFTPlotComponent *>(findPlot(ctrl->m_plotComponentManager, plot));
+}
+
+QStringList ADC_API::plotNames(PlotManager *man)
+{
+	QStringList names;
+	for(PlotComponent *p : man->plots())
+		names.append(p->name());
+	return names;
+}
+
+int ADC_API::channelPlot(PlotManager *man, ChannelComponent *ch)
+{
+	int idx = man->plots().indexOf(ch->plotChannelCmpt()->plotComponent());
+	if(idx < 0)
+		return failInt(QString("channel '%1' is not on any plot").arg(ch->name()));
+	return idx;
+}
+
+bool ADC_API::setChannelPlot(PlotManager *man, ChannelComponent *ch, int plot)
+{
+	PlotComponent *plt = findPlot(man, plot);
+	if(!plt)
+		return false;
+	// Drive the channel's PLOT combo so the menu stays in sync with the move.
+	auto *combo = qobject_cast<PlotManagerCombobox *>(man->plotCombo(ch));
+	if(!combo || !combo->setCurrentPlot(plt->uuid()))
+		return fail(QString("channel '%1' has no plot selector").arg(ch->name()));
+	return verify(QString("channel '%1' plot").arg(ch->name()), channelPlot(man, ch), plot);
+}
+
+bool ADC_API::removePlot(PlotManager *man, int plot)
+{
+	PlotComponent *plt = findPlot(man, plot);
+	if(!plt)
+		return false;
+	if(plot == 0)
+		return fail("plot 0 is the primary plot and cannot be removed");
+	int count = man->plots().size();
+	// Same path as the plot's delete button; its channels move to another plot.
+	Q_EMIT plt->requestDeletePlot();
+	return verify("plot count", (int)man->plots().size(), count - 1);
+}
+
+bool ADC_API::setPlotTitle(PlotComponent *plt, QLineEdit *edit, const QString &title)
+{
+	edit->setText(title);
+	if(plt->name() != title)
+		return fail(QString("plot title: requested '%1' but reads back '%2'").arg(title, plt->name()));
+	return true;
+}
+
+bool ADC_API::setPlotSwitch(MenuOnOffSwitch *sw, const std::function<bool()> &state, bool enabled, const QString &what)
+{
+	sw->onOffswitch()->setChecked(enabled);
+	return verify(what, state(), enabled);
+}
+
+bool ADC_API::setPlotYRange(MenuPlotAxisRangeControl *ctrl, PlotAxis *axis, bool autoscale, double min, double max)
+{
+	if(autoscale)
+		return fail("plot Y range cannot be set while autoscale is enabled");
+	if(min >= max)
+		return fail(QString("plot Y range: min %1 must be lower than max %2").arg(min).arg(max));
+	ctrl->setMin(min);
+	ctrl->setMax(max);
+	return verify("plot Y min", axis->min(), min) && verify("plot Y max", axis->max(), max);
+}
+
+// ==================== TIME PLOTS ====================
+
+QStringList ADC_API::getTimePlots()
+{
+	clearError();
+	auto *ctrl = getTimeController();
+	if(!ctrl)
+		return {};
+	return plotNames(ctrl->m_plotComponentManager);
+}
+
+int ADC_API::addTimePlot()
+{
+	clearError();
+	auto *ctrl = getTimeController();
+	if(!ctrl)
+		return -1;
+	TimePlotComponent *plt = ctrl->m_timePlotSettingsComponent->newPlot();
+	return ctrl->m_plotComponentManager->plots().indexOf(plt);
+}
+
+bool ADC_API::removeTimePlot(int plot)
+{
+	clearError();
+	auto *ctrl = getTimeController();
+	if(!ctrl)
+		return false;
+	return removePlot(ctrl->m_plotComponentManager, plot);
+}
+
+int ADC_API::getTimeChannelPlot(const QString &channel)
+{
+	clearError();
+	auto *ch = findTimeChannel(channel);
+	if(!ch)
+		return -1;
+	return channelPlot(getTimeController()->m_plotComponentManager, ch);
+}
+
+bool ADC_API::setTimeChannelPlot(const QString &channel, int plot)
+{
+	clearError();
+	auto *ch = findTimeChannel(channel);
+	if(!ch)
+		return false;
+	return setChannelPlot(getTimeController()->m_plotComponentManager, ch, plot);
+}
+
+QString ADC_API::getTimePlotTitle(int plot)
+{
+	clearError();
+	auto *plt = findTimePlot(plot);
+	return plt ? plt->name() : QString();
+}
+
+bool ADC_API::setTimePlotTitle(int plot, const QString &title)
+{
+	clearError();
+	auto *plt = findTimePlot(plot);
+	return plt && setPlotTitle(plt, plt->plotMenu()->m_plotTitle, title);
+}
+
+bool ADC_API::isTimePlotAutoscale(int plot)
+{
+	clearError();
+	auto *plt = findTimePlot(plot);
+	return plt && plt->plotMenu()->m_autoscaleEnabled;
+}
+
+bool ADC_API::setTimePlotAutoscale(int plot, bool enabled)
+{
+	clearError();
+	auto *plt = findTimePlot(plot);
+	if(!plt)
+		return false;
+	auto *menu = plt->plotMenu();
+	menu->m_autoscaleBtn->onOffswitch()->setChecked(enabled);
+	return verify("time plot autoscale", menu->m_autoscaleEnabled, enabled);
+}
+
+double ADC_API::getTimePlotYMin(int plot)
+{
+	clearError();
+	auto *plt = findTimePlot(plot);
+	return plt ? plt->timePlot()->yAxis()->min() : qQNaN();
+}
+
+double ADC_API::getTimePlotYMax(int plot)
+{
+	clearError();
+	auto *plt = findTimePlot(plot);
+	return plt ? plt->timePlot()->yAxis()->max() : qQNaN();
+}
+
+bool ADC_API::setTimePlotYRange(int plot, double min, double max)
+{
+	clearError();
+	auto *plt = findTimePlot(plot);
+	if(!plt)
+		return false;
+	auto *menu = plt->plotMenu();
+	return setPlotYRange(menu->m_yCtrl, plt->timePlot()->yAxis(), menu->m_autoscaleEnabled, min, max);
+}
+
+int ADC_API::getTimePlotYMode(int plot)
+{
+	clearError();
+	auto *plt = findTimePlot(plot);
+	return plt ? static_cast<int>(plt->plotMenu()->yMode()) : -1;
+}
+
+bool ADC_API::setTimePlotYMode(int plot, int mode)
+{
+	clearError();
+	auto *plt = findTimePlot(plot);
+	if(!plt)
+		return false;
+	auto *menu = plt->plotMenu();
+	// YMODE_SCALE is only offered once every channel on the plot reports a scale
+	// attribute; setYMode() rejects modes the combo does not currently hold.
+	if(!menu->setYMode(static_cast<YMode>(mode)))
+		return fail(QString("invalid Y-mode %1; valid values: %2")
+				    .arg(mode)
+				    .arg(comboValues(menu->m_yModeCb->combo())));
+	return verify("Y-mode", static_cast<int>(menu->yMode()), mode);
+}
+
+bool ADC_API::isTimePlotLabels(int plot)
+{
+	clearError();
+	auto *plt = findTimePlot(plot);
+	return plt && plt->plot(0)->showXAxisLabels();
+}
+
+bool ADC_API::setTimePlotLabels(int plot, bool enabled)
+{
+	clearError();
+	auto *plt = findTimePlot(plot);
+	return plt &&
+		setPlotSwitch(
+			plt->plotMenu()->m_labelsSwitch, [plt]() { return plt->plot(0)->showXAxisLabels(); }, enabled,
+			"time plot labels");
+}
+
+bool ADC_API::isTimePlotLegend(int plot)
+{
+	clearError();
+	auto *plt = findTimePlot(plot);
+	return plt && !plt->legend()->isHidden();
+}
+
+bool ADC_API::setTimePlotLegend(int plot, bool enabled)
+{
+	clearError();
+	auto *plt = findTimePlot(plot);
+	return plt &&
+		setPlotSwitch(
+			plt->plotMenu()->m_legendSwitch, [plt]() { return !plt->legend()->isHidden(); }, enabled,
+			"time plot legend");
+}
+
+// ==================== FREQUENCY PLOTS ====================
+
+QStringList ADC_API::getFreqPlots()
+{
+	clearError();
+	auto *ctrl = getFreqController();
+	if(!ctrl)
+		return {};
+	return plotNames(ctrl->m_plotComponentManager);
+}
+
+int ADC_API::addFreqPlot()
+{
+	clearError();
+	auto *ctrl = getFreqController();
+	if(!ctrl)
+		return -1;
+	FFTPlotComponent *plt = ctrl->m_fftPlotSettingsComponent->newPlot();
+	return ctrl->m_plotComponentManager->plots().indexOf(plt);
+}
+
+bool ADC_API::removeFreqPlot(int plot)
+{
+	clearError();
+	auto *ctrl = getFreqController();
+	if(!ctrl)
+		return false;
+	return removePlot(ctrl->m_plotComponentManager, plot);
+}
+
+int ADC_API::getFreqChannelPlot(const QString &channel)
+{
+	clearError();
+	auto *ch = findFreqChannel(channel);
+	if(!ch)
+		return -1;
+	return channelPlot(getFreqController()->m_plotComponentManager, ch);
+}
+
+bool ADC_API::setFreqChannelPlot(const QString &channel, int plot)
+{
+	clearError();
+	auto *ch = findFreqChannel(channel);
+	if(!ch)
+		return false;
+	return setChannelPlot(getFreqController()->m_plotComponentManager, ch, plot);
+}
+
+QString ADC_API::getFreqPlotTitle(int plot)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	return plt ? plt->name() : QString();
+}
+
+bool ADC_API::setFreqPlotTitle(int plot, const QString &title)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	return plt && setPlotTitle(plt, plt->plotMenu()->m_plotTitle, title);
+}
+
+bool ADC_API::isFreqPlotAutoscale(int plot)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	return plt && plt->plotMenu()->m_autoscaleEnabled;
+}
+
+bool ADC_API::setFreqPlotAutoscale(int plot, bool enabled)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	if(!plt)
+		return false;
+	auto *menu = plt->plotMenu();
+	menu->m_autoscaleBtn->onOffswitch()->setChecked(enabled);
+	return verify("freq plot autoscale", menu->m_autoscaleEnabled, enabled);
+}
+
+double ADC_API::getFreqPlotYMin(int plot)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	return plt ? plt->fftPlot()->yAxis()->min() : qQNaN();
+}
+
+double ADC_API::getFreqPlotYMax(int plot)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	return plt ? plt->fftPlot()->yAxis()->max() : qQNaN();
+}
+
+bool ADC_API::setFreqPlotYRange(int plot, double min, double max)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	if(!plt)
+		return false;
+	auto *menu = plt->plotMenu();
+	return setPlotYRange(menu->m_yCtrl, plt->fftPlot()->yAxis(), menu->m_autoscaleEnabled, min, max);
+}
+
+bool ADC_API::isFreqPlotLabels(int plot)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	return plt && plt->plot(0)->showXAxisLabels();
+}
+
+bool ADC_API::setFreqPlotLabels(int plot, bool enabled)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	return plt &&
+		setPlotSwitch(
+			plt->plotMenu()->m_labelsSwitch, [plt]() { return plt->plot(0)->showXAxisLabels(); }, enabled,
+			"freq plot labels");
+}
+
+bool ADC_API::isFreqPlotLegend(int plot)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	return plt && !plt->legend()->isHidden();
+}
+
+bool ADC_API::setFreqPlotLegend(int plot, bool enabled)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	return plt &&
+		setPlotSwitch(
+			plt->plotMenu()->m_legendSwitch, [plt]() { return !plt->legend()->isHidden(); }, enabled,
+			"freq plot legend");
+}
+
+int ADC_API::getFreqPlotWindow(int plot)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	return plt ? plt->plotMenu()->m_windowCb->combo()->currentData().toInt() : -1;
+}
+
+bool ADC_API::setFreqPlotWindow(int plot, int window)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	if(!plt)
+		return false;
+	auto *menu = plt->plotMenu();
+	QComboBox *cb = menu->m_windowCb->combo();
+	int idx = cb->findData(window);
+	if(idx < 0)
+		return fail(QString("invalid freq window %1; valid values: %2").arg(window).arg(comboValues(cb)));
+	cb->setCurrentIndex(idx);
+
+	QStringList rejected;
+	for(ChannelComponent *c : qAsConst(menu->m_channels)) {
+		auto *ch = dynamic_cast<GRFFTChannelComponent *>(c);
+		if(ch && ch->window() != window)
+			rejected.append(ch->name());
+	}
+	if(!rejected.isEmpty())
+		return fail(QString("freq window %1 was not applied to: %2").arg(window).arg(rejected.join(", ")));
+	return true;
+}
+
+double ADC_API::getFreqPlotPowerOffset(int plot)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	return plt ? plt->plotMenu()->m_yPwrOffset->value() : qQNaN();
+}
+
+bool ADC_API::setFreqPlotPowerOffset(int plot, double offset)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	if(!plt)
+		return false;
+	auto *menu = plt->plotMenu();
+	MenuSpinbox *spin = menu->m_yPwrOffset;
+	if(offset < spin->min() || offset > spin->max())
+		return fail(QString("freq power offset %1 is out of range [%2, %3]")
+				    .arg(offset)
+				    .arg(spin->min())
+				    .arg(spin->max()));
+	spin->setValue(offset);
+
+	QStringList rejected;
+	for(ChannelComponent *c : qAsConst(menu->m_channels)) {
+		auto *ch = dynamic_cast<GRFFTChannelComponent *>(c);
+		if(ch && qAbs(ch->powerOffset() - offset) > 1e-6 * qMax(1.0, qAbs(offset)))
+			rejected.append(ch->name());
+	}
+	if(!rejected.isEmpty())
+		return fail(
+			QString("freq power offset %1 was not applied to: %2").arg(offset).arg(rejected.join(", ")));
+	return true;
+}
+
+bool ADC_API::isFreqPlotWaterfall(int plot)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	return plt && plt->plotMenu()->m_waterfallSwitch->isChecked();
+}
+
+bool ADC_API::setFreqPlotWaterfall(int plot, bool enabled)
+{
+	clearError();
+	auto *plt = findFreqPlot(plot);
+	if(!plt)
+		return false;
+	// Drive the GUI switch so the menu, dock wrapper and plot stay in sync.
+	QAbstractButton *sw = plt->plotMenu()->m_waterfallSwitch;
+	sw->setChecked(enabled);
+	return verify("waterfall enabled", sw->isChecked(), enabled);
+}
+
+// ==================== SESSION ====================
+
+const QList<ADC_API::Instrument> &ADC_API::instruments()
+{
+	static const QList<Instrument> list = {
+		{"time", &ADC_API::timeSettings, &ADC_API::timePlotLayout, &ADC_API::timePlotAxes,
+		 &ADC_API::timeChannelLayout, &ADC_API::timeChannelAxes, &ADC_API::getTimePlots,
+		 &ADC_API::getTimeChannels, &ADC_API::addTimePlot, &ADC_API::removeTimePlot},
+		{"freq", &ADC_API::freqSettings, &ADC_API::freqPlotLayout, &ADC_API::freqPlotAxes,
+		 &ADC_API::freqChannelLayout, &ADC_API::freqChannelAxes, &ADC_API::getFreqPlots,
+		 &ADC_API::getFreqChannels, &ADC_API::addFreqPlot, &ADC_API::removeFreqPlot},
+	};
+	return list;
+}
+
+void ADC_API::save(QSettings &s)
+{
+	for(const Instrument &in : instruments()) {
+		saveInstrument(s, in);
+	}
+	clearError();
+}
+
+void ADC_API::load(QSettings &s)
+{
+	QStringList failed;
+	for(const Instrument &in : instruments()) {
+		loadInstrument(s, in, failed);
+	}
+	clearError();
+	if(!failed.isEmpty())
+		qWarning(CAT_ADC_API) << "session settings not restored:" << failed;
+}
+
+void ADC_API::saveSettings(QSettings &s, const QList<Setting> &settings)
+{
+	for(const Setting &st : settings) {
+		clearError();
+		QVariant v = st.get();
+		if(ok() && v.isValid())
+			s.setValue(st.key, v);
+	}
+}
+
+void ADC_API::loadSettings(QSettings &s, const QList<Setting> &settings, QStringList &failed)
+{
+	for(const Setting &st : settings) {
+		if(!s.contains(st.key))
+			continue;
+		if(!st.set(s.value(st.key)))
+			failed.append(s.group() + "/" + st.key + ": " + lastError());
+	}
+}
+
+void ADC_API::saveInstrument(QSettings &s, const Instrument &in)
+{
+	clearError();
+	QStringList plots = (this->*in.plots)();
+	if(!ok())
+		return;
+	s.beginGroup(in.group);
+	s.remove("");
+	saveSettings(s, (this->*in.settings)());
+
+	s.beginWriteArray("plots", plots.size());
+	for(int i = 0; i < plots.size(); ++i) {
+		s.setArrayIndex(i);
+		saveSettings(s, (this->*in.plotLayout)(i));
+		saveSettings(s, (this->*in.plotAxes)(i));
+	}
+	s.endArray();
+
+	s.beginGroup("channels");
+	for(const QString &ch : (this->*in.channels)()) {
+		s.beginGroup(ch);
+		saveSettings(s, (this->*in.channelLayout)(ch));
+		saveSettings(s, (this->*in.channelAxes)(ch));
+		s.endGroup();
+	}
+	s.endGroup();
+	s.endGroup();
+}
+
+void ADC_API::loadInstrument(QSettings &s, const Instrument &in, QStringList &failed)
+{
+	clearError();
+	(this->*in.plots)();
+	if(!ok() || !s.childGroups().contains(in.group))
+		return;
+	s.beginGroup(in.group);
+	loadSettings(s, (this->*in.settings)(), failed);
+
+	int count = s.beginReadArray("plots");
+	while((this->*in.plots)().size() < count && (this->*in.addPlot)() >= 0) {
+	}
+	while((this->*in.plots)().size() > qMax(count, 1) && (this->*in.removePlot)((this->*in.plots)().size() - 1)) {
+	}
+	for(int i = 0; i < count; ++i) {
+		s.setArrayIndex(i);
+		loadSettings(s, (this->*in.plotLayout)(i), failed);
+	}
+	s.endArray();
+
+	const QStringList channels = (this->*in.channels)();
+	s.beginGroup("channels");
+	for(const QString &ch : channels) {
+		s.beginGroup(ch);
+		loadSettings(s, (this->*in.channelLayout)(ch), failed);
+		s.endGroup();
+	}
+	s.endGroup();
+
+	s.beginReadArray("plots");
+	for(int i = 0; i < count; ++i) {
+		s.setArrayIndex(i);
+		loadSettings(s, (this->*in.plotAxes)(i), failed);
+	}
+	s.endArray();
+
+	s.beginGroup("channels");
+	for(const QString &ch : channels) {
+		s.beginGroup(ch);
+		loadSettings(s, (this->*in.channelAxes)(ch), failed);
+		s.endGroup();
+	}
+	s.endGroup();
+	s.endGroup();
+}
+
+static QVariant yRange(double min, double max) { return QVariantList{min, max}; }
+
+static double rangeAt(const QVariant &v, int i)
+{
+	const QVariantList l = v.toList();
+	return l.size() == 2 ? l[i].toDouble() : qQNaN();
+}
+
+static QStringList toNames(const QVariant &v)
+{
+	QStringList names = v.toStringList();
+	names.removeAll(QString());
+	return names;
+}
+
+QList<ADC_API::Setting> ADC_API::timeSettings()
+{
+	auto *ctrl = getTimeController();
+	return {
+		{"bufferSize", [=]() { return getTimeBufferSize(); },
+		 [=](const QVariant &v) { return setTimeBufferSize(v.toInt()); }},
+		{"syncBufferPlot", [=]() { return isTimeSyncBufferPlot(); },
+		 [=](const QVariant &v) { return setTimeSyncBufferPlot(v.toBool()); }},
+		{"plotSize", [=]() { return isTimeSyncBufferPlot() ? QVariant() : getTimePlotSize(); },
+		 [=](const QVariant &v) { return setTimePlotSize(v.toInt()); }},
+		{"rollingMode", [=]() { return isTimeSyncBufferPlot() ? QVariant() : isTimeRollingMode(); },
+		 [=](const QVariant &v) { return setTimeRollingMode(v.toBool()); }},
+		{"xMode", [=]() { return getTimeXMode(); }, [=](const QVariant &v) { return setTimeXMode(v.toInt()); }},
+		{"sampleRate",
+		 [=]() {
+			 bool writable = ctrl && ctrl->m_timePlotSettingsComponent->m_sampleRateSpin->isEnabled();
+			 return writable ? getTimeSampleRate() : QVariant();
+		 },
+		 [=](const QVariant &v) { return setTimeSampleRate(v.toDouble()); }},
+		{"singleYMode", [=]() { return isTimeSingleYMode(); },
+		 [=](const QVariant &v) { return setTimeSingleYMode(v.toBool()); }},
+		{"cursors", [=]() { return isTimeCursorsEnabled(); },
+		 [=](const QVariant &v) { return setTimeCursorsEnabled(v.toBool()); }},
+	};
+}
+
+QList<ADC_API::Setting> ADC_API::timePlotLayout(int plot)
+{
+	return {
+		{"title", [=]() { return getTimePlotTitle(plot); },
+		 [=](const QVariant &v) { return setTimePlotTitle(plot, v.toString()); }},
+		{"labels", [=]() { return isTimePlotLabels(plot); },
+		 [=](const QVariant &v) { return setTimePlotLabels(plot, v.toBool()); }},
+		{"legend", [=]() { return isTimePlotLegend(plot); },
+		 [=](const QVariant &v) { return setTimePlotLegend(plot, v.toBool()); }},
+	};
+}
+
+QList<ADC_API::Setting> ADC_API::timePlotAxes(int plot)
+{
+	return {
+		{"yMode", [=]() { return getTimePlotYMode(plot); },
+		 [=](const QVariant &v) { return setTimePlotYMode(plot, v.toInt()); }},
+		{"autoscale", [=]() { return isTimePlotAutoscale(plot); },
+		 [=](const QVariant &v) { return setTimePlotAutoscale(plot, v.toBool()); }},
+		{"yRange",
+		 [=]() {
+			 return isTimePlotAutoscale(plot) ? QVariant()
+							  : yRange(getTimePlotYMin(plot), getTimePlotYMax(plot));
+		 },
+		 [=](const QVariant &v) { return setTimePlotYRange(plot, rangeAt(v, 0), rangeAt(v, 1)); }},
+	};
+}
+
+QList<ADC_API::Setting> ADC_API::timeChannelLayout(const QString &ch)
+{
+	return {
+		{"enabled", [=]() { return isTimeChannelEnabled(ch); },
+		 [=](const QVariant &v) { return setTimeChannelEnabled(ch, v.toBool()); }},
+		{"plot", [=]() { return getTimeChannelPlot(ch); },
+		 [=](const QVariant &v) { return setTimeChannelPlot(ch, v.toInt()); }},
+	};
+}
+
+QList<ADC_API::Setting> ADC_API::timeChannelAxes(const QString &ch)
+{
+	return {
+		{"yMode", [=]() { return getTimeChannelYMode(ch); },
+		 [=](const QVariant &v) { return setTimeChannelYMode(ch, v.toInt()); }},
+		{"yMin", [=]() { return getTimeChannelYMin(ch); },
+		 [=](const QVariant &v) { return setTimeChannelYMin(ch, v.toDouble()); }},
+		{"yMax", [=]() { return getTimeChannelYMax(ch); },
+		 [=](const QVariant &v) { return setTimeChannelYMax(ch, v.toDouble()); }},
+		{"measurements", [=]() { return getTimeEnabledMeasurements(ch); },
+		 [=](const QVariant &v) { return setEnabledTimeMeasurements(ch, toNames(v)); }},
+	};
+}
+
+QStringList ADC_API::getTimeEnabledMeasurements(const QString &channel)
+{
+	clearError();
+	QStringList enabled;
+	auto *ch = findTimeChannel(channel);
+	if(!ch)
+		return enabled;
+	auto *mgr = ch->getMeasureManager();
+	if(!mgr || !mgr->getController()) {
+		fail(QString("channel '%1' has no measurement controller").arg(channel));
+		return enabled;
+	}
+	auto *controller = mgr->getController();
+	for(const auto &info : controller->availableMeasurements()) {
+		if(controller->findMeasurementLabel(info.name))
+			enabled.append(info.name);
+	}
+	return enabled;
+}
+
+bool ADC_API::setEnabledTimeMeasurements(const QString &ch, const QStringList &enabled)
+{
+	const QStringList available = getTimeMeasurements(ch);
+	if(!ok())
+		return false;
+	for(const QString &m : available) {
+		bool applied = enabled.contains(m) ? enableTimeMeasurement(ch, m) : disableTimeMeasurement(ch, m);
+		if(!applied)
+			return false;
+	}
+	return true;
+}
+
+QList<ADC_API::Setting> ADC_API::freqSettings()
+{
+	auto *ctrl = getFreqController();
+	auto genalyzerParam = [=](int mode, std::function<QVariant()> get) {
+		return [=]() { return getGenalyzerMode() == mode ? get() : QVariant(); };
+	};
+	return {
+		{"complexMode", [=]() { return isFreqComplexMode(); },
+		 [=](const QVariant &v) { return setFreqComplexMode(v.toBool()); }},
+		{"bufferSize", [=]() { return getFreqBufferSize(); },
+		 [=](const QVariant &v) { return setFreqBufferSize(v.toInt()); }},
+		{"xMode", [=]() { return getFreqXMode(); }, [=](const QVariant &v) { return setFreqXMode(v.toInt()); }},
+		{"sampleRate",
+		 [=]() {
+			 bool writable = ctrl && ctrl->m_fftPlotSettingsComponent->m_sampleRateSpin->isEnabled();
+			 return writable ? getFreqSampleRate() : QVariant();
+		 },
+		 [=](const QVariant &v) { return setFreqSampleRate(v.toDouble()); }},
+		{"frequencyOffset", [=]() { return getFreqOffset(); },
+		 [=](const QVariant &v) { return setFreqOffset(v.toDouble()); }},
+		{"cursors", [=]() { return isFreqCursorsEnabled(); },
+		 [=](const QVariant &v) { return setFreqCursorsEnabled(v.toBool()); }},
+		{"waterfallHistory", [=]() { return getWaterfallHistory(); },
+		 [=](const QVariant &v) { return setWaterfallHistory(v.toInt()); }},
+		{"genalyzerMode", [=]() { return getGenalyzerMode(); },
+		 [=](const QVariant &v) { return setGenalyzerMode(v.toInt()); }},
+		{"genalyzerSSBWidth", genalyzerParam(0, [=]() { return getGenalyzerSSBWidth(); }),
+		 [=](const QVariant &v) { return setGenalyzerSSBWidth(v.toInt()); }},
+		{"genalyzerExpectedFreq", genalyzerParam(1, [=]() { return getGenalyzerExpectedFreq(); }),
+		 [=](const QVariant &v) { return setGenalyzerExpectedFreq(v.toDouble()); }},
+		{"genalyzerHarmonicOrder", genalyzerParam(1, [=]() { return getGenalyzerHarmonicOrder(); }),
+		 [=](const QVariant &v) { return setGenalyzerHarmonicOrder(v.toInt()); }},
+		{"genalyzerSSBFundamental", genalyzerParam(1, [=]() { return getGenalyzerSSBFundamental(); }),
+		 [=](const QVariant &v) { return setGenalyzerSSBFundamental(v.toInt()); }},
+		{"genalyzerSSBDefault", genalyzerParam(1, [=]() { return getGenalyzerSSBDefault(); }),
+		 [=](const QVariant &v) { return setGenalyzerSSBDefault(v.toInt()); }},
+		{"genalyzer", [=]() { return isGenalyzerEnabled(); },
+		 [=](const QVariant &v) { return setGenalyzerEnabled(v.toBool()); }},
+	};
+}
+
+QList<ADC_API::Setting> ADC_API::freqPlotLayout(int plot)
+{
+	return {
+		{"title", [=]() { return getFreqPlotTitle(plot); },
+		 [=](const QVariant &v) { return setFreqPlotTitle(plot, v.toString()); }},
+		{"labels", [=]() { return isFreqPlotLabels(plot); },
+		 [=](const QVariant &v) { return setFreqPlotLabels(plot, v.toBool()); }},
+		{"legend", [=]() { return isFreqPlotLegend(plot); },
+		 [=](const QVariant &v) { return setFreqPlotLegend(plot, v.toBool()); }},
+	};
+}
+
+QList<ADC_API::Setting> ADC_API::freqPlotAxes(int plot)
+{
+	return {
+		{"autoscale", [=]() { return isFreqPlotAutoscale(plot); },
+		 [=](const QVariant &v) { return setFreqPlotAutoscale(plot, v.toBool()); }},
+		{"yRange",
+		 [=]() {
+			 return isFreqPlotAutoscale(plot) ? QVariant()
+							  : yRange(getFreqPlotYMin(plot), getFreqPlotYMax(plot));
+		 },
+		 [=](const QVariant &v) { return setFreqPlotYRange(plot, rangeAt(v, 0), rangeAt(v, 1)); }},
+		{"window", [=]() { return getFreqPlotWindow(plot); },
+		 [=](const QVariant &v) { return setFreqPlotWindow(plot, v.toInt()); }},
+		{"powerOffset", [=]() { return getFreqPlotPowerOffset(plot); },
+		 [=](const QVariant &v) { return setFreqPlotPowerOffset(plot, v.toDouble()); }},
+		{"waterfall", [=]() { return isFreqPlotWaterfall(plot); },
+		 [=](const QVariant &v) { return setFreqPlotWaterfall(plot, v.toBool()); }},
+	};
+}
+
+QList<ADC_API::Setting> ADC_API::freqChannelLayout(const QString &ch)
+{
+	// The checkbox, not enabled(): a complex channel can stay checked while the
+	// instrument is in real mode, and that choice must survive the session.
+	auto checkBox = [=]() -> QAbstractButton * {
+		auto *c = findFreqChannel(ch);
+		return c && c->ctrl() ? c->ctrl()->checkBox() : nullptr;
+	};
+	return {
+		{"enabled",
+		 [=]() {
+			 auto *cb = checkBox();
+			 return cb ? QVariant(cb->isChecked()) : QVariant();
+		 },
+		 [=](const QVariant &v) {
+			 auto *cb = checkBox();
+			 if(!cb)
+				 return fail(QString("freq channel '%1' has no enable checkbox").arg(ch));
+			 cb->setChecked(v.toBool());
+			 return verify(QString("freq channel '%1' checkbox").arg(ch), cb->isChecked(), v.toBool());
+		 }},
+		{"plot", [=]() { return getFreqChannelPlot(ch); },
+		 [=](const QVariant &v) { return setFreqChannelPlot(ch, v.toInt()); }},
+	};
+}
+
+QList<ADC_API::Setting> ADC_API::freqChannelAxes(const QString &ch)
+{
+	return {
+		{"yMin", [=]() { return getFreqChannelYMin(ch); },
+		 [=](const QVariant &v) { return setFreqChannelYMin(ch, v.toDouble()); }},
+		{"yMax", [=]() { return getFreqChannelYMax(ch); },
+		 [=](const QVariant &v) { return setFreqChannelYMax(ch, v.toDouble()); }},
+		{"markers", [=]() { return isFreqChannelMarkerEnabled(ch); },
+		 [=](const QVariant &v) { return setFreqChannelMarkerEnabled(ch, v.toBool()); }},
+		{"markerType",
+		 [=]() { return isFreqChannelMarkerEnabled(ch) ? getFreqChannelMarkerType(ch) : QVariant(); },
+		 [=](const QVariant &v) { return setFreqChannelMarkerType(ch, v.toInt()); }},
+		{"markerCount",
+		 [=]() {
+			 bool counted = isFreqChannelMarkerEnabled(ch) &&
+				 getFreqChannelMarkerType(ch) != PlotMarkerController::MC_IMAGE;
+			 return counted ? getFreqChannelMarkerCount(ch) : QVariant();
+		 },
+		 [=](const QVariant &v) { return setFreqChannelMarkerCount(ch, v.toInt()); }},
+		{"averaging", [=]() { return isFreqChannelAveragingEnabled(ch); },
+		 [=](const QVariant &v) { return setFreqChannelAveragingEnabled(ch, v.toBool()); }},
+		{"averagingSize",
+		 [=]() { return isFreqChannelAveragingEnabled(ch) ? getFreqChannelAveragingSize(ch) : QVariant(); },
+		 [=](const QVariant &v) { return setFreqChannelAveragingSize(ch, v.toInt()); }},
+	};
+}

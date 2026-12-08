@@ -58,11 +58,7 @@ QWidget *TimePlotManagerSettings::createMenu(QWidget *parent)
 	m_addPlotBtn = new QPushButton("Add Plot", this);
 	StyleHelper::BasicButton(m_addPlotBtn, "AddPlotButton");
 
-	connect(m_addPlotBtn, &QPushButton::clicked, this, [=]() {
-		uint32_t idx = m_plotManager->addPlot("Time Plot " + QString::number(m_plotManager->plots().count()));
-		TimePlotComponent *plt = m_plotManager->plot(idx);
-		addPlot(plt);
-	});
+	connect(m_addPlotBtn, &QPushButton::clicked, this, &TimePlotManagerSettings::newPlot);
 
 	connect(m_plotManager, &PlotManager::plotRemoved, this, [=](uint32_t uuid) {
 		TimePlotComponent *plt = m_plotManager->plot(uuid);
@@ -407,6 +403,22 @@ void TimePlotManagerSettings::setSyncBufferPlotSize(bool newSyncBufferPlotSize)
 		return;
 	m_syncBufferPlotSize = newSyncBufferPlotSize;
 	Q_EMIT syncBufferPlotSizeChanged(newSyncBufferPlotSize);
+}
+
+TimePlotComponent *TimePlotManagerSettings::newPlot()
+{
+	QStringList names;
+	for(PlotComponent *p : m_plotManager->plots()) {
+		names.append(p->name());
+	}
+	int n = m_plotManager->plots().count();
+	while(names.contains("Time Plot " + QString::number(n))) {
+		n++;
+	}
+	uint32_t uuid = m_plotManager->addPlot("Time Plot " + QString::number(n));
+	TimePlotComponent *plt = m_plotManager->plot(uuid);
+	addPlot(plt);
+	return plt;
 }
 
 void TimePlotManagerSettings::addPlot(TimePlotComponent *p)

@@ -97,12 +97,10 @@ void adc::TimePlotComponentChannel ::initPlotComponent(PlotComponent *pc)
 	m_timePlotCh->setHandle(m_timePlotAxisHandle);
 	timeplot->addPlotAxisHandle(m_timePlotAxisHandle);
 	timeplot->addPlotChannel(m_timePlotCh);
-	m_timePlotCh->setEnabled(true);
 
 	m_xyPlotYAxis = new PlotAxis(yPlotAxisPosition, xyplot, m_ch->pen(), this);
 	m_xyPlotCh = new PlotChannel(m_ch->name(), m_ch->pen(), xyplot->xAxis(), m_xyPlotYAxis, this);
 	xyplot->addPlotChannel(m_xyPlotCh);
-	m_xyPlotCh->setEnabled(true);
 
 	// Sync curve style from time plot channel to XY plot channel
 	connect(m_timePlotCh, &PlotChannel::thicknessChanged, this,
@@ -123,6 +121,12 @@ void adc::TimePlotComponentChannel ::initPlotComponent(PlotComponent *pc)
 	});
 
 	lockYAxis(m_plotComponent->singleYMode());
+	// the plot channels are new, so carry the channel's state over to them
+	if(m_enabled) {
+		enable();
+	} else {
+		disable();
+	}
 	m_timePlotYAxis->setInterval(-2048, 2048);
 	m_xyPlotYAxis->setInterval(-2048, 2048);
 	refreshData(true);

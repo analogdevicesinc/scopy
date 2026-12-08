@@ -111,7 +111,7 @@ MarkerPanel *PlotManager::markerPanel() const { return m_markerPanel; }
 
 GenalyzerPanel *PlotManager::genalyzerPanel() const { return m_genalyzerPanel; }
 
-QWidget *PlotManager::plotCombo(ChannelComponent *c) { return m_channelPlotcomboMap[c]; }
+QWidget *PlotManager::plotCombo(ChannelComponent *c) { return m_channelPlotcomboMap.value(c); }
 
 void PlotManager::updateAxisScales()
 {

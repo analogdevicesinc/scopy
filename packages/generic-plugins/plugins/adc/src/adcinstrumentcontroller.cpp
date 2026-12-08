@@ -124,6 +124,13 @@ void ADCInstrumentController::stopUpdates()
 	m_ui->stopped();
 }
 
+void ADCInstrumentController::abortUpdates()
+{
+	stopUpdates();
+	m_fw->disconnect(this);
+	m_refillFuture.waitForFinished();
+}
+
 void ADCInstrumentController::startUpdates()
 {
 	updateFrameRate();
