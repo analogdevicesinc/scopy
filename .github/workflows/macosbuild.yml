@@ -87,7 +87,7 @@ jobs:
 
         - name: Build Scopy
           run: |
-            export MACOSX_DEPLOYMENT_TARGET=11.0
+            export MACOSX_DEPLOYMENT_TARGET=14.4
             ./ci/macOS/build_macos.sh
 
         - name: Create Scopy.dmg
