@@ -9,16 +9,18 @@ Compiler library architecture: ${CMAKE_CXX_LIBRARY_ARCHITECTURE}
 
 ${BUILD_INFO}
 
-This Scopy version uses the following library/tools versions:
-libboost: ${Boost_VERSION}
-libqt: ${Qt_VERSION}
-volk: ${Volk_VERSION}
+Scopy was built with the following dependency versions:
+Qt: ${SCOPY_DEP_QT}
+KDDockWidgets: ${SCOPY_DEP_KDDOCKWIDGETS}
+QCoro: ${SCOPY_DEP_QCORO}
+KArchive: ${SCOPY_DEP_KARCHIVE}
+ECM (build only): ${SCOPY_DEP_ECM}
+libiio API: ${SCOPY_DEP_LIBIIO_API}
+libm2k: ${SCOPY_DEP_LIBM2K}
+libsigrokdecode: ${SCOPY_DEP_LIBSIGROKDECODE}
+glib: ${SCOPY_DEP_GLIB}
+Python: ${SCOPY_DEP_PYTHON}
 cmake: ${CMAKE_VERSION}
-gnuradio: ${Gnuradio_VERSION}
-python: ${PYTHON_VERSION_STRING}
-pythonlibs: ${PYTHONLIBS_VERSION_STRING}
-libsigrokdecode: ${LIBSIGROK_DECODE_VERSION}
-libm2k: ${libm2k_VERSION}-${libm2k_VERSION_GIT}
 
 Scopy dependencies info:
 ${SCOPY_BUILD_STATUS_INFO}
