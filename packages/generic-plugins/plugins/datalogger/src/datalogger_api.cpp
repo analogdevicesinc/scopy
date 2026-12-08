@@ -25,6 +25,8 @@
 #include <sevensegmentdisplay.hpp>
 #include <sevensegmentmonitorsettings.hpp>
 
+#include <cerrno>
+
 using namespace scopy::datamonitor;
 
 Q_LOGGING_CATEGORY(CAT_DATAMONITOR_API, "DataMonitor_API")
@@ -35,6 +37,24 @@ DataLogger_API::DataLogger_API(DataLoggerPlugin *dataLoggerPlugin)
 {}
 
 DataLogger_API::~DataLogger_API() {}
+
+DatamonitorTool *DataLogger_API::requireMonitorTool(const QString &fn, const QString &toolName)
+{
+	if(!m_dataLoggerPlugin || m_dataLoggerPlugin->m_toolList.isEmpty()) {
+		fail(fn, ENODEV, "no Data Logger tool, connect a device first");
+		return nullptr;
+	}
+	ToolMenuEntry *tool = ToolMenuEntry::findToolMenuEntryByName(m_dataLoggerPlugin->m_toolList, toolName);
+	if(!tool) {
+		fail(fn, ENOENT, QString("no tool '%1', see datalogger.getToolList()").arg(toolName));
+		return nullptr;
+	}
+	DatamonitorTool *monitorTool = dynamic_cast<DatamonitorTool *>(tool->tool());
+	if(!monitorTool) {
+		fail(fn, ENODEV, QString("tool '%1' has no Data Logger instrument").arg(toolName));
+	}
+	return monitorTool;
+}
 
 QString DataLogger_API::showAvailableDevices()
 {
@@ -89,11 +109,12 @@ QString DataLogger_API::showAvailableMonitors()
 QString DataLogger_API::enableMonitor(QString monitor)
 {
 	if(!m_dataLoggerPlugin || !m_dataLoggerPlugin->m_dataAcquisitionManager) {
-		qWarning(CAT_DATAMONITOR_API) << "DataAcquisitionManager is null";
+		fail(__func__, ENODEV, "Data Logger is not initialized, connect a device first");
 		return "Error: DataAcquisitionManager is null";
 	}
 
 	if(!m_dataLoggerPlugin->m_dataAcquisitionManager->getDataMonitorMap()->contains(monitor)) {
+		fail(__func__, ENOENT, QString("no monitor '%1', see datalogger.showAvailableMonitors()").arg(monitor));
 		return "Selected monitor doesn't exist";
 	} else {
 		m_dataLoggerPlugin->m_dataAcquisitionManager->updateActiveMonitors(true, monitor);
@@ -105,11 +126,12 @@ QString DataLogger_API::enableMonitor(QString monitor)
 QString DataLogger_API::disableMonitor(QString monitor)
 {
 	if(!m_dataLoggerPlugin || !m_dataLoggerPlugin->m_dataAcquisitionManager) {
-		qWarning(CAT_DATAMONITOR_API) << "DataAcquisitionManager is null";
+		fail(__func__, ENODEV, "Data Logger is not initialized, connect a device first");
 		return "Error: DataAcquisitionManager is null";
 	}
 
 	if(!m_dataLoggerPlugin->m_dataAcquisitionManager->getActiveMonitors().contains(monitor)) {
+		fail(__func__, ENOENT, QString("monitor '%1' does not exist or is not enabled").arg(monitor));
 		return "Selected monitor doesn't exist or is already disabled";
 	} else {
 		m_dataLoggerPlugin->m_dataAcquisitionManager->updateActiveMonitors(false, monitor);
@@ -131,6 +153,8 @@ void DataLogger_API::setRunning(bool running)
 	if(tool) {
 		tool->setRunning(running);
 		tool->runToggled(running);
+	} else {
+		fail(__func__, ENOENT, "no tool 'Data Logger', see datalogger.getToolList()");
 	}
 }
 
@@ -281,47 +305,29 @@ QString DataLogger_API::getToolList()
 
 QString DataLogger_API::enableMonitorOfTool(const QString &toolName, const QString &monitor)
 {
-	if(!m_dataLoggerPlugin || m_dataLoggerPlugin->m_toolList.isEmpty()) {
-		qWarning(CAT_DATAMONITOR_API) << "Plugin or tool list is null/empty";
-		return "Error: Plugin or tool list is null/empty";
+	DatamonitorTool *monitorTool = requireMonitorTool(__func__, toolName);
+	if(!monitorTool) {
+		return "Error: tool not found";
 	}
-
-	ToolMenuEntry *tool = ToolMenuEntry::findToolMenuEntryByName(m_dataLoggerPlugin->m_toolList, toolName);
-	if(tool) {
-		DatamonitorTool *monitorTool = dynamic_cast<DatamonitorTool *>(tool->tool());
-		if(!monitorTool) {
-			qWarning(CAT_DATAMONITOR_API) << "MonitorTool is null";
-			return "Error: MonitorTool is null";
-		}
-		if(!monitorTool->m_dataAcquisitionManager->getDataMonitorMap()->contains(monitor)) {
-			return "Selected monitor doesn't exist";
-		} else {
-			Q_EMIT monitorTool->m_monitorSelectionMenu->requestMonitorToggled(true, monitor);
-		}
+	if(!monitorTool->m_dataAcquisitionManager->getDataMonitorMap()->contains(monitor)) {
+		fail(__func__, ENOENT, QString("no monitor '%1', see datalogger.showAvailableMonitors()").arg(monitor));
+		return "Selected monitor doesn't exist";
 	}
+	Q_EMIT monitorTool->m_monitorSelectionMenu->requestMonitorToggled(true, monitor);
 	return "OK";
 }
 
 QString DataLogger_API::disableMonitorOfTool(const QString &toolName, const QString &monitor)
 {
-	if(!m_dataLoggerPlugin || m_dataLoggerPlugin->m_toolList.isEmpty()) {
-		qWarning(CAT_DATAMONITOR_API) << "Plugin or tool list is null/empty";
-		return "Error: Plugin or tool list is null/empty";
+	DatamonitorTool *monitorTool = requireMonitorTool(__func__, toolName);
+	if(!monitorTool) {
+		return "Error: tool not found";
 	}
-
-	ToolMenuEntry *tool = ToolMenuEntry::findToolMenuEntryByName(m_dataLoggerPlugin->m_toolList, toolName);
-	if(tool) {
-		DatamonitorTool *monitorTool = dynamic_cast<DatamonitorTool *>(tool->tool());
-		if(!monitorTool) {
-			qWarning(CAT_DATAMONITOR_API) << "MonitorTool is null";
-			return "Error: MonitorTool is null";
-		}
-		if(!monitorTool->m_dataAcquisitionManager->getDataMonitorMap()->contains(monitor)) {
-			return "Selected monitor doesn't exist";
-		} else {
-			Q_EMIT monitorTool->m_monitorSelectionMenu->requestMonitorToggled(false, monitor);
-		}
+	if(!monitorTool->m_dataAcquisitionManager->getDataMonitorMap()->contains(monitor)) {
+		fail(__func__, ENOENT, QString("no monitor '%1', see datalogger.showAvailableMonitors()").arg(monitor));
+		return "Selected monitor doesn't exist";
 	}
+	Q_EMIT monitorTool->m_monitorSelectionMenu->requestMonitorToggled(false, monitor);
 	return "OK";
 }
 
@@ -346,40 +352,21 @@ void DataLogger_API::setLogPathOfTool(const QString &toolName, const QString &pa
 
 void DataLogger_API::logAtPathForTool(const QString &toolName, const QString &path)
 {
-	if(!m_dataLoggerPlugin || m_dataLoggerPlugin->m_toolList.isEmpty()) {
-		qWarning(CAT_DATAMONITOR_API) << "Plugin or tool list is null/empty";
+	DatamonitorTool *monitorTool = requireMonitorTool(__func__, toolName);
+	if(!monitorTool) {
 		return;
 	}
-
-	ToolMenuEntry *tool = ToolMenuEntry::findToolMenuEntryByName(m_dataLoggerPlugin->m_toolList, toolName);
-	if(tool) {
-		DatamonitorTool *monitorTool = dynamic_cast<DatamonitorTool *>(tool->tool());
-		if(!monitorTool) {
-			qWarning(CAT_DATAMONITOR_API) << "MonitorTool is null";
-			return;
-		}
-		Q_EMIT monitorTool->m_dataMonitorSettings->dataLoggingMenu->requestDataLogging(path);
-	}
+	Q_EMIT monitorTool->m_dataMonitorSettings->dataLoggingMenu->requestDataLogging(path);
 }
 
 void DataLogger_API::continuousLogAtPathForTool(const QString &toolName, const QString &path)
 {
-	if(!m_dataLoggerPlugin || m_dataLoggerPlugin->m_toolList.isEmpty()) {
-		qWarning(CAT_DATAMONITOR_API) << "Plugin or tool list is null/empty";
+	DatamonitorTool *monitorTool = requireMonitorTool(__func__, toolName);
+	if(!monitorTool) {
 		return;
 	}
-
-	ToolMenuEntry *tool = ToolMenuEntry::findToolMenuEntryByName(m_dataLoggerPlugin->m_toolList, toolName);
-	if(tool) {
-		DatamonitorTool *monitorTool = dynamic_cast<DatamonitorTool *>(tool->tool());
-		if(!monitorTool) {
-			qWarning(CAT_DATAMONITOR_API) << "MonitorTool is null";
-			return;
-		}
-		setLogPathOfTool(toolName, path);
-		monitorTool->m_dataMonitorSettings->dataLoggingMenu->liveDataLoggingButton->onOffswitch()->setChecked(
-			true);
-	}
+	setLogPathOfTool(toolName, path);
+	monitorTool->m_dataMonitorSettings->dataLoggingMenu->liveDataLoggingButton->onOffswitch()->setChecked(true);
 }
 
 void DataLogger_API::stopContinuousLogForTool(const QString &toolName)
@@ -403,21 +390,12 @@ void DataLogger_API::stopContinuousLogForTool(const QString &toolName)
 
 void DataLogger_API::importDataFromPathForTool(const QString &toolName, const QString &path)
 {
-	if(!m_dataLoggerPlugin || m_dataLoggerPlugin->m_toolList.isEmpty()) {
-		qWarning(CAT_DATAMONITOR_API) << "Plugin or tool list is null/empty";
+	DatamonitorTool *monitorTool = requireMonitorTool(__func__, toolName);
+	if(!monitorTool) {
 		return;
 	}
-
-	ToolMenuEntry *tool = ToolMenuEntry::findToolMenuEntryByName(m_dataLoggerPlugin->m_toolList, toolName);
-	if(tool) {
-		DatamonitorTool *monitorTool = dynamic_cast<DatamonitorTool *>(tool->tool());
-		if(!monitorTool) {
-			qWarning(CAT_DATAMONITOR_API) << "MonitorTool is null";
-			return;
-		}
-		setLogPathOfTool(toolName, path);
-		Q_EMIT monitorTool->m_dataMonitorSettings->dataLoggingMenu->requestDataLoading(path);
-	}
+	setLogPathOfTool(toolName, path);
+	Q_EMIT monitorTool->m_dataMonitorSettings->dataLoggingMenu->requestDataLoading(path);
 }
 
 void DataLogger_API::setMonitorDisplayName(const QString &toolName, const QString &monitor, const QString &displayName)
