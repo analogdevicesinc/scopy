@@ -44,7 +44,7 @@ jobs:
           id: keys
           run: |
             : "${ImageOS:?}" "${ImageVersion:?}"
-            BREW_KEY="brew-${ImageOS}-${{ runner.arch }}-${ImageVersion}-${{ hashFiles('ci/macOS/install_macos_deps.sh') }}"
+            BREW_KEY="brew-${ImageOS}-${{ runner.arch }}-${ImageVersion}-${{ hashFiles('ci/macOS/install_brew_packages.sh') }}"
             DEPS_SHA=$(bash ci/macOS/deps_cache_key.sh)
             echo "brew=$BREW_KEY" >> "$GITHUB_OUTPUT"
             echo "deps=deps-libiio${SCOPY_LIBIIO_VERSION}-${BREW_KEY}-${{ hashFiles('ci/versions.sh', 'ci/macOS/macos_config.sh') }}-${DEPS_SHA}" >> "$GITHUB_OUTPUT"
@@ -68,7 +68,7 @@ jobs:
             BREW_CACHE_HIT: ${{ steps.brew-cache.outputs.cache-hit }}
             DEPS_CACHE_HIT: ${{ steps.deps-cache.outputs.cache-hit }}
           run: |
-            chmod +x ci/macOS/macos_config.sh ci/macOS/install_macos_deps.sh ci/macOS/build_macos.sh ci/macOS/package_darwin.sh
+            chmod +x ci/macOS/macos_config.sh ci/macOS/install_brew_packages.sh ci/macOS/install_macos_deps.sh ci/macOS/build_macos.sh ci/macOS/package_darwin.sh
             ./ci/macOS/install_macos_deps.sh
 
         - name: Save Homebrew cache
