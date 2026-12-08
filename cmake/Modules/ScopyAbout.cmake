@@ -64,7 +64,9 @@ if(GIT_FOUND)
 
 endif()
 
-function(configure_about ABOUT_RESOURCES_DIR)
+# Sets the build date, the CI info and the CI build-status text used by the about pages.
+# A macro, so the variables land in the calling function's scope.
+macro(scopy_about_build_vars)
 	string(TIMESTAMP TODAY "%Y-%m-%d")
 	string(TIMESTAMP NOW "%H:%M:%S")
 	cmake_host_system_information(RESULT BUILD_HOST QUERY HOSTNAME)
@@ -116,6 +118,10 @@ function(configure_about ABOUT_RESOURCES_DIR)
 	else()
 		set(BUILD_INFO ${BUILD_INFO} "Built locally")
 	endif()
+endmacro()
+
+function(configure_about ABOUT_RESOURCES_DIR)
+	scopy_about_build_vars()
 
 	message(STATUS "AboutPage Info: " ${BUILD_INFO})
 	# TODO: Pack these in a GLOB and run foreach
@@ -146,4 +152,67 @@ function(configure_about ABOUT_RESOURCES_DIR)
 	configure_file(${ABOUT_RESOURCES_DIR}/aboutpage.qrc.cmakein ${ABOUT_RESOURCES_TARGET_DIR}/aboutpage.qrc @ONLY)
 	message(STATUS "Built about page in - " ${ABOUT_RESOURCES_TARGET_DIR}/aboutpage.qrc)
 
+endfunction()
+
+# Sets out_var to value, or to "not found" when value is empty.
+function(scopy_dep_version out_var value)
+	if("${value}" STREQUAL "")
+		set(${out_var} "not found" PARENT_SCOPE)
+	else()
+		set(${out_var} "${value}" PARENT_SCOPE)
+	endif()
+endfunction()
+
+# Writes the dependency versions Scopy was built with into buildinfo.html. Call it at the end of the top-level
+# CMakeLists.txt, once every dependency has been looked up. configure_about() still runs early because rcc reads the
+# about page's file list at configure time; this call overwrites buildinfo.html before the build packs it.
+function(configure_build_info)
+	scopy_about_build_vars()
+
+	scopy_dep_version(SCOPY_DEP_QT "${QT_VERSION}")
+	scopy_dep_version(SCOPY_DEP_KDDOCKWIDGETS "${KDDockWidgets-qt6_VERSION}")
+	scopy_dep_version(SCOPY_DEP_QCORO "${QCoro6_VERSION}")
+	scopy_dep_version(SCOPY_DEP_KARCHIVE "${KF6Archive_VERSION}")
+	scopy_dep_version(SCOPY_DEP_ECM "${ECM_VERSION}")
+	set(SCOPY_DEP_LIBIIO_API "v${SCOPY_LIBIIO_VERSION}")
+
+	# libm2k is only linked by the adalm2000 package
+	if(DEFINED ENABLE_PACKAGE_ADALM2000 AND NOT ENABLE_PACKAGE_ADALM2000)
+		set(SCOPY_DEP_LIBM2K "disabled")
+	else()
+		include(ScopyDependencyChecks)
+		find_package(libm2k QUIET)
+		scopy_get_libm2k_libiio_version(_m2k_iio)
+		if(libm2k_FOUND AND NOT "${_m2k_iio}" STREQUAL "")
+			set(SCOPY_DEP_LIBM2K "${libm2k_VERSION} (built for libiio v${_m2k_iio})")
+		else()
+			scopy_dep_version(SCOPY_DEP_LIBM2K "${libm2k_VERSION}")
+		endif()
+	endif()
+
+	if(WITH_SIGROK)
+		find_package(PkgConfig QUIET)
+		set(PKG_CONFIG_USE_CMAKE_PREFIX_PATH ON)
+		pkg_check_modules(SCOPY_ABOUT_SIGROK QUIET libsigrokdecode)
+		pkg_check_modules(SCOPY_ABOUT_GLIB QUIET glib-2.0)
+		scopy_dep_version(SCOPY_DEP_LIBSIGROKDECODE "${SCOPY_ABOUT_SIGROK_VERSION}")
+		scopy_dep_version(SCOPY_DEP_GLIB "${SCOPY_ABOUT_GLIB_VERSION}")
+	else()
+		set(SCOPY_DEP_LIBSIGROKDECODE "disabled")
+		set(SCOPY_DEP_GLIB "disabled")
+	endif()
+
+	if(WITH_PYTHON)
+		find_package(Python3 QUIET COMPONENTS Interpreter)
+		scopy_dep_version(SCOPY_DEP_PYTHON "${Python3_VERSION}")
+	else()
+		set(SCOPY_DEP_PYTHON "disabled")
+	endif()
+
+	configure_file(
+		${CMAKE_SOURCE_DIR}/resources/about/buildinfo.html.cmakein ${CMAKE_SOURCE_DIR}/resources/buildinfo.html
+	)
+	message(STATUS "Build info: Qt ${SCOPY_DEP_QT}, KDDockWidgets ${SCOPY_DEP_KDDOCKWIDGETS}, QCoro ${SCOPY_DEP_QCORO}, "
+		       "KArchive ${SCOPY_DEP_KARCHIVE}, libm2k ${SCOPY_DEP_LIBM2K}"
+	)
 endfunction()

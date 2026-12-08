@@ -471,3 +471,6 @@ set(CPACK_ARCHIVE_COMPONENT_INSTALL ON)
 set(CPACK_SET_DESTDIR ON)
 set(CPACK_COMPONENTS_ALL ${SCOPY_PDK})
 include(CPack)
+
+# Last, so every dependency has been looked up: write the versions Scopy was built with into the build info page
+configure_build_info()
