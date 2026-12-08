@@ -34,8 +34,9 @@ jobs:
           #              branches build against, so work ON the images cannot break main.
           #
           # A branch opts into :testing with the ci_ prefix CLAUDE.md documents - the prefix for work
-          # on the images and workflows themselves. Everything else, main and ordinary dev_/exp_
-          # feature branches included, gets whatever main gets.
+          # on the images and workflows themselves - or by having scopy-testing in its name.
+          # Everything else, main and ordinary dev_/exp_ feature branches included, gets whatever
+          # main gets.
           #
           # The resolver always runs, so a workflow_dispatch cannot bypass this policy - it passes
           # its choice in as `override` instead.
@@ -60,7 +61,7 @@ jobs:
             echo "Tag overridden by workflow_dispatch input"
           else
             case "$BRANCH_NAME" in
-              ci_*|*scopy-testing*|*scopy_qt6*|qt6_*)
+              ci_*|*scopy-testing*)
                   TAG="testing"
                   ;;
               *)
