@@ -44,7 +44,7 @@ jobs:
           run: docker login docker.cloudsmith.io -u token -p "$CLOUDSMITH_API_KEY"
 
         - name: Pull Docker image
-          run: docker pull docker.cloudsmith.io/adi/scopy-dockers/scopy2-wasm-qt6:${{ inputs.docker_tag }}
+          run: docker pull docker.cloudsmith.io/adi/scopy-dockers/scopy-wasm:${{ inputs.docker_tag }}
 
         - name: Build Scopy
           run: |
@@ -57,7 +57,7 @@ jobs:
               -e SCOPY_DEBUG_FLAGS= \
               -v $GITHUB_WORKSPACE:$GITHUB_WORKSPACE \
               -w $GITHUB_WORKSPACE \
-              docker.cloudsmith.io/adi/scopy-dockers/scopy2-wasm-qt6:${{ inputs.docker_tag }} \
+              docker.cloudsmith.io/adi/scopy-dockers/scopy-wasm:${{ inputs.docker_tag }} \
               bash -c "git config --global --add safe.directory $GITHUB_WORKSPACE && $GITHUB_WORKSPACE/ci/wasm/wasm_build_process.sh build_scopy"
 
         - name: Set commit sha
