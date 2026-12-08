@@ -11,6 +11,9 @@
    * - regmap_color_by_value
      - Use color to reflect value
      - Select from various configurations available which elements in the Register Map  are color coded for better visual interpretation.
+   * - ReadPolicy::PREF
+     - Read attributes on selection
+     - Choose when selecting a node or expanding a group reads its attributes from the device. \First selection only\ reads an attribute once, if it has no cached value yet; \On every selection\ reads them each time. The Refresh button and the per-attribute read buttons always read.
    * - plugins_use_debugger_v2
      - Use Debugger V2 plugin
      - Switch between the old style debugger instrument, having     just basic controls over attributes or the new instrument     type, IIO Explorer, having a tree-like structure.
