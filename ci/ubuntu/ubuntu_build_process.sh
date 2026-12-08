@@ -13,6 +13,14 @@ SRC_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && cd ../../
 
 SRC_SCRIPT=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 
+# Shared Qt and Qt-dependent library versions. docker build has no repo, so create_docker_image.sh
+# copies versions.sh next to this script.
+if [ -f "$SRC_DIR/ci/versions.sh" ]; then
+	source "$SRC_DIR/ci/versions.sh"
+else
+	source "$SRC_SCRIPT/versions.sh"
+fi
+
 [ "$CI_SCRIPT" == "ON" ] && USE_STAGING=OFF
 
 LIBSERIALPORT_BRANCH=master
@@ -26,18 +34,14 @@ LIBM2K_V0_BRANCH=main
 QWT_BRANCH=qwt-multiaxes-updated
 LIBTINYIIOD_BRANCH=master
 IIOEMU_BRANCH=main
-KDDOCK_BRANCH=2.2
-ECM_BRANCH=v6.8.0
-KARCHIVE_BRANCH=v6.8.0
 GENALYZER_BRANCH=main
-QCORO_BRANCH=v0.13.0
 LIBSIGROKDECODE_BRANCH=master
 LIBSIGROK_BRANCH=master
 SIGROKCLI_BRANCH=master
 
 STAGING_AREA=$SRC_SCRIPT/staging_ubuntu
 QT_INSTALL_LOCATION=/opt/Qt
-QT=$QT_INSTALL_LOCATION/6.8.3/gcc_64
+QT=$QT_INSTALL_LOCATION/$QT_VERSION/gcc_64
 QMAKE_BIN=$QT/bin/qmake6
 JOBS=-j14
 STAGING_AREA=$SRC_SCRIPT/staging_ubuntu
@@ -227,11 +231,11 @@ install_packages() {
 
 install_qt() {
 	# installing Qt6 using the aqt tool https://github.com/miurahr/aqtinstall
-	[ "$PYTHON_VERSION" == "python3.14" ] && sudo pip3 install --no-cache-dir --break-system-packages aqtinstall
-	[ "$PYTHON_VERSION" == "python3.12" ] && sudo pip3 install --no-cache-dir --break-system-packages aqtinstall
-	[ "$PYTHON_VERSION" == "python3.11" ] && sudo pip3 install --no-cache-dir aqtinstall
-	# qt3d kept for the imuanalyzer plugin; qtscxml dropped (no Scopy code uses Scxml).
-	sudo python3 -m aqt install-qt --outputdir $QT_INSTALL_LOCATION linux desktop 6.8.3 linux_gcc_64 -m qt3d
+	[ "$PYTHON_VERSION" == "python3.14" ] && sudo pip3 install --no-cache-dir --break-system-packages aqtinstall==$AQT_VERSION
+	[ "$PYTHON_VERSION" == "python3.12" ] && sudo pip3 install --no-cache-dir --break-system-packages aqtinstall==$AQT_VERSION
+	[ "$PYTHON_VERSION" == "python3.11" ] && sudo pip3 install --no-cache-dir aqtinstall==$AQT_VERSION
+	# No extra modules: aqtinstall can't install qt3d for this Qt yet, so the IMU plugin (its only user) is disabled.
+	sudo python3 -m aqt install-qt --outputdir $QT_INSTALL_LOCATION linux desktop $QT_VERSION linux_gcc_64
 }
 
 build_libserialport(){
@@ -421,7 +425,7 @@ build_karchive () {
 	echo "### Building karchive - version $KARCHIVE_BRANCH"
 	export CMAKE_PREFIX_PATH=$STAGING_AREA_DEPS/share/ECM/cmake:$CMAKE_PREFIX_PATH
 	pushd $STAGING_AREA/karchive
-	CURRENT_BUILD_CMAKE_OPTS="-DBUILD_TESTING=OFF"
+	CURRENT_BUILD_CMAKE_OPTS="-DBUILD_TESTING=OFF -DWITH_OPENSSL=OFF"
 	build_with_cmake $1
 	popd
 }

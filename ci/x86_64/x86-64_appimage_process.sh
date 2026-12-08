@@ -27,6 +27,9 @@ SRC_DIR=$(git rev-parse --show-toplevel 2>/dev/null ) || \
 SRC_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && cd ../../ && pwd )
 SRC_SCRIPT=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 
+# Shared Qt and Qt-dependent library versions
+source "$SRC_DIR/ci/versions.sh"
+
 # CI-specific configuration
 if [ "$CI_SCRIPT" == "ON" ]; then
 	USE_STAGING=OFF
@@ -53,11 +56,7 @@ SIGROKCLI_BRANCH=master
 QWT_BRANCH=qwt-multiaxes-updated
 LIBTINYIIOD_BRANCH=master
 IIOEMU_BRANCH=main
-KDDOCK_BRANCH=2.2
-ECM_BRANCH=v6.8.0
-KARCHIVE_BRANCH=v6.8.0
 GENALYZER_BRANCH=main
-QCORO_BRANCH=v0.13.0
 
 # Python version detection
 if [ -f /etc/os-release ]; then
@@ -87,7 +86,7 @@ fi
 
 # Qt is installed using aqtinstall
 QT_INSTALL_LOCATION=/opt/Qt
-QT=$QT_INSTALL_LOCATION/6.8.3/gcc_64
+QT=$QT_INSTALL_LOCATION/$QT_VERSION/gcc_64
 
 STAGING_AREA=$SRC_SCRIPT/staging
 QMAKE_BIN=$QT/bin/qmake6
@@ -199,9 +198,10 @@ clone() {
 
 # Installing Qt using the aqt tool https://github.com/miurahr/aqtinstall
 install_qt() {
-	[ "$PYTHON_VERSION" == "python3.12" ] && sudo pip3 install --no-cache-dir --break-system-packages aqtinstall
-	[ "$PYTHON_VERSION" == "python3.11" ] && sudo pip3 install --no-cache-dir aqtinstall
-	sudo python3 -m aqt install-qt --outputdir $QT_INSTALL_LOCATION linux desktop 6.8.3 linux_gcc_64 -m qt3d qtscxml
+	[ "$PYTHON_VERSION" == "python3.12" ] && sudo pip3 install --no-cache-dir --break-system-packages aqtinstall==$AQT_VERSION
+	[ "$PYTHON_VERSION" == "python3.11" ] && sudo pip3 install --no-cache-dir aqtinstall==$AQT_VERSION
+	# No extra modules: aqtinstall can't install qt3d for this Qt yet, so the IMU plugin (its only user) is disabled.
+	sudo python3 -m aqt install-qt --outputdir $QT_INSTALL_LOCATION linux desktop $QT_VERSION linux_gcc_64
 }
 
 download_tools() {
@@ -574,7 +574,8 @@ build_iio-emu() {
 build_kddock () {
 	echo "### Building KDDockWidgets - version $KDDOCK_BRANCH"
 	pushd $STAGING_AREA/KDDockWidgets
-	CURRENT_BUILD_CMAKE_OPTS="-DCMAKE_INSTALL_PREFIX=$STAGING_AREA_DEPS -DKDDockWidgets_QT6=ON"
+	# FRONTENDS=qtwidgets drops the Qt Quick/QML backend (Scopy is 100% QtWidgets).
+	CURRENT_BUILD_CMAKE_OPTS="-DCMAKE_INSTALL_PREFIX=$STAGING_AREA_DEPS -DKDDockWidgets_QT6=ON -DKDDockWidgets_FRONTENDS=qtwidgets"
 	build_with_cmake $1
 	popd
 }
@@ -591,7 +592,7 @@ build_karchive () {
 	echo "### Building karchive - version $KARCHIVE_BRANCH"
 	export CMAKE_PREFIX_PATH=$STAGING_AREA_DEPS/share/ECM/cmake:$CMAKE_PREFIX_PATH
 	pushd $STAGING_AREA/karchive
-	CURRENT_BUILD_CMAKE_OPTS="-DCMAKE_INSTALL_PREFIX=$STAGING_AREA_DEPS -DBUILD_TESTING=OFF"
+	CURRENT_BUILD_CMAKE_OPTS="-DCMAKE_INSTALL_PREFIX=$STAGING_AREA_DEPS -DBUILD_TESTING=OFF -DWITH_OPENSSL=OFF"
 	build_with_cmake $1
 	popd
 }

@@ -26,7 +26,7 @@ RUN echo "${USER} ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-$USER && \
 
 USER $USER
 WORKDIR /home/${USER}/scripts
-COPY ubuntu_build_process.sh .
+COPY ubuntu_build_process.sh versions.sh ./
 RUN ./ubuntu_build_process.sh configure_system
 WORKDIR /home/${USER}
 
