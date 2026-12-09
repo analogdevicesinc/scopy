@@ -130,6 +130,9 @@ public:
 	//   m_it->addToSlot(PS_BOTTOM, measurementsPanel);   // that's the whole API
 	void addToSlot(PlotSlot slot, QWidget *w);
 
+	// Default widths, px, of the channel rail and the settings menu.
+	void setSideWidths(int rail, int menu);
+
 	// ---- top rail ------------------------------------------------------------
 	// Built up front, in doc order: info · print · export | <engine controls> |
 	// fps readout over target-fps field, with Run/Single pinned right. Owners wire
@@ -262,6 +265,7 @@ private:
 
 	// the three draggable regions, replacing ToolTemplate's fixed-width side containers
 	QSplitter *m_splitter;
+	int m_menuWidth;
 	QWidget *m_leftPanel;
 	QWidget *m_rightPanel;
 
