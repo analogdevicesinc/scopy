@@ -169,7 +169,7 @@ if (!TestFramework.connectToDevice()) {
 }
 
 // Switch to Data Logger tool
-if (!switchToTool("Data Logger ")) {
+if (!switchToTool("Data Logger")) {
     printToConsole("ERROR: Cannot access Data Logger");
     exit(1);
 }
@@ -184,7 +184,7 @@ TestFramework.runTest("TST.DATALOGGER.ENABLE_DISABLE_DATA_LOGGER_CHANNEL", funct
             return "SKIP";
         }
 
-        let toolName = "Data Logger ";
+        let toolName = "Data Logger";
         scopy.switchTool(toolName);
 
         // Enable first few monitors and validate return values
@@ -259,7 +259,7 @@ TestFramework.runTest("TST.DATALOGGER.ENABLE_DISABLE_DATA_LOGGER_CHANNEL", funct
 TestFramework.runTest("TST.DATALOGGER.RUN_STOP_DATA_LOGGING", function () {
     try {
         // Start logging
-        let toolName = "Data Logger ";
+        let toolName = "Data Logger";
         scopy.switchTool(toolName);
 
         // Start data logger and verify it can collect data
@@ -359,7 +359,7 @@ TestFramework.runTest("TST.DATALOGGER.SAVE_COLLECTED_DATA_TO_FILE", function () 
         }
 
         // Setup for logging
-        let toolName = "Data Logger ";
+        let toolName = "Data Logger";
         scopy.switchTool(toolName);
         let logPath = fileIO.getTempPath() + "/datalogger_test_single.csv";
 
@@ -421,7 +421,7 @@ TestFramework.runTest("TST.DATALOGGER.ENABLE_LIVE_DATA_LOGGING", function () {
         }
 
         // Setup for logging
-        let toolName = "Data Logger ";
+        let toolName = "Data Logger";
         scopy.switchTool(toolName);
         let logPath = fileIO.getTempPath() + "/datalogger_test_continuous.csv";
 
@@ -485,7 +485,7 @@ TestFramework.runTest("TST.DATALOGGER.ENABLE_LIVE_DATA_LOGGING", function () {
 
 TestFramework.runTest("TST.DATALOGGER.CLEAR_COLLECTED_DATA", function () {
     try {
-        let toolName = "Data Logger ";
+        let toolName = "Data Logger";
         let monitorsStr = datalogger.showAvailableMonitors();
         let monitors = parseNewlineSeparatedString(monitorsStr);
 
@@ -553,7 +553,7 @@ TestFramework.runTest("TST.DATALOGGER.CLEAR_COLLECTED_DATA", function () {
 // Test 4: Clear Data While Running (Doc Test 4)
 TestFramework.runTest("TST.DATALOGGER.CLEAR_DATA_WHILE_RUNNING", function () {
     try {
-        let toolName = "Data Logger ";
+        let toolName = "Data Logger";
         let monitorsStr = datalogger.showAvailableMonitors();
         let monitors = parseNewlineSeparatedString(monitorsStr);
 
@@ -673,7 +673,7 @@ TestFramework.runTest("TST.DATALOGGER.SET_Y_AXIS_MIN_MAX_VALUES", function () {
 
 TestFramework.runTest("TST.DATALOGGER.IMPORT_DATA_FROM_FILE", function () {
     try {
-        let toolName = "Data Logger ";
+        let toolName = "Data Logger";
         // Use the file created by Test 7 (SINGLE_LOG)
         let importPath = fileIO.getTempPath() + "/datalogger_test_single.csv";
 
@@ -714,7 +714,7 @@ TestFramework.runTest("TST.DATALOGGER.IMPORT_DATA_FROM_FILE", function () {
 
 TestFramework.runTest("TST.DATALOGGER.TOGGLE_BETWEEN_DISPLAY_METHODS", function () {
     try {
-        let toolName = "Data Logger ";
+        let toolName = "Data Logger";
         let allPass = true;
 
         // Try different display modes (0, 1, 2, etc.)
@@ -739,7 +739,7 @@ TestFramework.runTest("TST.DATALOGGER.TOGGLE_BETWEEN_DISPLAY_METHODS", function 
 // Test 22: Verify Plot Display Method (Doc Test 22)
 TestFramework.runTest("TST.DATALOGGER.VERIFY_PLOT_DISPLAY_METHOD", function () {
     try {
-        let toolName = "Data Logger ";
+        let toolName = "Data Logger";
 
         // Set display mode to Plot (mode 0)
         datalogger.setDisplayMode(toolName, 0);
@@ -756,7 +756,7 @@ TestFramework.runTest("TST.DATALOGGER.VERIFY_PLOT_DISPLAY_METHOD", function () {
 // Test 23: Verify Plain Text Display Method (Doc Test 23)
 TestFramework.runTest("TST.DATALOGGER.VERIFY_PLAIN_TEXT_DISPLAY_METHOD", function () {
     try {
-        let toolName = "Data Logger ";
+        let toolName = "Data Logger";
 
         // Set display mode to Text (mode 1)
         datalogger.setDisplayMode(toolName, 1);
@@ -773,7 +773,7 @@ TestFramework.runTest("TST.DATALOGGER.VERIFY_PLAIN_TEXT_DISPLAY_METHOD", functio
 // Test 24: Verify 7 Segment Display Method (Doc Test 24)
 TestFramework.runTest("TST.DATALOGGER.VERIFY_7_SEGMENT_DISPLAY_METHOD", function () {
     try {
-        let toolName = "Data Logger ";
+        let toolName = "Data Logger";
 
         // Set display mode to 7 Segment (mode 2)
         datalogger.setDisplayMode(toolName, 2);
