@@ -10,8 +10,8 @@
 #   - create_sysroot_armhf.sh (sysroot with dev packages)
 #
 # Output:
-#   - Host Qt6 at /opt/Qt/6.8.3/gcc_64
-#   - Cross Qt6 at /opt/Qt/6.8.3/armhf
+#   - Host Qt6 at /opt/Qt/<QT_VERSION>/gcc_64
+#   - Cross Qt6 at /opt/Qt/<QT_VERSION>/armhf
 #   - Tarball: qt6-armhf-cross-installed.tar.gz
 #
 # Usage:
@@ -27,8 +27,9 @@ SYSROOT=${SYSROOT:-$STAGING_AREA/sysroot}
 TOOLCHAIN_HOST=arm-linux-gnueabihf
 JOBS=-j$(nproc)
 
-QT_VERSION=6.8.3
-QT_DOWNLOAD_LINK=https://download.qt.io/archive/qt/6.8/${QT_VERSION}/single/qt-everywhere-src-${QT_VERSION}.tar.xz
+# Shared Qt version (QT_VERSION, QT_VERSION_MM)
+source "$SRC_SCRIPT/../versions.sh"
+QT_DOWNLOAD_LINK=https://download.qt.io/archive/qt/${QT_VERSION_MM}/${QT_VERSION}/single/qt-everywhere-src-${QT_VERSION}.tar.xz
 QT_SRC=$STAGING_AREA/qt-everywhere-src
 QT_HOST_BUILD=$STAGING_AREA/build-qt6-host
 QT_CROSS_BUILD=$STAGING_AREA/build-qt6-armhf
@@ -36,7 +37,9 @@ QT_HOST_PREFIX=/opt/Qt/${QT_VERSION}/gcc_64
 QT_CROSS_PREFIX=/opt/Qt/${QT_VERSION}/armhf
 
 QT_SKIP_MODULES="\
+	-skip qt3d \
 	-skip qtandroidextras \
+	-skip qtcanvaspainter \
 	-skip qtcharts \
 	-skip qtdatavis3d \
 	-skip qtdoc \
@@ -44,6 +47,7 @@ QT_SKIP_MODULES="\
 	-skip qtlocation \
 	-skip qtlottie \
 	-skip qtnetworkauth \
+	-skip qtopenapi \
 	-skip qtquick3d \
 	-skip qtgraphs \
 	-skip qtquick3dphysics \
@@ -53,6 +57,7 @@ QT_SKIP_MODULES="\
 	-skip qtremoteobjects \
 	-skip qtsensors \
 	-skip qtspeech \
+	-skip qttasktree \
 	-skip qttranslations \
 	-skip qtvirtualkeyboard \
 	-skip qtwebchannel \
@@ -150,7 +155,11 @@ configure() {
 		-DBUILD_qtmqtt=OFF \
 		-DBUILD_qthttpserver=OFF \
 		-DBUILD_qtquickeffectmaker=OFF \
-		-DBUILD_qtactiveqt=OFF
+		-DBUILD_qtactiveqt=OFF \
+		-DBUILD_qt3d=OFF \
+		-DBUILD_qtcanvaspainter=OFF \
+		-DBUILD_qttasktree=OFF \
+		-DBUILD_qtopenapi=OFF
 }
 
 build() {

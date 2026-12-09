@@ -24,7 +24,7 @@ USER $USER
 WORKDIR /home/${USER}/scripts
 
 # Copy build scripts
-COPY arm_cross_build_process.sh .
+COPY arm_cross_build_process.sh versions.sh ./
 
 # Install x86_64 host build tools (cross-compiler, GL/XCB headers, ninja, etc.)
 RUN ./arm_cross_build_process.sh install_packages

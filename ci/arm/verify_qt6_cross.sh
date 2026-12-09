@@ -19,9 +19,12 @@ ok()   { echo -e "  ${GREEN}OK${NC}: $1";      PASS=$((PASS+1)); }
 fail() { echo -e "  ${RED}MISSING${NC}: $1";   FAIL=$((FAIL+1)); }
 warn() { echo -e "  ${YELLOW}WARN${NC}: $1";   WARN=$((WARN+1)); }
 
+SRC_SCRIPT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
+source "$SRC_SCRIPT/../versions.sh"
+
 # Defaults — installed paths (inside Docker or after manual extraction)
-ARMHF_PREFIX=/opt/Qt/6.8.3/armhf
-HOST_PREFIX=/opt/Qt/6.8.3/gcc_64
+ARMHF_PREFIX=/opt/Qt/$QT_VERSION/armhf
+HOST_PREFIX=/opt/Qt/$QT_VERSION/gcc_64
 
 ARMHF_TARBALL=""
 HOST_TARBALL=""
