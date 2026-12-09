@@ -86,11 +86,11 @@ ScopyMainWindow::ScopyMainWindow(QWidget *parent)
 
 	initPreferences();
 
-	QSet<QString> pkgsPath{};
-	pkgsPath.insert(scopy::config::defaultPkgFolderPath());
+	QStringList pkgsPath{};
 #ifdef SCOPY_DEV_MODE
-	pkgsPath.insert(scopy::config::localPkgFolderPath());
+	pkgsPath.append(scopy::config::localPkgFolderPath());
 #endif
+	pkgsPath.append(scopy::config::defaultPkgFolderPath());
 	PkgManager::GetInstance();
 	PkgManager::init(pkgsPath);
 
@@ -510,6 +510,7 @@ void ScopyMainWindow::initPreferences()
 	p->init("device_menu_item", true);
 	p->init("pkg_menu_columns", 1);
 	p->init("packages_path", scopy::config::pkgFolderPath());
+	p->init("packages_path_custom", false);
 	p->init("general_use_docking_if_available", true);
 	p->init("general_scripting_enabled", false);
 	p->init("general_mcp_server_enabled", false);
@@ -649,7 +650,7 @@ void ScopyMainWindow::handlePreferences(QString str, QVariant val)
 		enableScanner();
 	} else if(str == "iio_emu_dir_path") {
 		Q_EMIT p->restartRequired();
-	} else if(str == "packages_path") {
+	} else if(str == "packages_path" || str == "packages_path_custom") {
 		Q_EMIT p->restartRequired();
 	}
 }

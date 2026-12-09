@@ -7,6 +7,10 @@ QWidget {
     font-weight: normal;
 }
 
+QWidget:disabled {
+    color: &content_silent&;
+}
+
 QSplitter {
     background-color: &background_subtle&;
 }
