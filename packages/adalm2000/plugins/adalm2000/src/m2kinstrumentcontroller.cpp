@@ -29,9 +29,11 @@
 #include <gui/semiexclusivebuttongroup.h>
 #include <gui/style.h>
 #include <gui/widgets/hoverwidget.h>
+#include <gui/widgets/menucontrolbutton.h>
 #include <gui/widgets/toolbuttons.h>
 #include <pluginbase/statusbarmanager.h>
 
+#include <QLabel>
 #include <QPushButton>
 #include <QVBoxLayout>
 
@@ -150,14 +152,40 @@ void M2kInstrumentController::release()
 	}
 }
 
-QWidget *M2kInstrumentController::page(QWidget *content)
+QWidget *M2kInstrumentController::page(const QList<QWidget *> &content)
 {
 	auto *w = new QWidget();
 	auto *lay = new QVBoxLayout(w);
 	lay->setContentsMargins(0, 0, 0, 0);
-	lay->addWidget(content);
+	lay->setSpacing(10);
+	for(QWidget *c : content) {
+		lay->addWidget(c);
+	}
 	lay->addStretch();
 	return w;
+}
+
+QLabel *M2kInstrumentController::addRowStatus(MenuControlButton *row)
+{
+	auto *status = new QLabel(row);
+	status->setAttribute(Qt::WA_TransparentForMouseEvents);
+	Style::setStyle(status, style::properties::label::subtle);
+	connect(row, &QAbstractButton::toggled, status, [status](bool selected) {
+		Style::setStyle(status, style::properties::label::subtle,
+				selected ? QVariant(QStringLiteral("selected")) : QVariant(true));
+	});
+	auto *nameCol = new QVBoxLayout();
+	nameCol->setSpacing(0);
+	const int at = row->layout()->indexOf(row->label());
+	row->layout()->removeWidget(row->label());
+	row->layout()->insertLayout(at, nameCol);
+	nameCol->addWidget(row->label());
+	nameCol->addWidget(status);
+	QMargins m = row->layout()->contentsMargins();
+	m.setTop(m.top() / 2);
+	m.setBottom(m.bottom() / 2);
+	row->layout()->setContentsMargins(m);
+	return status;
 }
 
 void M2kInstrumentController::restartIfRunning(const std::function<void()> &change)
