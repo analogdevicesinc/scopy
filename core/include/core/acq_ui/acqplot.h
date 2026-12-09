@@ -74,8 +74,7 @@ public:
 		ViewGrid = 0x04,
 		ViewGraticule = 0x08,
 		ViewBuffers = 0x10,
-		ViewCursors = 0x20,
-		ViewAll = 0x3f,
+		ViewAll = 0x1f,
 	};
 	Q_DECLARE_FLAGS(ViewOptions, ViewOption)
 
@@ -188,6 +187,8 @@ public:
 	// toggles above. Any tool showing this plot can put it on a menu page.
 	MenuSectionCollapseWidget *createViewSection(InstrumentTemplate *shell, ViewOptions rows = ViewAll,
 						     QWidget *parent = nullptr);
+	// A CURSORS menu section: the show switch, with the cursor controls under it.
+	MenuSectionCollapseWidget *createCursorSection(InstrumentTemplate *shell, QWidget *parent = nullptr);
 
 public Q_SLOTS:
 	void replot();

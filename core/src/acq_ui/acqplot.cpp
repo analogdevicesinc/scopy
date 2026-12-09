@@ -523,27 +523,31 @@ MenuSectionCollapseWidget *AcqPlot::createViewSection(InstrumentTemplate *shell,
 		addSwitch(tr("Show buffers"), showBufferStarts(), &AcqPlot::setShowBufferStarts,
 			  &AcqPlot::showBufferStartsChanged);
 	}
-	if(rows & ViewCursors) {
-		QAbstractButton *btn = addSwitch(tr("Show cursors"), showCursors(), &AcqPlot::setShowCursors,
-						 &AcqPlot::showCursorsChanged);
-		// The cursor controls drop down under the switch. Built on first toggle: they
-		// bring a CursorController, which installs four handles and a readout overlay.
-		connect(btn, &QAbstractButton::toggled, this, [this, section](bool on) {
-			const bool built = !m_cursorSettings.isNull();
-			CursorSettings *cs = cursorSettings(section);
-			// A page built elsewhere stays where it is.
-			if(!cs || !section->isAncestorOf(cs)) {
-				return;
-			}
-			if(!built) {
-				// Its own setFixedWidth(200) would leave it narrower than the menu.
-				cs->setFixedWidth(QWIDGETSIZE_MAX);
-				cs->setMinimumWidth(0);
-				section->add(cs);
-			}
-			cs->setVisible(on);
-		});
-	}
+	return section;
+}
+
+MenuSectionCollapseWidget *AcqPlot::createCursorSection(InstrumentTemplate *shell, QWidget *parent)
+{
+	MenuSectionCollapseWidget *section = shell->createMenuSection(tr("CURSORS"), SO_VIEW, parent);
+	MenuOnOffSwitch *sw = new MenuOnOffSwitch(tr("Show cursors"), section);
+	QAbstractButton *btn = sw->onOffswitch();
+	btn->setChecked(showCursors());
+	connect(btn, &QAbstractButton::toggled, this, &AcqPlot::setShowCursors);
+	connect(this, &AcqPlot::showCursorsChanged, btn, &QAbstractButton::setChecked);
+	section->add(sw);
+	connect(btn, &QAbstractButton::toggled, this, [this, section](bool on) {
+		const bool built = !m_cursorSettings.isNull();
+		CursorSettings *cs = cursorSettings(section);
+		if(!cs || !section->isAncestorOf(cs)) {
+			return;
+		}
+		if(!built) {
+			cs->setFixedWidth(QWIDGETSIZE_MAX);
+			cs->setMinimumWidth(0);
+			section->add(cs);
+		}
+		cs->setVisible(on);
+	});
 	return section;
 }
 

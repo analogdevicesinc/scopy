@@ -697,10 +697,10 @@ QWidget *M2kSpectrumController::buildGeneralPage()
 	lay->addWidget(measureSection);
 	connect(m_measureSwitch->onOffswitch(), &QAbstractButton::toggled, this,
 		&M2kSpectrumController::setMeasurementsEnabled);
-	// Buffers mean nothing on a spectrum, and the Cursors button drives both plots' cursors
+	// Buffers mean nothing on a spectrum
 	using scopy::adc::AcqPlot;
 	lay->addWidget(m_specPlot->createViewSection(
-		it, AcqPlot::ViewAll & ~(AcqPlot::ViewBuffers | AcqPlot::ViewCursors), w));
+		it, AcqPlot::ViewLabels | AcqPlot::ViewLegend | AcqPlot::ViewGrid | AcqPlot::ViewGraticule, w));
 	lay->addStretch();
 
 	connect(m_wfSwitch->onOffswitch(), &QAbstractButton::toggled, this,
