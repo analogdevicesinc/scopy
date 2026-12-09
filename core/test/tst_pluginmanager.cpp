@@ -391,7 +391,7 @@ void TST_PluginManager::exclusionExceptLowercase()
 
 void TST_PluginManager::initFileList()
 {
-	PkgManager::GetInstance()->init(QSet<QString>() << PACKAGES_LOCATION);
+	PkgManager::GetInstance()->init(QStringList() << PACKAGES_LOCATION);
 	const QFileInfoList files = PkgManager::listFilesInfo(QStringList() << "plugins", QStringList() << "*.so");
 	libs.clear();
 	for(const QFileInfo &file : files) {

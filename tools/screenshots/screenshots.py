@@ -191,6 +191,7 @@ def configure_scopy_preferences(scopy_bin):
 
     packages_dir = os.path.join(os.path.dirname(os.path.abspath(scopy_bin)), "packages")
     config["General"]["packages_path"] = packages_dir
+    config["General"]["packages_path_custom"] = "true"
 
     with open(prefs_file, "w") as f:
         config.write(f)
