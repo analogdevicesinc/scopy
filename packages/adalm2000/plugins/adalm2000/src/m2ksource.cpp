@@ -95,15 +95,28 @@ void M2kSource::set(QObject *node, const char *attr, const QString &value, Apply
 			m_entries.append(Entry{Setting{node, attr, value}, apply, true});
 		} else {
 			Entry &e = m_entries[i];
+			if(!e.dirty && !e.failed && e.setting.value == value) {
+				return;
+			}
 			e.apply = e.dirty ? std::max(e.apply, apply) : apply;
 			e.setting.value = value;
 			e.dirty = true;
+			e.failed = false;
 		}
 	}
 	const Input in = inputOf(node);
 	if(apply != Write && m_started && hasStream(in)) {
 		m_interrupted = true;
 		cancel(in);
+	}
+}
+
+void M2kSource::markFailed(const Setting &s)
+{
+	QMutexLocker lock(&m_mutex);
+	const int i = indexOf(s.node, s.attr.constData());
+	if(i >= 0 && m_entries[i].setting.value == s.value) {
+		m_entries[i].failed = true;
 	}
 }
 
@@ -382,6 +395,7 @@ void M2kSource::applyChanges()
 				attr::write(s.node, s.attr.constData(), s.value);
 				written(in, s);
 			} catch(const std::exception &e) {
+				markFailed(s);
 				report(Severity::Warning,
 				       QString::fromUtf8(e.what()) + QStringLiteral("; keeping the previous value"));
 			}

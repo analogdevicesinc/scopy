@@ -111,9 +111,11 @@ private:
 		Setting setting;
 		Apply apply;
 		bool dirty;
+		bool failed{false};
 	};
 
 	int indexOf(QObject *node, const char *attr) const;
+	void markFailed(const Setting &s);
 	Input inputOf(QObject *node) const;
 	bool hasStream(Input in) const;
 	void cancel(Input in);
