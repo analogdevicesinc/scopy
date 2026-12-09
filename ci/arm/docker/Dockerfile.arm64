@@ -25,7 +25,7 @@ RUN echo "${USER} ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/90-$USER && \
 	usermod -aG plugdev $USER
 
 WORKDIR /home/${USER}/scripts
-COPY arm_native_build_process.sh .
+COPY arm_native_build_process.sh versions.sh ./
 
 RUN ./arm_native_build_process.sh install_packages
 RUN ./arm_native_build_process.sh download_cmake

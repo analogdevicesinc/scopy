@@ -1,4 +1,5 @@
 *
+!versions.sh
 !sysroot.tar.gz
 !copy-deps.sh
 !arm_cross_build_process.sh
