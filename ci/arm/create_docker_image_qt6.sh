@@ -16,6 +16,11 @@ SRC_SCRIPT=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 TAG=${TAG:-testing}
 IMAGE_BASE=docker.cloudsmith.io/adi/scopy-dockers
 
+# The build context is this folder, so bring in the shared versions for the image build.
+# The copy is git-ignored and removed on exit, also when the build fails.
+cp $SRC_SCRIPT/../versions.sh $SRC_SCRIPT/versions.sh
+trap 'rm -f "$SRC_SCRIPT/versions.sh"' EXIT
+
 # Native aarch64 image. Must be built on an arm64 host: Dockerfile.arm64 unpacks a Kuiper
 # aarch64 rootfs and compiles the whole dependency stack natively. ci/arm/setup_pi_for_docker_build.sh
 # produces both tarballs on a Raspberry Pi 5 and writes them into this directory, which is where
