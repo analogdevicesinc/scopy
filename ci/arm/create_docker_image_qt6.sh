@@ -20,6 +20,7 @@ IMAGE_BASE=docker.cloudsmith.io/adi/scopy-dockers
 # The copy is git-ignored and removed on exit, also when the build fails.
 cp $SRC_SCRIPT/../versions.sh $SRC_SCRIPT/versions.sh
 trap 'rm -f "$SRC_SCRIPT/versions.sh"' EXIT
+source $SRC_SCRIPT/../versions.sh
 
 # Native aarch64 image. Must be built on an arm64 host: Dockerfile.arm64 unpacks a Kuiper
 # aarch64 rootfs and compiles the whole dependency stack natively. ci/arm/setup_pi_for_docker_build.sh
@@ -58,9 +59,9 @@ armhf_cross(){
 	mkdir -p docker/tarballs
 
 	# package-name:version:local-filename
-	for entry in "sysroot-armhf:1.1.0:sysroot-armhf.tar.gz" \
-		     "qt6-armhf-host:6.8.3:qt6-host-installed.tar.gz" \
-		     "qt6-armhf-cross:6.8.3:qt6-armhf-cross-installed.tar.gz"; do
+	for entry in "sysroot-armhf:1.2.0:sysroot-armhf.tar.gz" \
+		     "qt6-armhf-host:$QT_VERSION:qt6-host-installed.tar.gz" \
+		     "qt6-armhf-cross:$QT_VERSION:qt6-armhf-cross-installed.tar.gz"; do
 		name=${entry%%:*}
 		rest=${entry#*:}
 		version=${rest%%:*}

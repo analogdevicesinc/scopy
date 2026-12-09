@@ -28,7 +28,7 @@ USER $USER
 WORKDIR /home/${USER}/scripts
 
 # Copy build scripts
-COPY arm_cross_build_process.sh .
+COPY arm_cross_build_process.sh versions.sh ./
 COPY cmake_toolchain_armhf.cmake .
 COPY copy-deps.sh .
 

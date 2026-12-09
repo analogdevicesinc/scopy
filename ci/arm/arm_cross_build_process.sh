@@ -11,6 +11,14 @@ SRC_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && cd ../../ && 
 
 SRC_SCRIPT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
 
+# Shared Qt and Qt-dependent library versions. docker build has no repo, so
+# create_docker_image_qt6.sh copies versions.sh next to this script.
+if [ -f "$SRC_DIR/ci/versions.sh" ]; then
+	source "$SRC_DIR/ci/versions.sh"
+else
+	source "$SRC_SCRIPT/versions.sh"
+fi
+
 ARCH_SUFFIX=armhf
 ARCHITECTURE=armhf
 TOOLCHAIN_HOST=arm-linux-gnueabihf
@@ -26,11 +34,7 @@ LIBM2K_V0_BRANCH=main
 QWT_BRANCH=qwt-multiaxes-updated
 LIBTINYIIOD_BRANCH=master
 IIOEMU_BRANCH=main
-KDDOCK_BRANCH=2.2
-ECM_BRANCH=v6.8.0
-KARCHIVE_BRANCH=v6.8.0
 GENALYZER_BRANCH=main
-QCORO_BRANCH=v0.13.0
 LIBSIGROKDECODE_BRANCH=master
 LIBSIGROK_BRANCH=master
 SIGROKCLI_BRANCH=master
@@ -39,7 +43,7 @@ export APPIMAGE=1
 
 STAGING_AREA=$SRC_SCRIPT/staging
 SYSROOT=/opt/sysroot/armhf
-QT_INSTALL_PREFIX=/opt/Qt/6.8.3/armhf
+QT_INSTALL_PREFIX=/opt/Qt/$QT_VERSION/armhf
 QT=$QT_INSTALL_PREFIX
 JOBS=-j$(nproc)
 
@@ -416,7 +420,7 @@ build_ecm() {
 build_karchive() {
 	echo "### Building karchive - version $KARCHIVE_BRANCH"
 	pushd $STAGING_AREA/karchive
-	CURRENT_BUILD_CMAKE_OPTS="-DBUILD_TESTING=OFF -DCMAKE_INSTALL_PREFIX=$SYSROOT/usr/local"
+	CURRENT_BUILD_CMAKE_OPTS="-DBUILD_TESTING=OFF -DWITH_OPENSSL=OFF -DCMAKE_INSTALL_PREFIX=$SYSROOT/usr/local"
 	build_with_cmake $1
 	popd
 }
