@@ -192,6 +192,7 @@ QWidget *AcqPlotRail::createPlotPage(AcqPlot *p, Entry &entry)
 	lay->addWidget(plotSection);
 
 	lay->addWidget(p->createViewSection(m_shell, AcqPlot::ViewAll, page));
+	lay->addWidget(p->createCursorSection(m_shell, page));
 
 	MenuSectionCollapseWidget *addSection = m_shell->createMenuSection(tr("ADD CHANNEL"), SO_VIEW, page);
 

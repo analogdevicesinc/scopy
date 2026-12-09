@@ -486,9 +486,7 @@ QWidget *M2kLogicController::buildGeneralPage()
 		confirmExternalClock();
 	});
 
-	using scopy::adc::AcqPlot;
-	MenuSectionCollapseWidget *view =
-		m_plot->createViewSection(m_ui->shell(), AcqPlot::ViewGrid | AcqPlot::ViewBuffers);
+	MenuSectionCollapseWidget *view = m_plot->createViewSection(m_ui->shell());
 	m_samplesSwitch = new MenuOnOffSwitch(tr("Show sample points"), view, false);
 	view->add(m_samplesSwitch);
 	gui::MenuSpinbox *heights = traceHeightSpin(m_dio[0]->traceHeight(), view);
