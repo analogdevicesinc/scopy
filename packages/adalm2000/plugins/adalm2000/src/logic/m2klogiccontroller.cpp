@@ -80,7 +80,6 @@
 #include <QTextStream>
 #include <QTimer>
 #include <QUrl>
-#include <QVBoxLayout>
 
 #include <qwt_plot.h>
 #include <qwt_scale_widget.h>
@@ -232,24 +231,7 @@ void M2kLogicController::setupPlots()
 	MenuControlButton *trig = it->addChannelRow(group, tr("Trigger"), QColor(), QStringLiteral("trigger"));
 	m_trigEnable = trig->checkBox();
 	m_trigEnable->setChecked(true);
-	m_trigStatus = new QLabel(trig);
-	m_trigStatus->setAttribute(Qt::WA_TransparentForMouseEvents);
-	Style::setStyle(m_trigStatus, style::properties::label::subtle);
-	connect(trig, &QAbstractButton::toggled, m_trigStatus, [this](bool selected) {
-		Style::setStyle(m_trigStatus, style::properties::label::subtle,
-				selected ? QVariant(QStringLiteral("selected")) : QVariant(true));
-	});
-	auto *nameCol = new QVBoxLayout();
-	nameCol->setSpacing(0);
-	const int at = trig->layout()->indexOf(trig->label());
-	trig->layout()->removeWidget(trig->label());
-	trig->layout()->insertLayout(at, nameCol);
-	nameCol->addWidget(trig->label());
-	nameCol->addWidget(m_trigStatus);
-	QMargins m = trig->layout()->contentsMargins();
-	m.setTop(m.top() / 2);
-	m.setBottom(m.bottom() / 2);
-	trig->layout()->setContentsMargins(m);
+	m_trigStatus = addRowStatus(trig);
 	m_trigWaitTimer = new QTimer(this);
 	m_trigWaitTimer->setSingleShot(true);
 	connect(m_trigWaitTimer, &QTimer::timeout, this, [this]() { setTriggerStatus(tr("Waiting")); });
@@ -498,26 +480,13 @@ QWidget *M2kLogicController::buildGeneralPage()
 	});
 	connect(m_samplesSwitch->onOffswitch(), &QAbstractButton::toggled, this, &M2kLogicController::setShowSamples);
 
-	auto *w = new QWidget();
-	auto *lay = new QVBoxLayout(w);
-	lay->setContentsMargins(0, 0, 0, 0);
-	lay->setSpacing(10);
-
-	lay->addWidget(section);
-	lay->addWidget(view);
-	lay->addStretch();
-	return w;
+	return page({section, view});
 }
 
 QWidget *M2kLogicController::buildTriggerPage()
 {
 	InstrumentTemplate *it = m_ui->shell();
-	auto *w = new QWidget();
-	auto *lay = new QVBoxLayout(w);
-	lay->setContentsMargins(0, 0, 0, 0);
-	lay->setSpacing(10);
-
-	MenuSectionCollapseWidget *logic = it->createMenuSection(tr("TRIGGER"), SO_DEV, w);
+	MenuSectionCollapseWidget *logic = it->createMenuSection(tr("TRIGGER"), SO_DEV);
 	m_autoCombo = new MenuCombo(tr("Mode"), logic);
 	m_autoCombo->combo()->addItems({tr("Normal"), tr("Auto")});
 	logic->add(m_autoCombo);
@@ -537,13 +506,12 @@ QWidget *M2kLogicController::buildTriggerPage()
 		gridLay->addWidget(m_trigger[pin], pin % rows, pin / rows);
 	}
 	logic->add(grid);
-	lay->addWidget(logic);
 	connect(m_modeCombo->combo(), &QComboBox::currentIndexChanged, this, [this](int mode) {
 		m_source->set(digital(), "trigger_mode", trigger::toName(trigger::DIGITAL_MODE_OPTIONS, mode),
 			      M2kSource::Restart);
 	});
 
-	MenuSectionCollapseWidget *ext = it->createMenuSection(tr("EXTERNAL TRIGGER"), SO_DEV, w);
+	MenuSectionCollapseWidget *ext = it->createMenuSection(tr("EXTERNAL TRIGGER"), SO_DEV);
 	m_extSwitch = new MenuOnOffSwitch(tr("Enable"), ext, false);
 	m_extSourceCombo = new MenuCombo(tr("Source"), ext);
 	m_extSourceCombo->combo()->addItem(tr("External Trigger In"), kSourceTriggerIn);
@@ -559,8 +527,6 @@ QWidget *M2kLogicController::buildTriggerPage()
 		ext->add(warning);
 		m_extSwitch->setEnabled(false);
 	}
-	lay->addWidget(ext);
-	lay->addStretch();
 
 	auto applyExternal = [this]() {
 		if(!hasExternalTrigger()) {
@@ -595,7 +561,7 @@ QWidget *M2kLogicController::buildTriggerPage()
 	m_extSourceCombo->setEnabled(false);
 	m_extConditionCombo->setEnabled(false);
 	applyAutoTrigger();
-	return w;
+	return page({logic, ext});
 }
 
 void M2kLogicController::applyAutoTrigger()

@@ -24,13 +24,16 @@
 
 #include <pluginbase/resourcemanager.h>
 
+#include <QList>
 #include <QString>
 
 #include <functional>
 
+class QLabel;
 class QWidget;
 
 namespace scopy {
+class MenuControlButton;
 class SemiExclusiveButtonGroup;
 } // namespace scopy
 
@@ -53,7 +56,9 @@ protected:
 	virtual bool canRun() const { return true; }
 
 	void addHoverButton(const QString &label, QWidget *content);
-	static QWidget *page(QWidget *content);
+	static QWidget *page(QWidget *content) { return page(QList<QWidget *>{content}); }
+	static QWidget *page(const QList<QWidget *> &content);
+	static QLabel *addRowStatus(MenuControlButton *row);
 	void restartIfRunning(const std::function<void()> &change);
 
 	M2kContext *m_ctx{nullptr};
