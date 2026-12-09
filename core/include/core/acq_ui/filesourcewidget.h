@@ -29,7 +29,7 @@
 #include <QList>
 #include <QWidget>
 
-class QCheckBox;
+class QAbstractButton;
 class QComboBox;
 class QLabel;
 class QTimer;
@@ -67,7 +67,7 @@ private:
 		QComboBox *firstColumn{nullptr};
 		QWidget *firstColumnRow{nullptr};
 		gui::MenuSpinbox *rate{nullptr};
-		QCheckBox *cyclic{nullptr};
+		QAbstractButton *cyclic{nullptr};
 		QLabel *readback{nullptr};
 		QLabel *playback{nullptr};
 	};
