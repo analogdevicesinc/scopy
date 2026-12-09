@@ -528,16 +528,6 @@ QWidget *ScopyPreferencesPage::buildGeneralPreferencesPage()
 		"Clicking the device icon navigates to the device configuration page, if available. "
 		"Note: Enabling this option requires removing and re-adding all devices in the tool menu.",
 		generalSection));
-	generalSection->contentLayout()->addWidget(PREFERENCE_EDIT_VALIDATION(
-		p, "pkg_menu_columns", "Number of columns in the package menu",
-		"This preference impacts the organization of the packages in the package menu. The default value is 1.",
-		[](const QString &text) {
-			// check if input is an positive integer
-			bool ok;
-			auto value = text.toInt(&ok);
-			return ok && value > 0;
-		},
-		generalSection));
 	generalSection->contentLayout()->addWidget(PREFERENCE_FILE_BROWSER(
 		p, "iio_emu_dir_path", "Set the iio-emu location",
 		"Specifies the location of the iio-emu executable. By default, iio-emu is located next "
@@ -550,11 +540,6 @@ QWidget *ScopyPreferencesPage::buildGeneralPreferencesPage()
 		"elements detachable, thus enabling the user to configure the position of these elements in the "
 		"application.",
 		generalSection));
-
-	generalSection->contentLayout()->addWidget(
-		PREFERENCE_FILE_BROWSER(p, "packages_path", "Packages location",
-					"Specifies the location from which the packages should be loaded.",
-					FileBrowserWidget::DIRECTORY, generalSection));
 
 	generalSection->contentLayout()->addWidget(
 		PREFERENCE_CHECK_BOX(p, "general_scripting_enabled", "Enable the use of Scripting Tool",
@@ -571,6 +556,43 @@ QWidget *ScopyPreferencesPage::buildGeneralPreferencesPage()
 				     "preference will have no "
 				     "effect. The preference is applied when a new device is added.",
 				     generalSection));
+
+	// Packages preferences
+	MenuSectionWidget *pkgWidget = new MenuSectionWidget(page);
+	MenuCollapseSection *pkgSection = new MenuCollapseSection("Packages", MenuCollapseSection::MHCW_NONE,
+								  MenuCollapseSection::MHW_BASEWIDGET, pkgWidget);
+	pkgWidget->contentLayout()->setSpacing(10);
+	pkgWidget->contentLayout()->addWidget(pkgSection);
+	pkgSection->contentLayout()->setSpacing(10);
+	lay->addWidget(pkgWidget);
+	lay->addSpacerItem(new QSpacerItem(0, 0, QSizePolicy::Minimum, QSizePolicy::Expanding));
+
+	pkgSection->contentLayout()->addWidget(PREFERENCE_EDIT_VALIDATION(
+		p, "pkg_menu_columns", "Number of columns in the package menu",
+		"This preference impacts the organization of the packages in the package menu. The default value is 1.",
+		[](const QString &text) {
+			// check if input is an positive integer
+			bool ok;
+			auto value = text.toInt(&ok);
+			return ok && value > 0;
+		},
+		pkgSection));
+	pkgSection->contentLayout()->addWidget(PREFERENCE_CHECK_BOX(
+		p, "packages_path_custom", "Use custom packages path",
+		"When enabled, packages are loaded first from the custom path, replacing the bundled ones with the "
+		"same name. Applies to every Scopy instance using these preferences.",
+		pkgSection));
+	QWidget *pkgPathBrowser =
+		PREFERENCE_FILE_BROWSER(p, "packages_path", "Custom packages path",
+					"Specifies the location from which the packages should be loaded.",
+					FileBrowserWidget::DIRECTORY, pkgSection);
+	pkgPathBrowser->setEnabled(p->get("packages_path_custom").toBool());
+	connect(p, &Preferences::preferenceChanged, pkgPathBrowser, [pkgPathBrowser](QString id, QVariant val) {
+		if(id == "packages_path_custom") {
+			pkgPathBrowser->setEnabled(val.toBool());
+		}
+	});
+	pkgSection->contentLayout()->addWidget(pkgPathBrowser);
 
 	// Auto-connect
 	m_autoConnectWidget = new MenuSectionCollapseWidget("Session ", MenuCollapseSection::MHCW_NONE,
