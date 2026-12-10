@@ -25,7 +25,10 @@
 #include "component/inputstream.h"
 
 #include <QFuture>
+#include <QMutex>
 #include <QVector>
+
+#include <atomic>
 
 namespace libm2k::analog {
 class M2kAnalogIn;
@@ -72,13 +75,16 @@ public:
 private:
 	void startCancel();
 	QCoro::Task<void> awaitCancel();
+	QFuture<void> pendingCancel() const;
 
 	void *m_resource;
 	libm2k::analog::M2kAnalogIn *m_ain;
 	scopy::ICmdExecutor *m_executor;
 	unsigned m_kernelBuffers = 4;
-	bool m_cancelRequested = false;
-	bool m_stale = false;
+	std::atomic<bool> m_cancelRequested{false};
+	std::atomic<bool> m_stale{false};
+	std::atomic<bool> m_live{false};
+	mutable QMutex m_cancelMutex;
 	QFuture<void> m_cancelFuture;
 	QVector<stream::ChannelScale> m_scales;
 	component::StreamFormat m_format;

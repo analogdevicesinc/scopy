@@ -26,7 +26,10 @@
 #include "component/outputstream.h"
 
 #include <QFuture>
+#include <QMutex>
 #include <QVector>
+
+#include <atomic>
 
 #include <cstdint>
 
@@ -69,13 +72,16 @@ public:
 private:
 	void startCancel();
 	QCoro::Task<void> awaitCancel();
+	QFuture<void> pendingCancel() const;
 
 	void *m_resource;
 	libm2k::digital::M2kDigital *m_digital;
 	scopy::ICmdExecutor *m_executor;
 	unsigned m_kernelBuffers = 4;
-	bool m_cancelRequested = false;
-	bool m_stale = false;
+	std::atomic<bool> m_cancelRequested{false};
+	std::atomic<bool> m_stale{false};
+	std::atomic<bool> m_live{false};
+	mutable QMutex m_cancelMutex;
 	QFuture<void> m_cancelFuture;
 	component::StreamFormat m_format;
 };
@@ -113,7 +119,7 @@ private:
 	libm2k::digital::M2kDigital *m_digital;
 	scopy::ICmdExecutor *m_executor;
 	bool m_cyclic = true;
-	bool m_cancelRequested = false;
+	std::atomic<bool> m_cancelRequested{false};
 	// TX pins this stream enabled on its last successful open; released on the
 	// next open if no longer selected.
 	QList<int> m_drivenPins;
