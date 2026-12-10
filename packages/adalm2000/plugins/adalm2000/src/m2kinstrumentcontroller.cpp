@@ -49,7 +49,7 @@ M2kInstrumentController::M2kInstrumentController(ToolMenuEntry *tme, M2kContext 
 	, m_resourceKey(resourceKey)
 	, m_title(title)
 {
-	m_ui->setRunGuard([this]() { return claim(); });
+	m_ui->setRunGuard([this]() { return canRun() && claim(); });
 	m_ui->setBufferControlVisible(false);
 	m_ui->engine()->setMaxFPS(kMaxFps);
 	m_ui->shell()->setTargetFps(kMaxFps);

@@ -229,6 +229,10 @@ void Adalm2000Logic_API::setTriggerConditions(const QList<int> &conditions)
 	}
 }
 
+bool Adalm2000Logic_API::autoTrigger() const { return m_tool->m_autoCombo->combo()->currentIndex() == 1; }
+
+void Adalm2000Logic_API::setAutoTrigger(bool on) { m_tool->m_autoCombo->combo()->setCurrentIndex(on ? 1 : 0); }
+
 int Adalm2000Logic_API::triggerLogic() const { return m_tool->m_modeCombo->combo()->currentIndex(); }
 
 void Adalm2000Logic_API::setTriggerLogic(int idx) { m_tool->m_modeCombo->combo()->setCurrentIndex(idx); }

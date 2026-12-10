@@ -127,6 +127,8 @@ private:
 	void applyTrackScroll();
 
 	bool isStreaming() const { return m_plotWindow > m_bufferSize; }
+	unsigned kernelBuffers() const;
+	void applyAutoTrigger();
 	int delayMin() const;
 	double timeOffset() const;
 	scopy::component::Device *digital() const;
@@ -167,6 +169,7 @@ private:
 	QPointer<MenuOnOffSwitch> m_samplesSwitch;
 	QPointer<MenuOnOffSwitch> m_clockSwitch;
 	QPointer<QAbstractButton> m_trigEnable;
+	QPointer<MenuCombo> m_autoCombo;
 	QPointer<MenuCombo> m_modeCombo;
 	QPointer<MenuOnOffSwitch> m_extSwitch;
 	QPointer<MenuCombo> m_extSourceCombo;

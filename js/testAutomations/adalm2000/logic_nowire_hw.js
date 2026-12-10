@@ -405,8 +405,8 @@ TestFramework.runTest("TST.ADALM2000.LA.BUFFER_SIZE_ROUNDTRIP_CLAMP", function (
 		ok = expectEqual("plot_window follows the buffer", logic.plot_window, 2000) && ok;
 		logic.buffer_size = 50;
 		ok = expectEqual("buffer_size clamp low", logic.buffer_size, 100) && ok;
-		logic.buffer_size = 2000000;
-		ok = expectEqual("buffer_size clamp high", logic.buffer_size, 1048576) && ok;
+		logic.buffer_size = 5000000;
+		ok = expectEqual("buffer_size clamp high", logic.buffer_size, 4194304) && ok;
 		logic.buffer_size = 2000;
 		var err = capture();
 		if (err !== "") {
@@ -434,8 +434,8 @@ TestFramework.runTest("TST.ADALM2000.LA.PLOT_WINDOW_ROUNDTRIP_CLAMP", function (
 		ok = expectEqual("plot_window clamped to the buffer", logic.plot_window, 1000) && ok;
 		logic.plot_window = 3000;
 		ok = expectEqual("plot_window 3000", logic.plot_window, 3000) && ok;
-		logic.plot_window = 8388608;
-		ok = expectEqual("plot_window clamp high", logic.plot_window, 4194304) && ok;
+		logic.plot_window = 134217728;
+		ok = expectEqual("plot_window clamp high", logic.plot_window, 67108864) && ok;
 		logic.plot_window = 1000;
 		ok = expectEqual("plot_window back to 1000", logic.plot_window, 1000) && ok;
 		logicDefaults();
