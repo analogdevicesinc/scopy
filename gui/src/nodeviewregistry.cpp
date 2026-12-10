@@ -21,24 +21,42 @@
 
 #include "nodeviewregistry.h"
 
-#include <QVariant>
+#include <QWidget>
 
 #include <algorithm>
 
-#include <pluginbase/preferences.h>
-
 using namespace scopy;
-using namespace scopy::dcdebugger;
+
+NodeViewHost::NodeViewHost(QObject *node, const QList<QObject *> &childNodes, QWidget *widget)
+	: QObject(widget)
+	, m_node(node)
+	, m_widget(widget)
+{
+	for(QObject *c : childNodes) {
+		m_childNodes.append(c);
+	}
+}
+
+QObject *NodeViewHost::node() const { return m_node; }
+
+QList<QObject *> NodeViewHost::childNodes() const
+{
+	QList<QObject *> out;
+	for(const QPointer<QObject> &c : m_childNodes) {
+		if(c) {
+			out.append(c);
+		}
+	}
+	return out;
+}
+
+QWidget *NodeViewHost::widget() const { return m_widget; }
 
 NodeViewRegistry::NodeViewRegistry() = default;
 
 NodeViewRegistry *NodeViewRegistry::instance()
 {
-	static NodeViewRegistry *registry = []() {
-		auto *r = new NodeViewRegistry();
-		registerBuiltinNodeViews(r);
-		return r;
-	}();
+	static NodeViewRegistry *registry = new NodeViewRegistry();
 	return registry;
 }
 
@@ -47,9 +65,7 @@ void NodeViewRegistry::registerFactory(std::unique_ptr<NodeViewFactory> factory,
 	if(!factory) {
 		return;
 	}
-	const QString id = factory->id();
-	Preferences::init(preferenceKey(id), true);
-	unregisterFactory(id);
+	unregisterFactory(factory->id());
 	// Stable: equal priorities keep the registration order.
 	auto pos = std::find_if(m_entries.begin(), m_entries.end(),
 				[priority](const Entry &e) { return e.priority < priority; });
@@ -82,22 +98,15 @@ NodeViewFactory *NodeViewRegistry::factory(const QString &id) const
 	return nullptr;
 }
 
-QList<NodeViewFactory *> NodeViewRegistry::factoriesFor(QObject *node, NodeKind kind) const
+QList<NodeViewFactory *> NodeViewRegistry::factoriesFor(QObject *node) const
 {
 	QList<NodeViewFactory *> out;
 	for(const Entry &e : m_entries) {
-		if(isEnabled(e.factory->id()) && e.factory->supports(node, kind)) {
+		if(e.factory->supports(node)) {
 			out.append(e.factory.get());
 		}
 	}
 	return out;
 }
 
-QString NodeViewRegistry::preferenceKey(const QString &id) { return QStringLiteral("dcdebugger_view_") + id; }
-
-bool NodeViewRegistry::isEnabled(const QString &id)
-{
-	// Not initialised (e.g. no plugin init()): shown, like the default.
-	const QVariant v = Preferences::get(preferenceKey(id));
-	return !v.isValid() || v.toBool();
-}
+#include "moc_nodeviewregistry.cpp"

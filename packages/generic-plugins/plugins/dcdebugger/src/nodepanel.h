@@ -42,11 +42,12 @@ namespace scopy {
 class DockableAreaInterface;
 class DockWrapperInterface;
 class MenuSectionCollapseWidget;
+class NodeViewFactory;
+class NodeViewHost;
 } // namespace scopy
 
 namespace scopy::dcdebugger {
 class DCDebugger_API;
-class NodeViewFactory;
 
 // Control widget shown right of the tree for the selected node, as tabs: one per NodeViewFactory
 // that supports the node, in registry order (the views, "Attributes" only when the node has some,
@@ -67,6 +68,9 @@ public:
 	QString title() const { return m_title; }
 	// The node's children in the tree (a group's members).
 	QList<QObject *> childNodes() const;
+	// What the views are built in: the node, its children and the panel's refreshRequested /
+	// selected signals.
+	NodeViewHost *viewHost() const { return m_viewHost; }
 	// Puts `view` in the next tab; the first tab stays current. May be called once per view.
 	// With docking (KDDockWidgets) every view is a dock instead, tabbed at first: they can be
 	// split side by side or floated.
@@ -112,7 +116,7 @@ private:
 	QPointer<QObject> m_node;
 	NodeKind m_kind;
 	QString m_title;
-	QList<QPointer<QObject>> m_childNodes;
+	NodeViewHost *m_viewHost;
 	QString m_path; // "ip:192.168.2.1/iio/cf-ad9361-lpc", for the dock titles
 	QVBoxLayout *m_layout;
 	QTabWidget *m_tabs = nullptr;

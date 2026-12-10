@@ -19,14 +19,16 @@
  *
  */
 
-#include "nodeviewregistry.h"
+#include "nodeviews.h"
 #include "trigger/triggerview.h"
 
 #include <QComboBox>
 #include <QLabel>
 #include <QtTest>
 
+#include <component/device.h>
 #include <component/trigger.h>
+#include <gui/nodeviewregistry.h>
 #include <menucombo.h>
 #include <qcoro/qcorotask.h>
 
@@ -113,7 +115,7 @@ private:
 void TST_TriggerView::init()
 {
 	m_root = new QObject;
-	m_device = new QObject(m_root);
+	m_device = new component::Device(m_root);
 	m_triggerable = new FakeTriggerable(m_device);
 	auto *other = new QObject(m_root);
 	new FakeTrigger("trigger0", other);
@@ -175,12 +177,12 @@ void TST_TriggerView::followsOtherAssignments()
 
 void TST_TriggerView::registeredForTriggerableDevices()
 {
-	NodeViewFactory *f = NodeViewRegistry::instance()->factory("trigger");
+	NodeViewFactory *f = nodeViewRegistry()->factory("trigger");
 	QVERIFY(f);
 	QCOMPARE(f->title(), QStringLiteral("Trigger"));
-	QVERIFY(f->supports(m_device, NodeKind::Device));
-	QVERIFY(!f->supports(m_device, NodeKind::Context));
-	QVERIFY(!f->supports(m_root, NodeKind::Device));
+	QVERIFY(f->supports(m_device));
+	QVERIFY(!f->supports(m_root));
+	QVERIFY(!f->supports(nullptr)); // a group
 }
 
 QTEST_MAIN(TST_TriggerView)
