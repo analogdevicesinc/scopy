@@ -286,6 +286,13 @@ bool AcquisitionEngine::guarded(const QString &id, const QString &what, Fn &&fn)
 // --- Run control -------------------------------------------------------------
 
 void AcquisitionEngine::run() { startLoop(0); }
+
+int AcquisitionEngine::remainingCycles() const
+{
+	const int acqCount = m_acqCount;
+	return acqCount > 0 ? std::max(1, acqCount - m_cyclesDone.load()) : 0;
+}
+
 void AcquisitionEngine::single(unsigned int count)
 {
 	if(m_running) {
@@ -423,6 +430,7 @@ void AcquisitionEngine::loop()
 			break;
 		}
 		m_store->beginCycle();
+		const quint64 cycleWrites = m_store->writeCount();
 
 		bool aborted = false;
 		for(SourceBlock *src : std::as_const(m_sources)) {
@@ -446,6 +454,7 @@ void AcquisitionEngine::loop()
 		}
 		if(aborted)
 			break;
+		const bool wrote = m_store->writeCount() != cycleWrites;
 
 		if(!runProcessors())
 			break;
@@ -470,7 +479,7 @@ void AcquisitionEngine::loop()
 		}
 
 		const int acqCount = m_acqCount;
-		if(++m_cyclesDone >= acqCount && acqCount > 0)
+		if(wrote && ++m_cyclesDone >= acqCount && acqCount > 0)
 			break;
 	}
 

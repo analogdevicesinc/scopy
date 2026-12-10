@@ -111,12 +111,13 @@ public:
 	unsigned int maxFPS() const;
 
 	bool isRunning() const;
+	int remainingCycles() const;
 
 	// Reports below this severity are dropped before being built. Default Warning.
 	void setMinReportSeverity(AcquisitionError::Severity sev);
 	AcquisitionError::Severity minReportSeverity() const;
 
-	// Run until stop(); or for exactly `count` cycles. A running loop given single()
+	// Run until stop(); or for exactly `count` cycles that wrote data. A running loop given single()
 	// stops after `count` cycles begun after the call; run() is ignored while running.
 	void run();
 	void single(unsigned int count = 1);
