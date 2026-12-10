@@ -43,6 +43,7 @@ class TST_AcqMarkerController : public QObject
 	Q_OBJECT
 private Q_SLOTS:
 	void manualMarkerStepsBetweenPeaks();
+	void stepSkipsLowBumps();
 	void manualHandlesFollowTypeAndEnable();
 	void manualMarkersStartOnPeaksThenSpread();
 	void peaksAreRankedByHeight();
@@ -143,6 +144,53 @@ void TST_AcqMarkerController::manualMarkerStepsBetweenPeaks()
 	mc.moveManualMarker(1, 8.0);
 	QCOMPARE(mc.markerInfo().at(1).peak.x, 8.0);
 	QCOMPARE(mc.markerInfo().at(1).peak.y, 7.0);
+}
+
+void TST_AcqMarkerController::stepSkipsLowBumps()
+{
+	QVector<float> y(70, 0);
+	y[4] = 50;
+	for(int i = 6; i <= 28; i += 2) {
+		y[i] = 1;
+	}
+	y[30] = 40;
+	for(int i = 0; i < 9; ++i) {
+		y[34 + 4 * i] = 10 + i;
+	}
+	QVector<float> x;
+	for(int i = 0; i < y.size(); ++i) {
+		x.append(i);
+	}
+	const DataKey yKey = DataKey::raw("dev", "mag");
+	const DataKey xKey = DataKey::raw("dev", "hz");
+	scopy::acq::DataStore store;
+	store.write(yKey, y);
+	store.write(xKey, x);
+
+	InstrumentTemplate shell;
+	AcqPlotManager mgr(&store, nullptr, &shell);
+	AcqPlot *plot = mgr.addPlot("P", AcqPlotKind::Basic);
+	auto *curve = qobject_cast<AcqCurveChannel *>(mgr.addChannel(plot, scopy::acq::ReprKind::Curve, yKey, xKey));
+	QVERIFY(curve);
+	curve->xAxis()->setInterval(0, y.size() - 1);
+	curve->pull(y.size());
+
+	AcqMarkerController mc(curve);
+	mc.bind();
+	mc.setEnabled(true);
+	mc.setMarkerType(PlotMarkerController::MC_MANUAL);
+	auto markerX = [&mc]() { return mc.markerInfo().first().peak.x; };
+
+	QVERIFY(mc.stepToPeak(0, Step::Highest));
+	QCOMPARE(markerX(), 4.0);
+	QVERIFY(mc.stepToPeak(0, Step::Right));
+	QCOMPARE(markerX(), 30.0);
+	QVERIFY(mc.stepToPeak(0, Step::Left));
+	QCOMPARE(markerX(), 4.0);
+	QVERIFY(mc.stepToPeak(0, Step::Lower));
+	QCOMPARE(markerX(), 30.0);
+	QVERIFY(mc.stepToPeak(0, Step::Lower));
+	QCOMPARE(markerX(), 66.0);
 }
 
 void TST_AcqMarkerController::manualHandlesFollowTypeAndEnable()

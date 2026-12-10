@@ -41,6 +41,10 @@
 using namespace scopy;
 using namespace scopy::adc;
 
+namespace {
+constexpr int kStepPeakCount = 10;
+} // namespace
+
 AcqMarkerController::AcqMarkerController(AcqCurveChannel *ch, QObject *parent)
 	: PlotMarkerController(parent)
 	, m_curve(ch)
@@ -107,7 +111,8 @@ bool AcqMarkerController::stepToPeak(int idx, PeakStep step)
 	computePeaks();
 	const PeakInfo cur = m_markerInfo[idx].peak;
 	const PeakInfo *best = nullptr;
-	for(const PeakInfo &p : std::as_const(m_peakInfo)) {
+	const QList<PeakInfo> candidates = m_sortedPeakInfo.mid(0, kStepPeakCount);
+	for(const PeakInfo &p : candidates) {
 		switch(step) {
 		case PeakStep::Left:
 			if(p.x < cur.x && (!best || p.x > best->x)) {
