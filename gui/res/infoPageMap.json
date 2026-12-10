@@ -64,6 +64,9 @@
   },
   "last_modified": {
 	"value": "Last modified"
+  },
+  "path": {
+	"value": "Path"
   }
 
   
