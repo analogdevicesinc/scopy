@@ -59,8 +59,8 @@ class SCOPY_CORE_EXPORT DecoderEditor : public QWidget
 {
 	Q_OBJECT
 public:
-	DecoderEditor(const QString &uid, const DecoderInfo &info, DecoderManager *mgr, scopy::acq::DataStore *store,
-		      QWidget *parent = nullptr);
+	DecoderEditor(const QString &uid, const DecoderInfo &info, DecoderManager *mgr, IDecoderCatalog *catalog,
+		      scopy::acq::DataStore *store, QWidget *parent = nullptr);
 
 	QString uid() const { return m_uid; }
 
@@ -119,6 +119,7 @@ private:
 
 	QString m_uid;
 	DecoderManager *m_mgr;
+	IDecoderCatalog *m_catalog;
 	QPointer<scopy::acq::DataStore> m_store;
 
 	QDoubleSpinBox *m_sampleRateSpin{nullptr};
