@@ -97,15 +97,18 @@ const QString kDecodersGroup = QStringLiteral("Decoders");
 
 constexpr int kFrameIntervalMs = 16;
 constexpr int kMinSamples = 100;
-constexpr int kMaxBuffer = 1 << 20;
-constexpr int kMaxWindow = 1 << 22;
+constexpr int kMaxBuffer = 1 << 22;
+constexpr int kMaxWindow = 1 << 26;
 constexpr int kDelayMin = trigger::DELAY_MIN;
 constexpr int kDelayMax = -trigger::DELAY_MIN - 1;
 constexpr int kTrigDebounceMs = 300;
 constexpr int kTrigWaitMs = 250;
+constexpr int kAutoTriggerMs = 1000;
 constexpr double kMaxContinuousRate = 5e6;
 constexpr double kMaxSampleRate = 100e6;
-constexpr unsigned kStreamingKernelBuffers = 4;
+constexpr int kMinKernelBuffers = 4;
+constexpr int kMaxKernelBuffers = 64;
+constexpr qint64 kMaxKernelSamples = qint64(kMaxKernelBuffers) * (1 << 21);
 
 constexpr int kTopPx = 8;
 constexpr int kInfoSpacingPx = 6;
@@ -498,6 +501,10 @@ QWidget *M2kLogicController::buildTriggerPage()
 	lay->setSpacing(10);
 
 	MenuSectionCollapseWidget *logic = it->createMenuSection(tr("TRIGGER"), SO_DEV, w);
+	m_autoCombo = new MenuCombo(tr("Mode"), logic);
+	m_autoCombo->combo()->addItems({tr("Normal"), tr("Auto")});
+	logic->add(m_autoCombo);
+	connect(m_autoCombo->combo(), &QComboBox::currentIndexChanged, this, &M2kLogicController::applyAutoTrigger);
 	m_modeCombo = new MenuCombo(tr("Trigger logic"), logic);
 	m_modeCombo->combo()->addItems({QStringLiteral("OR"), QStringLiteral("AND")});
 	logic->add(m_modeCombo);
@@ -547,11 +554,11 @@ QWidget *M2kLogicController::buildTriggerPage()
 		const bool fromScope = source == kSourceAnalogIn;
 		m_extSourceCombo->setEnabled(on);
 		m_extConditionCombo->setEnabled(on && !fromScope);
-		const int condition = fromScope ? trigger::DIGITAL_CONDITION_NONE
-						: m_extConditionCombo->combo()->currentData().toInt();
+		const bool armed = on && m_trigEnable->isChecked();
+		const int condition = !armed || fromScope ? trigger::DIGITAL_CONDITION_NONE
+							  : m_extConditionCombo->combo()->currentData().toInt();
 		m_source->set(digital(), "trigger_source",
-			      trigger::toName(trigger::DIGITAL_SOURCE_OPTIONS,
-					      on && m_trigEnable->isChecked() ? source : kSourceNone),
+			      trigger::toName(trigger::DIGITAL_SOURCE_OPTIONS, armed ? source : kSourceNone),
 			      M2kSource::Restart);
 		m_source->set(digital(), "trigger_external_condition",
 			      trigger::toName(trigger::DIGITAL_CONDITION_OPTIONS, condition), M2kSource::Restart);
@@ -563,13 +570,31 @@ QWidget *M2kLogicController::buildTriggerPage()
 			setTriggerCondition(pin, triggerCondition(pin));
 		}
 		applyExternal();
+		applyAutoTrigger();
 		applyXTransform();
 	});
 	connect(m_extSourceCombo->combo(), &QComboBox::currentIndexChanged, this, applyExternal);
 	connect(m_extConditionCombo->combo(), &QComboBox::currentIndexChanged, this, applyExternal);
 	m_extSourceCombo->setEnabled(false);
 	m_extConditionCombo->setEnabled(false);
+	applyAutoTrigger();
 	return w;
+}
+
+void M2kLogicController::applyAutoTrigger()
+{
+	const QString none = trigger::toName(trigger::DIGITAL_CONDITION_OPTIONS, trigger::DIGITAL_CONDITION_NONE);
+	QList<M2kSource::Setting> untriggered;
+	for(int pin = 0; pin < CHANNELS; ++pin) {
+		untriggered.append({m_source->channel(M2kSource::Digital, pin), "trigger_condition", none});
+	}
+	if(hasExternalTrigger()) {
+		untriggered.append(
+			{digital(), "trigger_source", trigger::toName(trigger::DIGITAL_SOURCE_OPTIONS, kSourceNone)});
+		untriggered.append({digital(), "trigger_external_condition", none});
+	}
+	const bool on = m_autoCombo->combo()->currentIndex() == 1 && m_trigEnable->isChecked();
+	m_source->setAutoTrigger(M2kSource::Digital, on ? kAutoTriggerMs : 0, untriggered);
 }
 
 QWidget *M2kLogicController::buildCursorsPage()
@@ -632,7 +657,7 @@ void M2kLogicController::onStarted()
 void M2kLogicController::onCycleComplete()
 {
 	if(m_ui->engine()->isRunning()) {
-		setTriggerStatus(tr("Triggered"));
+		setTriggerStatus(m_source->lastTimedOut(M2kSource::Digital) ? tr("Auto") : tr("Triggered"));
 		const double bufferMs = 1000.0 * m_bufferSize / m_sampleRate;
 		m_trigWaitTimer->start(kTrigWaitMs + static_cast<int>(bufferMs));
 	}
@@ -713,6 +738,16 @@ void M2kLogicController::setDelay(int samples)
 	m_source->set(digital(), "trigger_delay", QString::number(isStreaming() ? 0 : m_delay), M2kSource::Restart);
 }
 
+unsigned M2kLogicController::kernelBuffers() const
+{
+	if(!isStreaming()) {
+		return 1;
+	}
+	const qint64 needed = (qint64(m_plotWindow) + m_bufferSize - 1) / m_bufferSize;
+	const qint64 fit = std::min<qint64>(kMaxKernelBuffers, kMaxKernelSamples / m_bufferSize);
+	return static_cast<unsigned>(std::clamp<qint64>(needed, kMinKernelBuffers, fit));
+}
+
 int M2kLogicController::delayMin() const { return std::max(kDelayMin, -m_bufferSize); }
 
 double M2kLogicController::timeOffset() const { return isStreaming() ? 0.0 : m_shownDelay / m_sampleRate; }
@@ -725,7 +760,7 @@ void M2kLogicController::applySweep()
 	const bool streaming = isStreaming();
 	m_source->set(digital(), "trigger_streaming_flag", streaming ? QStringLiteral("1") : QStringLiteral("0"),
 		      M2kSource::Reopen);
-	m_source->setKernelBuffers(M2kSource::Digital, streaming ? kStreamingKernelBuffers : 1);
+	m_source->setKernelBuffers(M2kSource::Digital, kernelBuffers());
 	m_bufferSpin->setValueSilent(m_bufferSize);
 	m_windowSpin->setValueSilent(m_plotWindow);
 	m_delaySpin->setEnabled(!streaming);
