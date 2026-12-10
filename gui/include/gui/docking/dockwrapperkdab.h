@@ -46,6 +46,7 @@ protected:
 
 private:
 	void fitContentsHeight();
+	void layoutIfCollapsed();
 
 	static int s_dockWrapperId;
 	bool m_isActive;
