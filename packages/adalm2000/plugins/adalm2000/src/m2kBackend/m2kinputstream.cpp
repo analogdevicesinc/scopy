@@ -58,7 +58,7 @@ M2kInputStream::M2kInputStream(void *resource, M2kAnalogIn *ain, ICmdExecutor *e
 
 M2kInputStream::~M2kInputStream()
 {
-	m_cancelFuture.waitForFinished();
+	pendingCancel().waitForFinished();
 	if(!m_open || !m_ain) {
 		return;
 	}
@@ -165,6 +165,7 @@ QCoro::Task<CommandResponse<void>> M2kInputStream::openAsync(const component::St
 		commitConfig(effective);
 		m_stale = false;
 		m_open = true;
+		m_live = true;
 		Q_EMIT openedChanged(true);
 	}
 	co_return result;
@@ -180,6 +181,7 @@ QCoro::Task<CommandResponse<void>> M2kInputStream::closeAsync()
 	// co_await below pumps the event loop, so a refill completing mid-close must not
 	// decode a buffer that is being torn down. Same fencing as IIOInputStream::closeAsync.
 	m_open = false;
+	m_live = false;
 	m_format = component::StreamFormat{};
 	m_cancelRequested = false;
 	startCancel();
@@ -215,8 +217,7 @@ QCoro::Task<CommandResponse<void>> M2kInputStream::refillAsync()
 	M2kAnalogIn *ain = m_ain;
 	const unsigned samples = static_cast<unsigned>(m_config.samplesCount);
 	const unsigned kernelBuffers = m_kernelBuffers;
-	const bool restart = m_stale;
-	m_stale = false;
+	const bool restart = m_stale.exchange(false);
 	auto samplePtr = std::make_shared<const short *>(nullptr);
 
 	auto *cmd = new M2kCallCommand<void>(m_resource, [ain, samples, kernelBuffers, restart, samplePtr]() {
@@ -236,8 +237,7 @@ QCoro::Task<CommandResponse<void>> M2kInputStream::refillAsync()
 	auto result = co_await component::runCommand(
 		m_executor, cmd, [](const Result<void> &) {}, [](const Error &) {});
 
-	const bool cancelled = m_cancelRequested || !m_open;
-	m_cancelRequested = false;
+	const bool cancelled = m_cancelRequested.exchange(false) || !m_open;
 	if(!result) {
 		m_stale = true;
 		if(cancelled) {
@@ -270,7 +270,7 @@ void M2kInputStream::invalidate()
 
 void M2kInputStream::cancel()
 {
-	if(!m_open) {
+	if(!m_live) {
 		return;
 	}
 	m_cancelRequested = true;
@@ -280,6 +280,7 @@ void M2kInputStream::cancel()
 
 void M2kInputStream::startCancel()
 {
+	QMutexLocker lock(&m_cancelMutex);
 	if(!m_ain || !m_cancelFuture.isFinished()) {
 		return;
 	}
@@ -293,9 +294,15 @@ void M2kInputStream::startCancel()
 	});
 }
 
+QFuture<void> M2kInputStream::pendingCancel() const
+{
+	QMutexLocker lock(&m_cancelMutex);
+	return m_cancelFuture;
+}
+
 QCoro::Task<void> M2kInputStream::awaitCancel()
 {
-	QFuture<void> pending = m_cancelFuture;
+	QFuture<void> pending = pendingCancel();
 	if(!pending.isFinished()) {
 		co_await pending;
 	}
@@ -303,7 +310,7 @@ QCoro::Task<void> M2kInputStream::awaitCancel()
 
 void M2kInputStream::detach()
 {
-	m_cancelFuture.waitForFinished();
+	pendingCancel().waitForFinished();
 	if(m_open && m_ain) {
 		try {
 			m_ain->stopAcquisition();
@@ -312,6 +319,7 @@ void M2kInputStream::detach()
 		}
 	}
 	m_open = false;
+	m_live = false;
 	m_format = component::StreamFormat{};
 	m_ain = nullptr;
 }
