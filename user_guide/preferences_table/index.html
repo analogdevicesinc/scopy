@@ -368,6 +368,14 @@ Content on this topic
 </tr>
 </thead>
 <tbody>
+<tr class="row-even"><td><p>dataloggerplugin_data_storage_size</p></td>
+<td><p>Maximum data stored for each monitor</p></td>
+<td><p>Select the maximum data storage size for each monitor in the datalogger.</p></td>
+</tr>
+<tr class="row-odd"><td><p>regmap_color_by_value</p></td>
+<td><p>Use color to reflect value</p></td>
+<td><p>Select from various configurations available which elements in the Register Map  are color coded for better visual interpretation.</p></td>
+</tr>
 <tr class="row-even"><td><p>key</p></td>
 <td><p>Enable  + name +  view</p></td>
 <td><p>Show the  + name +  view in the node panel. Applies to panels opened afterwards.</p></td>
@@ -375,6 +383,14 @@ Content on this topic
 <tr class="row-odd"><td><p>ReadPolicy::PREF</p></td>
 <td><p>Read attributes on selection</p></td>
 <td><p>Choose when selecting a node or expanding a group reads its attributes from the device. First selection onlyreads an attribute once, if it has no cached value yet; On every selectionreads them each time. The Refresh button and the per-attribute read buttons always read.</p></td>
+</tr>
+<tr class="row-even"><td><p>plugins_use_debugger_v2</p></td>
+<td><p>Use Debugger V2 plugin</p></td>
+<td><p>Switch between the old style debugger instrument, having     just basic controls over attributes or the new instrument     type, IIO Explorer, having a tree-like structure.</p></td>
+</tr>
+<tr class="row-odd"><td><p>debugger_v2_include_debugfs</p></td>
+<td><p>Include debug attributes in IIO Explorer</p></td>
+<td><p>Enable/disable the use of advanced debug attributes in the instrument.</p></td>
 </tr>
 <tr class="row-even"><td><p>adc_plot_labels</p></td>
 <td><p>Default state for plot labels</p></td>
@@ -423,22 +439,6 @@ Content on this topic
 <tr class="row-odd"><td><p>dac_reset_dds_on_disconnect</p></td>
 <td><p>Reset DDS on disconnect</p></td>
 <td><p>Reset all DDS settings when disconnecting from the device.       Disable if another application needs the DDS to keep running.</p></td>
-</tr>
-<tr class="row-even"><td><p>regmap_color_by_value</p></td>
-<td><p>Use color to reflect value</p></td>
-<td><p>Select from various configurations available which elements in the Register Map  are color coded for better visual interpretation.</p></td>
-</tr>
-<tr class="row-odd"><td><p>dataloggerplugin_data_storage_size</p></td>
-<td><p>Maximum data stored for each monitor</p></td>
-<td><p>Select the maximum data storage size for each monitor in the datalogger.</p></td>
-</tr>
-<tr class="row-even"><td><p>plugins_use_debugger_v2</p></td>
-<td><p>Use Debugger V2 plugin</p></td>
-<td><p>Switch between the old style debugger instrument, having     just basic controls over attributes or the new instrument     type, IIO Explorer, having a tree-like structure.</p></td>
-</tr>
-<tr class="row-odd"><td><p>debugger_v2_include_debugfs</p></td>
-<td><p>Include debug attributes in IIO Explorer</p></td>
-<td><p>Enable/disable the use of advanced debug attributes in the instrument.</p></td>
 </tr>
 <tr class="row-even"><td><p>m2k_instrument_notes_active</p></td>
 <td><p>Instrument Notes</p></td>
@@ -572,23 +572,27 @@ Content on this topic
 <td><p>Enable parallel command execution</p></td>
 <td><p>When enabled, Scopy’s plugins execute backend commands in parallel using an      optimal number of threads. Otherwise, a single thread is used.     If the device has already been added to the Device Browser, changing this      preference will have no      effect. The preference is applied when a new device is added.</p></td>
 </tr>
-<tr class="row-odd"><td><p>autoconnect_previous</p></td>
+<tr class="row-odd"><td><p>packages_path_custom</p></td>
+<td><p>Use custom packages path</p></td>
+<td><p>When enabled, packages are loaded first from the custom path, replacing the bundled ones with the same name. Applies to every Scopy instance using these preferences.</p></td>
+</tr>
+<tr class="row-even"><td><p>autoconnect_previous</p></td>
 <td><p>Auto-connect to previous session</p></td>
 <td><p>Automatically use the saved URI to connect to previous devices,       if available, when the application starts. This speeds up the       connection process and reduces the number of necessary steps.</p></td>
 </tr>
-<tr class="row-even"><td><p>general_show_plot_fps</p></td>
+<tr class="row-odd"><td><p>general_show_plot_fps</p></td>
 <td><p>Show plot FPS</p></td>
 <td><p>Indicates whether the frames per second should be displayed in plots      across the entire application.</p></td>
 </tr>
-<tr class="row-odd"><td><p>general_theme</p></td>
+<tr class="row-even"><td><p>general_theme</p></td>
 <td><p>Theme</p></td>
 <td><p>Theme setting for the application interface.  The user can choose between Harmonic style (light or dark</p></td>
 </tr>
-<tr class="row-even"><td><p>general_language</p></td>
+<tr class="row-odd"><td><p>general_language</p></td>
 <td><p>Language</p></td>
 <td><p>Language setting for the application interface.  Multiple options available, check out the documentation if a new language is needed.</p></td>
 </tr>
-<tr class="row-odd"><td><p>general_plot_target_fps</p></td>
+<tr class="row-even"><td><p>general_plot_target_fps</p></td>
 <td><p>Plot target FPS</p></td>
 <td><p>Select the Frames per second value for rendering plots in the entire application.</p></td>
 </tr>

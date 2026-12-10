@@ -5,12 +5,24 @@
    * - ID
      - Title
      - Description
+   * - dataloggerplugin_data_storage_size
+     - Maximum data stored for each monitor
+     - Select the maximum data storage size for each monitor in the datalogger.
+   * - regmap_color_by_value
+     - Use color to reflect value
+     - Select from various configurations available which elements in the Register Map  are color coded for better visual interpretation.
    * - key
      - Enable  + name +  view
      - Show the  + name +  view in the node panel. Applies to panels opened afterwards.
    * - ReadPolicy::PREF
      - Read attributes on selection
      - Choose when selecting a node or expanding a group reads its attributes from the device. \First selection only\ reads an attribute once, if it has no cached value yet; \On every selection\ reads them each time. The Refresh button and the per-attribute read buttons always read.
+   * - plugins_use_debugger_v2
+     - Use Debugger V2 plugin
+     - Switch between the old style debugger instrument, having     just basic controls over attributes or the new instrument     type, IIO Explorer, having a tree-like structure.
+   * - debugger_v2_include_debugfs
+     - Include debug attributes in IIO Explorer
+     - Enable/disable the use of advanced debug attributes in the instrument.
    * - adc_plot_labels
      - Default state for plot labels
      - Sets plot labels to be visible/hidden by default. Plot labels may be      enabled/disabled within the ADC plot settings, overwriting this setting 
@@ -47,18 +59,6 @@
    * - dac_reset_dds_on_disconnect
      - Reset DDS on disconnect
      - Reset all DDS settings when disconnecting from the device.       Disable if another application needs the DDS to keep running.
-   * - regmap_color_by_value
-     - Use color to reflect value
-     - Select from various configurations available which elements in the Register Map  are color coded for better visual interpretation.
-   * - dataloggerplugin_data_storage_size
-     - Maximum data stored for each monitor
-     - Select the maximum data storage size for each monitor in the datalogger.
-   * - plugins_use_debugger_v2
-     - Use Debugger V2 plugin
-     - Switch between the old style debugger instrument, having     just basic controls over attributes or the new instrument     type, IIO Explorer, having a tree-like structure.
-   * - debugger_v2_include_debugfs
-     - Include debug attributes in IIO Explorer
-     - Enable/disable the use of advanced debug attributes in the instrument.
    * - m2k_instrument_notes_active
      - Instrument Notes
      - Enable or disable a text section at the bottom of each ADALM2000 instrument, allowing the user to take notes. Disabled by default.
@@ -158,6 +158,9 @@
    * - dc_cmd_execution_parallel
      - Enable parallel command execution
      - When enabled, Scopy's plugins execute backend commands in parallel using an      optimal number of threads. Otherwise, a single thread is used.     If the device has already been added to the Device Browser, changing this      preference will have no      effect. The preference is applied when a new device is added.
+   * - packages_path_custom
+     - Use custom packages path
+     - When enabled, packages are loaded first from the custom path, replacing the bundled ones with the same name. Applies to every Scopy instance using these preferences.
    * - autoconnect_previous
      - Auto-connect to previous session
      - Automatically use the saved URI to connect to previous devices,       if available, when the application starts. This speeds up the       connection process and reduces the number of necessary steps.
