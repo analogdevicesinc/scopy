@@ -27,10 +27,15 @@
 #include <core/decoder/decoderlogger.h>
 #include <core/decoder/idecoderbackendfactory.h>
 
+#include <QTimer>
+
+#include <utility>
+
 namespace scopy {
 namespace decoder {
 
 static constexpr const char *kMgrId = "decoder-manager";
+static constexpr int kRedecodeDelayMs = 250;
 
 DecoderManager::DecoderManager(scopy::acq::AcquisitionEngine *engine, scopy::acq::DataStore *store,
 			       IDecoderBackendFactory *backendFactory, QObject *parent)
@@ -38,7 +43,12 @@ DecoderManager::DecoderManager(scopy::acq::AcquisitionEngine *engine, scopy::acq
 	, m_engine(engine)
 	, m_store(store)
 	, m_backendFactory(backendFactory)
-{}
+{
+	m_redecodeTimer = new QTimer(this);
+	m_redecodeTimer->setSingleShot(true);
+	m_redecodeTimer->setInterval(kRedecodeDelayMs);
+	connect(m_redecodeTimer, &QTimer::timeout, this, &DecoderManager::redecodePending);
+}
 
 DecoderManager::~DecoderManager()
 {
@@ -52,6 +62,14 @@ DecoderManager::~DecoderManager()
 }
 
 bool DecoderManager::isEngineRunning() const { return m_engine && m_engine->isRunning(); }
+
+void DecoderManager::restartEngine(int remainingCycles)
+{
+	if(remainingCycles > 0)
+		m_engine->single(static_cast<unsigned int>(remainingCycles));
+	else
+		m_engine->run();
+}
 
 DecoderInstance *DecoderManager::find(const QString &uid)
 {
@@ -239,6 +257,7 @@ int DecoderManager::pushStage(const QString &uid, const QString &decoderId)
 		return -1;
 
 	const bool running = isEngineRunning();
+	const int remaining = running ? m_engine->remainingCycles() : 0;
 	if(running)
 		m_engine->stop();
 
@@ -256,7 +275,7 @@ int DecoderManager::pushStage(const QString &uid, const QString &decoderId)
 	d->proc->setConfig(d->cfg);
 	d->proc->setOutputKeys(d->outKeys);
 	if(running)
-		m_engine->run();
+		restartEngine(remaining);
 
 	if(m_logger)
 		m_logger->info(kMgrId,
@@ -279,6 +298,7 @@ void DecoderManager::popStagesFrom(const QString &uid, int fromIndex)
 		return;
 
 	const bool running = isEngineRunning();
+	const int remaining = running ? m_engine->remainingCycles() : 0;
 	if(running)
 		m_engine->stop();
 
@@ -298,7 +318,7 @@ void DecoderManager::popStagesFrom(const QString &uid, int fromIndex)
 	d->proc->setConfig(d->cfg);
 	d->proc->setOutputKeys(d->outKeys);
 	if(running)
-		m_engine->run();
+		restartEngine(remaining);
 
 	if(!dropped.isEmpty())
 		Q_EMIT stagesRemoved(uid, dropped);
@@ -361,13 +381,27 @@ void DecoderManager::applyConfig(const QString &uid, const DecoderConfig &cfg,
 				       .arg(orderedRawKeys.size())
 				       .arg(cfg.sampleRate));
 
-	if(!isEngineRunning() && m_store && d->proc->isEnabled()) {
+	if(!isEngineRunning()) {
+		m_pendingRedecode.insert(uid);
+		m_redecodeTimer->start();
+	}
+}
+
+void DecoderManager::redecodePending()
+{
+	const QSet<QString> pending = std::exchange(m_pendingRedecode, {});
+	if(isEngineRunning() || !m_store)
+		return;
+	for(const QString &uid : pending) {
+		DecoderInstance *d = find(uid);
+		if(!d || !d->proc || !d->proc->isEnabled())
+			continue;
 		try {
 			d->proc->process(m_store);
 		} catch(const std::exception &e) {
 			if(m_logger)
 				m_logger->warning(kMgrId, QStringLiteral("redecode failed: ") + e.what());
-			return;
+			continue;
 		}
 		Q_EMIT redecoded(uid);
 	}
