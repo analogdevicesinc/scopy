@@ -65,6 +65,7 @@ public:
 	void setupPreferences();
 	void initTranslations();
 	void loadPluginsFromRepository();
+	ScopyMainWindow_API *scopyApi() const { return api; }
 
 	void showEvent(QShowEvent *event) override;
 
