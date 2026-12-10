@@ -39,12 +39,13 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QScrollArea>
-#include <QSet>
 #include <QSpinBox>
 #include <QStandardItemModel>
 #include <QStyle>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace scopy {
 namespace decoder {
@@ -53,15 +54,22 @@ static constexpr const char *kPanelId = "decoder-panel";
 
 static const QString CH_UNASSIGNED = QStringLiteral("<unassigned>");
 
+static bool stacksOn(IDecoderCatalog *catalog, const QString &id, const QStringList &outputs)
+{
+	const QStringList inputs = catalog->info(id).inputIds;
+	return std::any_of(inputs.cbegin(), inputs.cend(), [&](const QString &in) { return outputs.contains(in); });
+}
+
 // -----------------------------------------------------------------------------
 // DecoderEditor
 // -----------------------------------------------------------------------------
 
-DecoderEditor::DecoderEditor(const QString &uid, const DecoderInfo &info, DecoderManager *mgr,
+DecoderEditor::DecoderEditor(const QString &uid, const DecoderInfo &info, DecoderManager *mgr, IDecoderCatalog *catalog,
 			     scopy::acq::DataStore *store, QWidget *parent)
 	: QWidget(parent)
 	, m_uid(uid)
 	, m_mgr(mgr)
+	, m_catalog(catalog)
 	, m_store(store)
 {
 	auto *box = new QGroupBox(QString("%1 [%2]").arg(info.name, uid), this);
@@ -240,7 +248,10 @@ void DecoderEditor::rebuildStackButtonState()
 {
 	if(!m_stackBtn)
 		return;
-	const bool topProduces = !m_stages.isEmpty() && !m_stages.last().info.outputIds.isEmpty();
+	const QStringList outputs = m_stages.isEmpty() ? QStringList() : m_stages.last().info.outputIds;
+	const QList<QString> ids = m_catalog && !outputs.isEmpty() ? m_catalog->decoders() : QList<QString>();
+	const bool topProduces = std::any_of(ids.cbegin(), ids.cend(),
+					     [&](const QString &id) { return stacksOn(m_catalog, id, outputs); });
 	m_stackBtn->setVisible(topProduces);
 	if(topProduces)
 		m_stackBtn->setToolTip(QStringLiteral("Stack a decoder on top of %1").arg(m_stages.last().info.name));
@@ -854,16 +865,8 @@ void DecoderPanel::onStackPickerRequested(DecoderEditor *editor, const QStringLi
 		return;
 	}
 
-	const QSet<QString> accepted(acceptedInputIds.begin(), acceptedInputIds.end());
-	auto *cat = m_catalog;
-	auto filter = [cat, accepted](const QString &id) {
-		if(accepted.isEmpty())
-			return false;
-		const auto info = cat->info(id);
-		for(const QString &in : info.inputIds)
-			if(accepted.contains(in))
-				return true;
-		return false;
+	auto filter = [cat = m_catalog, acceptedInputIds](const QString &id) {
+		return stacksOn(cat, id, acceptedInputIds);
 	};
 
 	const QString uid = editor->uid();
@@ -893,7 +896,7 @@ void DecoderPanel::appendEditorFor(const QString &uid, const QString &decoderId)
 	if(!m_catalog)
 		return;
 	const auto info = m_catalog->info(decoderId);
-	auto *ed = new DecoderEditor(uid, info, m_mgr, m_store.data(), this);
+	auto *ed = new DecoderEditor(uid, info, m_mgr, m_catalog, m_store.data(), this);
 	ed->refreshKeys(m_keysCache);
 	ed->refreshAnnotationSources();
 	m_editorsLay->addWidget(ed);
