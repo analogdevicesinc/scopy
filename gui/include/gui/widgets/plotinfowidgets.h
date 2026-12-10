@@ -38,7 +38,7 @@ public:
 	virtual ~HDivInfo();
 
 public Q_SLOTS:
-	void update(double val, bool zoomed = false);
+	void update(double val, const QString &units, bool zoomed = false);
 	void onRectChanged();
 
 private:

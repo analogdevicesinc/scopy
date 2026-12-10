@@ -30,7 +30,6 @@
 #include <gui/style_attributes.h>
 #include <gui/style_properties.h>
 
-#include <QButtonGroup>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QFrame>
@@ -39,14 +38,14 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
-#include <QRadioButton>
 #include <QScrollArea>
-#include <QSet>
 #include <QSpinBox>
 #include <QStandardItemModel>
 #include <QStyle>
 #include <QToolButton>
 #include <QVBoxLayout>
+
+#include <algorithm>
 
 namespace scopy {
 namespace decoder {
@@ -55,15 +54,22 @@ static constexpr const char *kPanelId = "decoder-panel";
 
 static const QString CH_UNASSIGNED = QStringLiteral("<unassigned>");
 
+static bool stacksOn(IDecoderCatalog *catalog, const QString &id, const QStringList &outputs)
+{
+	const QStringList inputs = catalog->info(id).inputIds;
+	return std::any_of(inputs.cbegin(), inputs.cend(), [&](const QString &in) { return outputs.contains(in); });
+}
+
 // -----------------------------------------------------------------------------
 // DecoderEditor
 // -----------------------------------------------------------------------------
 
-DecoderEditor::DecoderEditor(const QString &uid, const DecoderInfo &info, DecoderManager *mgr,
+DecoderEditor::DecoderEditor(const QString &uid, const DecoderInfo &info, DecoderManager *mgr, IDecoderCatalog *catalog,
 			     scopy::acq::DataStore *store, QWidget *parent)
 	: QWidget(parent)
 	, m_uid(uid)
 	, m_mgr(mgr)
+	, m_catalog(catalog)
 	, m_store(store)
 {
 	auto *box = new QGroupBox(QString("%1 [%2]").arg(info.name, uid), this);
@@ -89,8 +95,10 @@ DecoderEditor::DecoderEditor(const QString &uid, const DecoderInfo &info, Decode
 	}
 
 	// Input-mode selector must precede the stages layout.
-	m_inputModeBox = qobject_cast<QGroupBox *>(buildInputModeGroup(box));
-	lay->addWidget(m_inputModeBox);
+	m_annMode = !info.inputIds.contains(QStringLiteral("logic"));
+	QWidget *inputBox = buildInputModeGroup(box);
+	inputBox->setVisible(m_annMode);
+	lay->addWidget(inputBox);
 
 	m_stagesLay = new QVBoxLayout();
 	m_stagesLay->setSpacing(6);
@@ -100,15 +108,15 @@ DecoderEditor::DecoderEditor(const QString &uid, const DecoderInfo &info, Decode
 	Stage root;
 	QWidget *rootBox = buildStageWidget(0, info, root);
 	m_stagesLay->addWidget(rootBox);
+	if(m_annMode && root.channelsBox)
+		root.channelsBox->setVisible(false);
 	m_stages.append(root);
 
-	// annIn.* codec sub-group; visibility driven by input-mode radio.
-	m_annInBox = buildAnnotationInputGroup(box);
-	lay->addWidget(m_annInBox);
+	QWidget *annInBox = buildAnnotationInputGroup(box);
+	annInBox->setVisible(m_annMode);
+	lay->addWidget(annInBox);
 
-	applyInputModeVisibility();
-
-	// Disabled when top stage has no chainable output.
+	// Hidden when top stage has no chainable output.
 	m_stackBtn = new QPushButton("Add stacked decoder", box);
 	scopy::Style::setStyle(m_stackBtn, style::properties::button::subtleButton);
 	lay->addWidget(m_stackBtn);
@@ -183,8 +191,6 @@ QWidget *DecoderEditor::buildStageWidget(int stageIndex, const DecoderInfo &info
 		connect(rm, &QPushButton::clicked, this, [this, stageIndex]() {
 			if(!m_mgr)
 				return;
-			if(m_mgr->isEngineRunning())
-				return;
 			m_mgr->popStagesFrom(m_uid, stageIndex);
 			while(m_stages.size() > stageIndex) {
 				Stage &s = m_stages.last();
@@ -242,13 +248,13 @@ void DecoderEditor::rebuildStackButtonState()
 {
 	if(!m_stackBtn)
 		return;
-	const bool topProduces = !m_stages.isEmpty() && !m_stages.last().info.outputIds.isEmpty();
-	m_stackBtn->setEnabled(topProduces);
-	m_stackBtn->setToolTip(
-		topProduces
-			? QStringLiteral("Stack a decoder on top of %1").arg(m_stages.last().info.name)
-			: QStringLiteral(
-				  "This decoder does not expose an output that can be consumed by another decoder."));
+	const QStringList outputs = m_stages.isEmpty() ? QStringList() : m_stages.last().info.outputIds;
+	const QList<QString> ids = m_catalog && !outputs.isEmpty() ? m_catalog->decoders() : QList<QString>();
+	const bool topProduces = std::any_of(ids.cbegin(), ids.cend(),
+					     [&](const QString &id) { return stacksOn(m_catalog, id, outputs); });
+	m_stackBtn->setVisible(topProduces);
+	if(topProduces)
+		m_stackBtn->setToolTip(QStringLiteral("Stack a decoder on top of %1").arg(m_stages.last().info.name));
 }
 
 void DecoderEditor::appendStage(const DecoderInfo &info)
@@ -333,59 +339,18 @@ QWidget *DecoderEditor::buildInputModeGroup(QWidget *parent)
 	auto *lay = new QVBoxLayout(box);
 	lay->setSpacing(4);
 
-	m_radioRaw = new QRadioButton(QStringLiteral("Raw digital channels"), box);
-	m_radioAnn = new QRadioButton(QStringLiteral("Annotations from another decoder"), box);
-	m_radioRaw->setChecked(true);
-
-	m_inputModeGroup = new QButtonGroup(box);
-	m_inputModeGroup->setExclusive(true);
-	m_inputModeGroup->addButton(m_radioRaw, 0);
-	m_inputModeGroup->addButton(m_radioAnn, 1);
-
-	lay->addWidget(m_radioRaw);
-	lay->addWidget(m_radioAnn);
-
 	// Populated from the manager's topology, not DataStore keys.
 	auto *row = new QHBoxLayout();
-	m_annSourceLabel = new QLabel(QStringLiteral("Source annotation stream:"), box);
+	auto *annSourceLabel = new QLabel(QStringLiteral("Source annotation stream:"), box);
 	m_annSourceCombo = new QComboBox(box);
 	m_annSourceCombo->addItem(CH_UNASSIGNED, QString());
-	row->addWidget(m_annSourceLabel);
+	row->addWidget(annSourceLabel);
 	row->addWidget(m_annSourceCombo, 1);
 	lay->addLayout(row);
 
-	connect(m_radioRaw, &QRadioButton::toggled, this, [this](bool) {
-		applyInputModeVisibility();
-		applyNow();
-	});
-	connect(m_radioAnn, &QRadioButton::toggled, this, [this](bool) {
-		applyInputModeVisibility();
-		applyNow();
-	});
 	connect(m_annSourceCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, &DecoderEditor::applyNow);
 
-	// No channel roles: lock to annotation-input mode.
-	if(!m_stages.isEmpty() && m_stages[0].info.channels.isEmpty()) {
-		m_radioAnn->setChecked(true);
-		m_radioRaw->setEnabled(false);
-	}
-
 	return box;
-}
-
-bool DecoderEditor::isAnnotationMode() const { return m_radioAnn && m_radioAnn->isChecked(); }
-
-void DecoderEditor::applyInputModeVisibility()
-{
-	const bool ann = isAnnotationMode();
-	if(!m_stages.isEmpty() && m_stages[0].channelsBox)
-		m_stages[0].channelsBox->setVisible(!ann);
-	if(m_annSourceLabel)
-		m_annSourceLabel->setVisible(ann);
-	if(m_annSourceCombo)
-		m_annSourceCombo->setVisible(ann);
-	if(m_annInBox)
-		m_annInBox->setVisible(ann);
 }
 
 QWidget *DecoderEditor::buildAnnotationInputGroup(QWidget *parent)
@@ -491,11 +456,11 @@ bool DecoderEditor::setChannel(const QString &role, const QString &key)
 	return false;
 }
 
-bool DecoderEditor::setOption(const QString &id, const QString &value)
+bool DecoderEditor::setOption(const QString &id, const QString &value, int stage)
 {
-	if(m_stages.isEmpty() || !m_mgr)
+	if(stage < 0 || stage >= m_stages.size() || !m_mgr)
 		return false;
-	QWidget *w = m_stages[0].optionWidgets.value(id, nullptr);
+	QWidget *w = m_stages[stage].optionWidgets.value(id, nullptr);
 	bool ok = true;
 	if(auto *c = qobject_cast<QComboBox *>(w)) {
 		const int idx = c->findText(value);
@@ -567,12 +532,11 @@ void DecoderEditor::collect(DecoderConfig &cfg, QList<scopy::acq::DataKey> &orde
 	cfg.rootInput = RootInput::DigitalSamples;
 	cfg.annotationInput = AnnotationInputRef{};
 
-	const bool annMode = isAnnotationMode();
 	QString annKey;
-	if(annMode && m_annSourceCombo)
+	if(m_annMode && m_annSourceCombo)
 		annKey = m_annSourceCombo->currentData().toString();
 
-	if(annMode) {
+	if(m_annMode) {
 		cfg.rootInput = RootInput::Annotations;
 		// channelId() == "<uid>/<stage>"
 		scopy::acq::DataKey dk(annKey);
@@ -614,7 +578,7 @@ void DecoderEditor::collect(DecoderConfig &cfg, QList<scopy::acq::DataKey> &orde
 		DecoderStage stage;
 		stage.decoderId = st.info.id.toStdString();
 
-		if(si == 0 && !annMode) {
+		if(si == 0 && !m_annMode) {
 			for(int i = 0; i < st.info.channels.size() && i < st.channelCombos.size(); ++i) {
 				QComboBox *c = st.channelCombos[i];
 				const QString key = c->currentData().toString();
@@ -648,7 +612,7 @@ void DecoderEditor::collect(DecoderConfig &cfg, QList<scopy::acq::DataKey> &orde
 
 		cfg.stack.push_back(std::move(stage));
 	}
-	cfg.numChannels = annMode ? 0 : orderedRawKeys.size();
+	cfg.numChannels = m_annMode ? 0 : orderedRawKeys.size();
 }
 
 void DecoderEditor::applyNow()
@@ -697,10 +661,15 @@ DecoderPanel::DecoderPanel(DecoderManager *mgr, scopy::acq::DataStore *store, ID
 	auto *headerRow = new QHBoxLayout();
 	auto *title = new QLabel("<b>Protocol decoders</b>", content);
 	auto *addBtn = new QPushButton("New decoder", content);
+	auto *addStackedBtn = new QPushButton("New stacked decoder", content);
 	scopy::Style::setStyle(addBtn, style::properties::button::basicButton);
+	scopy::Style::setStyle(addStackedBtn, style::properties::button::basicButton);
 	headerRow->addWidget(title);
 	headerRow->addStretch();
-	headerRow->addWidget(addBtn);
+	auto *addCol = new QVBoxLayout();
+	addCol->addWidget(addBtn);
+	addCol->addWidget(addStackedBtn);
+	headerRow->addLayout(addCol);
 	contentLay->addLayout(headerRow);
 
 	m_editorsLay = new QVBoxLayout();
@@ -716,7 +685,8 @@ DecoderPanel::DecoderPanel(DecoderManager *mgr, scopy::acq::DataStore *store, ID
 		outer->addWidget(content);
 	}
 
-	connect(addBtn, &QPushButton::clicked, this, &DecoderPanel::onAddClicked);
+	connect(addBtn, &QPushButton::clicked, this, [this]() { onAddClicked(false); });
+	connect(addStackedBtn, &QPushButton::clicked, this, [this]() { onAddClicked(true); });
 
 	if(m_mgr) {
 		connect(m_mgr, &DecoderManager::decoderAdded, this,
@@ -732,6 +702,7 @@ DecoderPanel::DecoderPanel(DecoderManager *mgr, scopy::acq::DataStore *store, ID
 		hint->setStyleSheet("color:#c88");
 		contentLay->insertWidget(1, hint);
 		addBtn->setEnabled(false);
+		addStackedBtn->setEnabled(false);
 	} else {
 		// Prime the catalog cache off the main thread.
 		m_catalog->loadAll();
@@ -752,7 +723,7 @@ void DecoderPanel::refreshAnnotationSources()
 }
 
 void DecoderPanel::openPicker(const QString &title, std::function<bool(const QString &)> filter,
-			      std::function<void(const QString &)> onAccept)
+			      std::function<void(const QString &)> onAccept, QBoxLayout *host)
 {
 	if(!m_catalog) {
 		if(m_logger)
@@ -839,11 +810,11 @@ void DecoderPanel::openPicker(const QString &title, std::function<bool(const QSt
 	});
 
 	m_pickerWidget = box;
-	m_editorsLay->addWidget(box);
+	(host ? host : m_editorsLay)->addWidget(box);
 	filterEdit->setFocus();
 }
 
-void DecoderPanel::onAddClicked()
+void DecoderPanel::onAddClicked(bool annotationInput)
 {
 	// Toggle: clicking Add while picker is open closes it.
 	if(m_pickerWidget) {
@@ -851,8 +822,13 @@ void DecoderPanel::onAddClicked()
 		m_pickerWidget = nullptr;
 		return;
 	}
-	openPicker(QStringLiteral("Add protocol decoder"),
-		   /*filter*/ nullptr, [this](const QString &id) { addDecoder(id); });
+	openPicker(
+		annotationInput ? QStringLiteral("New stacked decoder") : QStringLiteral("Add protocol decoder"),
+		[this, annotationInput](const QString &id) {
+			const QStringList inputs = m_catalog->info(id).inputIds;
+			return !inputs.isEmpty() && inputs.contains(QStringLiteral("logic")) != annotationInput;
+		},
+		[this](const QString &id) { addDecoder(id); });
 }
 
 QString DecoderPanel::addDecoder(const QString &decoderId)
@@ -883,43 +859,36 @@ void DecoderPanel::onStackPickerRequested(DecoderEditor *editor, const QStringLi
 		return;
 	if(!m_mgr)
 		return;
-	if(m_mgr->isEngineRunning()) {
-		if(m_logger)
-			m_logger->warning(kPanelId, QStringLiteral("cannot stack while engine is running"));
-		return;
-	}
 	if(m_pickerWidget) {
 		m_pickerWidget->deleteLater();
 		m_pickerWidget = nullptr;
 		return;
 	}
 
-	const QSet<QString> accepted(acceptedInputIds.begin(), acceptedInputIds.end());
-	auto *cat = m_catalog;
-	auto filter = [cat, accepted](const QString &id) {
-		if(accepted.isEmpty())
-			return false;
-		const auto info = cat->info(id);
-		for(const QString &in : info.inputIds)
-			if(accepted.contains(in))
-				return true;
-		return false;
+	auto filter = [cat = m_catalog, acceptedInputIds](const QString &id) {
+		return stacksOn(cat, id, acceptedInputIds);
 	};
 
-	QPointer<DecoderEditor> edRef(editor);
-	openPicker(QStringLiteral("Stack decoder on %1").arg(editor->uid()), filter, [this, edRef](const QString &id) {
-		if(!edRef)
-			return;
-		const int stageIndex = m_mgr->pushStage(edRef->uid(), id);
-		if(stageIndex < 0) {
-			if(m_logger)
-				m_logger->warning(kPanelId, QStringLiteral("pushStage failed"));
-			return;
-		}
-		if(!m_catalog)
-			return;
-		edRef->appendStage(m_catalog->info(id));
-	});
+	const QString uid = editor->uid();
+	openPicker(
+		QStringLiteral("Stack decoder on %1").arg(uid), filter,
+		[this, uid](const QString &id) { stackDecoder(uid, id); },
+		qobject_cast<QBoxLayout *>(editor->layout()));
+}
+
+int DecoderPanel::stackDecoder(const QString &uid, const QString &decoderId)
+{
+	DecoderEditor *ed = editor(uid);
+	if(!ed || !m_mgr || !m_catalog)
+		return -1;
+	const int stageIndex = m_mgr->pushStage(uid, decoderId);
+	if(stageIndex < 0) {
+		if(m_logger)
+			m_logger->warning(kPanelId, QStringLiteral("pushStage failed"));
+		return -1;
+	}
+	ed->appendStage(m_catalog->info(decoderId));
+	return stageIndex;
 }
 
 void DecoderPanel::appendEditorFor(const QString &uid, const QString &decoderId)
@@ -927,7 +896,7 @@ void DecoderPanel::appendEditorFor(const QString &uid, const QString &decoderId)
 	if(!m_catalog)
 		return;
 	const auto info = m_catalog->info(decoderId);
-	auto *ed = new DecoderEditor(uid, info, m_mgr, m_store.data(), this);
+	auto *ed = new DecoderEditor(uid, info, m_mgr, m_catalog, m_store.data(), this);
 	ed->refreshKeys(m_keysCache);
 	ed->refreshAnnotationSources();
 	m_editorsLay->addWidget(ed);

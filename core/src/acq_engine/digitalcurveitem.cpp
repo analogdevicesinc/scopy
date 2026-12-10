@@ -21,6 +21,7 @@
 
 #include <core/acq_engine/digitalcurveitem.h>
 
+#include <gui/annotationcurve.h>
 #include <gui/plotaxis.h>
 #include <gui/plotaxishandle.h>
 #include <gui/style.h>
@@ -30,12 +31,12 @@
 #include <QFontMetrics>
 #include <QPainter>
 #include <QPen>
-#include <QPolygonF>
 
 #include <QwtScaleMap>
 #include <QwtText>
 
 #include <algorithm>
+#include <cmath>
 
 namespace scopy {
 namespace acq {
@@ -44,11 +45,9 @@ namespace {
 // Match AnnotationCurve's kMaxRowHeightPx (gui/src/annotationcurve.cpp:52)
 // so digital rows and annotation rows stack visually at the same pitch.
 constexpr double kRowHeightPx = 24.0;
-constexpr double kLabelHPadPx = 6.0;
-constexpr double kLabelChevronPx = 6.0; // width of the right-side ">" tip
-constexpr double kLabelGapPx = 2.0;
 constexpr double kBaselinePadPx = 3.0; // inset so 0/1 lines don't touch band edges
-constexpr qreal kLabelBgAlpha = 0.55;
+constexpr double kSampleDotMinPx = 4.0;
+constexpr double kSampleDotRadiusPx = 2.0;
 } // namespace
 
 DigitalCurveItem::DigitalCurveItem(const QString &title, PlotAxis *xAxis, PlotAxis *yAxis, PlotAxisHandle *handle)
@@ -58,6 +57,7 @@ DigitalCurveItem::DigitalCurveItem(const QString &title, PlotAxis *xAxis, PlotAx
 	, m_handle(handle)
 	, m_title(title)
 	, m_color(0x4a, 0xb8, 0xff)
+	, m_heightPx(kRowHeightPx)
 {
 	setItemAttribute(QwtPlotItem::AutoScale, false);
 	setItemAttribute(QwtPlotItem::Legend, false);
@@ -91,11 +91,45 @@ void DigitalCurveItem::setSampleCount(quint64 n)
 	itemChanged();
 }
 
+void DigitalCurveItem::setXTransform(double offset, double scale)
+{
+	if(m_xOffset == offset && m_xScale == scale)
+		return;
+	m_xOffset = offset;
+	m_xScale = scale;
+	itemChanged();
+}
+
+void DigitalCurveItem::setName(const QString &name)
+{
+	if(m_title == name)
+		return;
+	m_title = name;
+	setTitle(name);
+	itemChanged();
+}
+
 void DigitalCurveItem::setColor(const QColor &c)
 {
 	if(m_color == c)
 		return;
 	m_color = c;
+	itemChanged();
+}
+
+void DigitalCurveItem::setHeight(double px)
+{
+	if(m_heightPx == px)
+		return;
+	m_heightPx = px;
+	itemChanged();
+}
+
+void DigitalCurveItem::setShowSamples(bool on)
+{
+	if(m_showSamples == on)
+		return;
+	m_showSamples = on;
 	itemChanged();
 }
 
@@ -107,7 +141,7 @@ void DigitalCurveItem::draw(QPainter *painter, const QwtScaleMap &xMap, const Qw
 
 	const double bandTopScale = m_handle->getPosition();
 	const double bandTopPx = yMap.transform(bandTopScale);
-	const double bandBottomPx = bandTopPx + kRowHeightPx;
+	const double bandBottomPx = bandTopPx + m_heightPx;
 
 	painter->save();
 	painter->setClipRect(canvasRect);
@@ -115,13 +149,12 @@ void DigitalCurveItem::draw(QPainter *painter, const QwtScaleMap &xMap, const Qw
 
 	// Label geometry (computed here but drawn LAST so the waveform stays
 	// underneath, matching AnnotationCurve which draws its row label on
-	// top of the annotations). Label is anchored to the RIGHT edge of the
-	// canvas with a left-pointing "<" chevron.
+	// top of the annotations). Label is anchored to the LEFT edge of the
+	// canvas, its text past the handle, with a right-pointing ">" chevron.
 	const QFontMetrics fm = painter->fontMetrics();
-	const double labelBoxW = std::max(40.0, fm.horizontalAdvance(m_title) + kLabelHPadPx * 2.0 + kLabelChevronPx);
-	const double leftPx = canvasRect.right() - labelBoxW;
-	const double topPx = bandTopPx;
-	const double bottomPx = bandTopPx + kRowHeightPx;
+	const double labelH = std::min(m_heightPx, kRowHeightPx);
+	const double topPx = bandTopPx + (m_heightPx - labelH) / 2.0;
+	const double bottomPx = topPx + labelH;
 
 	// The 0-level sits near the bottom of the band, the 1-level near the
 	// top, with a small pixel inset so lines don't overlap adjacent rows.
@@ -138,52 +171,65 @@ void DigitalCurveItem::draw(QPainter *painter, const QwtScaleMap &xMap, const Qw
 		// Map sample index -> canvas x pixel. Samples occupy the full
 		// x-axis scale range [0..total-1], proportional layout across
 		// current view. No left-clamp — the label is drawn on top.
-		auto sampleToPx = [&](double sampleIndex) { return xMap.transform(sampleIndex); };
+		auto sampleToPx = [&](double sampleIndex) {
+			return xMap.transform(m_xOffset + sampleIndex * m_xScale);
+		};
 
 		const double sampleStride = static_cast<double>(total) / static_cast<double>(nSamples);
 
 		QVector<QPointF> pts;
 		pts.reserve(nSamples * 2 + 2);
 
-		double prevY = (m_samples[0] ? yHi : yLo);
-		pts.append(QPointF(sampleToPx(0.0), prevY));
+		double level = (m_samples[0] ? yHi : yLo);
+		pts.append(QPointF(sampleToPx(0.0), level));
 
 		for(int i = 1; i < nSamples; ++i) {
-			const double x = sampleToPx(i * sampleStride);
 			const double y = (m_samples[i] ? yHi : yLo);
-			if(!qFuzzyCompare(y, prevY)) {
-				pts.append(QPointF(x, prevY));
-				pts.append(QPointF(x, y));
-				prevY = y;
+			if(y == level) {
+				continue;
 			}
+			level = y;
+			const double x = sampleToPx(i * sampleStride);
+			if(x - pts.last().x() < 1.0) {
+				continue;
+			}
+			const double before = (y == yHi ? yLo : yHi);
+			if(pts.last().y() != before) {
+				pts.append(QPointF(pts.last().x(), before));
+			}
+			pts.append(QPointF(x, before));
+			pts.append(QPointF(x, y));
 		}
 		// Trailing horizontal to the right edge of the wave area.
 		const double xEnd = sampleToPx((nSamples - 1) * sampleStride);
-		pts.append(QPointF(xEnd, prevY));
+		if(pts.last().y() != level) {
+			pts.append(QPointF(pts.last().x(), level));
+		}
+		pts.append(QPointF(xEnd, level));
 
 		painter->drawPolyline(pts.constData(), pts.size());
+
+		const double pitch = std::abs(sampleToPx(sampleStride) - sampleToPx(0.0));
+		if(m_showSamples && pitch >= kSampleDotMinPx) {
+			const double a = (xMap.invTransform(canvasRect.left()) - m_xOffset) / (m_xScale * sampleStride);
+			const double b =
+				(xMap.invTransform(canvasRect.right()) - m_xOffset) / (m_xScale * sampleStride);
+			const int first = std::clamp(static_cast<int>(std::floor(std::min(a, b))), 0, nSamples - 1);
+			const int last = std::clamp(static_cast<int>(std::ceil(std::max(a, b))), 0, nSamples - 1);
+			painter->setRenderHint(QPainter::Antialiasing, true);
+			painter->setPen(Qt::NoPen);
+			painter->setBrush(m_color);
+			for(int i = first; i <= last; ++i) {
+				const QPointF c(sampleToPx(i * sampleStride), m_samples[i] ? yHi : yLo);
+				painter->drawEllipse(c, kSampleDotRadiusPx, kSampleDotRadiusPx);
+			}
+			painter->setRenderHint(QPainter::Antialiasing, false);
+		}
 	}
 
 	// --- Row label (drawn on top of waveform) --------------------------
-	// Chevron "<" tip on the LEFT of the label, body extends to the right
-	// edge of the canvas.
-	const double tipX = leftPx;
-	const double bodyL = leftPx + kLabelChevronPx;
-	const double rightPx = leftPx + labelBoxW;
-	const double midY = (topPx + bottomPx) / 2.0;
-	QPolygonF poly;
-	poly << QPointF(tipX, midY) << QPointF(bodyL, topPx) << QPointF(rightPx, topPx) << QPointF(rightPx, bottomPx)
-	     << QPointF(bodyL, bottomPx);
-	painter->setPen(QPen(Style::getColor(json::theme::content_silent), 1.0));
-	QColor bg = m_color;
-	bg.setAlphaF(kLabelBgAlpha);
-	painter->setBrush(bg);
-	painter->drawPolygon(poly);
-
-	painter->setPen(Style::getColor(json::theme::content_default));
-	const QRectF textRect(bodyL + kLabelHPadPx, topPx, labelBoxW - kLabelHPadPx * 2.0 - kLabelChevronPx,
-			      kRowHeightPx);
-	painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, m_title);
+	AnnotationCurve::drawRowLabel(painter, canvasRect.left(), topPx, bottomPx, fm.horizontalAdvance(m_title),
+				      AnnotationCurve::HANDLE_CLEAR_PX, m_color, m_title);
 
 	painter->restore();
 }

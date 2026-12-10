@@ -1248,6 +1248,27 @@ void addDigitalBufferAttrs(component::Device *dev, M2kDigital *dig, void *resour
 				 M2K_ARG(count));
 		},
 		exec);
+
+	try {
+		dig->isClocksourceExternal();
+	} catch(const std::exception &e) {
+		qInfo(CAT_M2K_BUILDER) << "no external clock source:" << e.what();
+		return;
+	}
+	component::Attribute *clock = addReadWriteAttr(
+		dev, QStringLiteral("clock_source"), QString(), resource,
+		[dig]() {
+			return M2K_CALL(dig, "M2kDigital::isClocksourceExternal", dig->isClocksourceExternal())
+				? QByteArrayLiteral("external")
+				: QByteArrayLiteral("internal");
+		},
+		[dig](const QString &v) {
+			const bool external = v == QLatin1String("external");
+			M2K_CALL(dig, "M2kDigital::setExternalClocksource", dig->setExternalClocksource(external),
+				 M2K_ARG(external));
+		},
+		exec);
+	clock->setOptions({QStringLiteral("internal"), QStringLiteral("external")});
 }
 
 void buildDigital(component::Context *ctx, libm2k::context::M2k *m2k, ICmdExecutor *executor)
@@ -1419,7 +1440,8 @@ void invalidateInputsOnReconfigure(component::Context *ctx)
 			if(!writer) {
 				continue;
 			}
-			QObject::connect(writer, &component::AttributeWriter::writeSucceeded, ctx, invalidateInputs);
+			QObject::connect(writer, &component::AttributeWriter::writeSucceeded, ctx, invalidateInputs,
+					 Qt::DirectConnection);
 		}
 	}
 
