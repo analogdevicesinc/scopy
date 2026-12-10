@@ -25,7 +25,7 @@
 
 #include "acquisition/streamacquisition.h"
 #include "attributessection.h"
-#include "nodeviewregistry.h"
+#include "nodeviews.h"
 #include "generation/streamgeneration.h"
 #include "splitterpane.h"
 
@@ -53,6 +53,7 @@
 #include <component/stream.h>
 #include <gui/docking/dockablearea.h>
 #include <gui/docking/dockwrapper.h>
+#include <gui/nodeviewregistry.h>
 #ifdef USE_KDDOCKWIDGETS
 #include <kddockwidgets/core/DockWidget.h>
 #endif
@@ -159,8 +160,11 @@ NodePanel::NodePanel(QObject *node, NodeKind kind, const QString &title, const Q
 	, m_node(node)
 	, m_kind(kind)
 	, m_title(title)
+	, m_viewHost(new NodeViewHost(node, childNodes, this))
 	, m_viewBuilder(new QTimer(this))
 {
+	connect(this, &NodePanel::refreshRequested, m_viewHost, &NodeViewHost::refreshRequested);
+	connect(this, &NodePanel::selected, m_viewHost, &NodeViewHost::selected);
 	m_viewBuilder->setInterval(0);
 	connect(m_viewBuilder, &QTimer::timeout, this, [this]() {
 		buildNextView();
@@ -168,9 +172,6 @@ NodePanel::NodePanel(QObject *node, NodeKind kind, const QString &title, const Q
 			onViewsBuilt();
 		}
 	});
-	for(QObject *c : childNodes) {
-		m_childNodes.append(c);
-	}
 	QStringList names;
 	for(const PathTitle::Segment &s : path) {
 		names.append(s.first);
@@ -226,16 +227,7 @@ NodePanel::NodePanel(QObject *node, NodeKind kind, const QString &title, const Q
 	}
 }
 
-QList<QObject *> NodePanel::childNodes() const
-{
-	QList<QObject *> out;
-	for(const QPointer<QObject> &c : m_childNodes) {
-		if(c) {
-			out.append(c);
-		}
-	}
-	return out;
-}
+QList<QObject *> NodePanel::childNodes() const { return m_viewHost->childNodes(); }
 
 int NodePanel::tabOf(const QString &objectName) const
 {
@@ -330,8 +322,8 @@ bool NodePanel::buildNextView()
 		m_pendingViews.clear();
 		return true;
 	}
-	NodeViewFactory *factory = NodeViewRegistry::instance()->factory(id);
-	QWidget *view = factory ? factory->create(m_node, m_kind, this) : nullptr;
+	NodeViewFactory *factory = nodeViewRegistry()->factory(id);
+	QWidget *view = factory ? factory->create(m_viewHost) : nullptr;
 	if(!view) {
 		return true;
 	}
@@ -875,10 +867,10 @@ NodePanel *scopy::dcdebugger::createNodePanel(QObject *node, NodeKind kind, cons
 {
 	auto *panel = new NodePanel(node, kind, title, path, children, parent);
 	// One tab per supporting factory, in registry order: the views, Attributes, Info.
-	QList<NodeViewFactory *> factories = NodeViewRegistry::instance()->factoriesFor(node, kind);
+	QList<NodeViewFactory *> factories = enabledViewsFor(node);
 	while(!factories.isEmpty()) {
 		NodeViewFactory *factory = factories.takeFirst();
-		if(QWidget *view = factory->create(node, kind, panel)) {
+		if(QWidget *view = factory->create(panel->viewHost())) {
 			panel->setMainView(factory->title(), view);
 			// The first tab now; the others once the panel is on screen.
 			if(deferred) {

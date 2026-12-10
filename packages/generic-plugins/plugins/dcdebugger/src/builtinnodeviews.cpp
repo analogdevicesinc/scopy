@@ -23,7 +23,7 @@
 #include "generation/rawgeneratorview.h"
 #include "monitor/channelmonitorview.h"
 #include "nodepanel.h"
-#include "nodeviewregistry.h"
+#include "nodeviews.h"
 #include "ping/pingview.h"
 #include "registers/registerview.h"
 #include "trigger/triggerview.h"
@@ -31,6 +31,8 @@
 #include <component/inputstream.h>
 #include <component/outputstream.h>
 #include <component/ping.h>
+#include <gui/nodeviewregistry.h>
+#include <pluginbase/preferences.h>
 
 using namespace scopy;
 using namespace scopy::dcdebugger;
@@ -42,10 +44,10 @@ class RawAcquisitionViewFactory : public NodeViewFactory
 public:
 	QString id() const override { return QStringLiteral("rawacquisition"); }
 	QString title() const override { return QStringLiteral("Acquisition"); }
-	bool supports(QObject *node, NodeKind) const override { return qobject_cast<component::InputStream *>(node); }
-	QWidget *create(QObject *node, NodeKind, NodePanel *panel) override
+	bool supports(QObject *node) const override { return qobject_cast<component::InputStream *>(node) != nullptr; }
+	QWidget *create(NodeViewHost *host) override
 	{
-		return new RawAcquisitionView(qobject_cast<component::InputStream *>(node), panel);
+		return new RawAcquisitionView(qobject_cast<component::InputStream *>(host->node()), host->widget());
 	}
 };
 
@@ -54,10 +56,10 @@ class RawGeneratorViewFactory : public NodeViewFactory
 public:
 	QString id() const override { return QStringLiteral("rawgenerator"); }
 	QString title() const override { return QStringLiteral("Generator"); }
-	bool supports(QObject *node, NodeKind) const override { return qobject_cast<component::OutputStream *>(node); }
-	QWidget *create(QObject *node, NodeKind, NodePanel *panel) override
+	bool supports(QObject *node) const override { return qobject_cast<component::OutputStream *>(node) != nullptr; }
+	QWidget *create(NodeViewHost *host) override
 	{
-		return new RawGeneratorView(qobject_cast<component::OutputStream *>(node), panel);
+		return new RawGeneratorView(qobject_cast<component::OutputStream *>(host->node()), host->widget());
 	}
 };
 
@@ -74,12 +76,12 @@ public:
 		}
 		return node ? node->findChild<component::Ping *>(QString(), Qt::FindDirectChildrenOnly) : nullptr;
 	}
-	bool supports(QObject *node, NodeKind kind) const override { return kind != NodeKind::Group && pingOf(node); }
-	QWidget *create(QObject *node, NodeKind, NodePanel *panel) override
+	bool supports(QObject *node) const override { return pingOf(node) != nullptr; }
+	QWidget *create(NodeViewHost *host) override
 	{
-		auto *view = new PingView(pingOf(node), panel);
-		QObject::connect(panel, &NodePanel::refreshRequested, view, &PingView::refresh);
-		QObject::connect(panel, &NodePanel::selected, view, &PingView::refresh);
+		auto *view = new PingView(pingOf(host->node()), host->widget());
+		QObject::connect(host, &NodeViewHost::refreshRequested, view, &PingView::refresh);
+		QObject::connect(host, &NodeViewHost::selected, view, &PingView::refresh);
 		return view;
 	}
 };
@@ -89,14 +91,12 @@ class ChannelMonitorViewFactory : public NodeViewFactory
 public:
 	QString id() const override { return QStringLiteral("channelmonitor"); }
 	QString title() const override { return QStringLiteral("Monitor"); }
-	bool supports(QObject *node, NodeKind kind) const override
+	bool supports(QObject *node) const override
 	{
-		return kind == NodeKind::Device && !ChannelMonitorView::monitoredChannels(node).isEmpty();
+		return ComponentNode::kindOf(node) == NodeKind::Device &&
+			!ChannelMonitorView::monitoredChannels(node).isEmpty();
 	}
-	QWidget *create(QObject *node, NodeKind, NodePanel *panel) override
-	{
-		return new ChannelMonitorView(node, panel);
-	}
+	QWidget *create(NodeViewHost *host) override { return new ChannelMonitorView(host->node(), host->widget()); }
 };
 
 class RegisterViewFactory : public NodeViewFactory
@@ -104,11 +104,11 @@ class RegisterViewFactory : public NodeViewFactory
 public:
 	QString id() const override { return QStringLiteral("registers"); }
 	QString title() const override { return QStringLiteral("Registers"); }
-	bool supports(QObject *node, NodeKind kind) const override
+	bool supports(QObject *node) const override
 	{
-		return kind == NodeKind::Device && !RegisterView::targetsOf(node).isEmpty();
+		return ComponentNode::kindOf(node) == NodeKind::Device && !RegisterView::targetsOf(node).isEmpty();
 	}
-	QWidget *create(QObject *node, NodeKind, NodePanel *panel) override { return new RegisterView(node, panel); }
+	QWidget *create(NodeViewHost *host) override { return new RegisterView(host->node(), host->widget()); }
 };
 
 class TriggerViewFactory : public NodeViewFactory
@@ -116,15 +116,15 @@ class TriggerViewFactory : public NodeViewFactory
 public:
 	QString id() const override { return QStringLiteral("trigger"); }
 	QString title() const override { return QStringLiteral("Trigger"); }
-	bool supports(QObject *node, NodeKind kind) const override
+	bool supports(QObject *node) const override
 	{
-		return kind == NodeKind::Device && TriggerView::triggerableOf(node);
+		return ComponentNode::kindOf(node) == NodeKind::Device && TriggerView::triggerableOf(node);
 	}
-	QWidget *create(QObject *node, NodeKind, NodePanel *panel) override
+	QWidget *create(NodeViewHost *host) override
 	{
-		auto *view = new TriggerView(TriggerView::triggerableOf(node), panel);
-		QObject::connect(panel, &NodePanel::refreshRequested, view, &TriggerView::refresh);
-		QObject::connect(panel, &NodePanel::selected, view, &TriggerView::refresh);
+		auto *view = new TriggerView(TriggerView::triggerableOf(host->node()), host->widget());
+		QObject::connect(host, &NodeViewHost::refreshRequested, view, &TriggerView::refresh);
+		QObject::connect(host, &NodeViewHost::selected, view, &TriggerView::refresh);
 		return view;
 	}
 };
@@ -135,10 +135,12 @@ class AttributesViewFactory : public NodeViewFactory
 public:
 	QString id() const override { return QStringLiteral("attributes"); }
 	QString title() const override { return QStringLiteral("Attributes"); }
-	bool supports(QObject *, NodeKind) const override { return true; }
-	QWidget *create(QObject *node, NodeKind kind, NodePanel *panel) override
+	bool supports(QObject *) const override { return true; }
+	QWidget *create(NodeViewHost *host) override
 	{
-		return createAttributesPage(node, kind, panel);
+		// Only in the debugger's own panel (it knows the node kind and its sections).
+		auto *panel = qobject_cast<NodePanel *>(host->widget());
+		return panel ? createAttributesPage(host->node(), panel->kind(), panel) : nullptr;
 	}
 };
 
@@ -147,10 +149,11 @@ class InfoViewFactory : public NodeViewFactory
 public:
 	QString id() const override { return QStringLiteral("info"); }
 	QString title() const override { return QStringLiteral("Info"); }
-	bool supports(QObject *, NodeKind) const override { return true; }
-	QWidget *create(QObject *node, NodeKind kind, NodePanel *panel) override
+	bool supports(QObject *) const override { return true; }
+	QWidget *create(NodeViewHost *host) override
 	{
-		return createInfoPage(node, kind, panel);
+		auto *panel = qobject_cast<NodePanel *>(host->widget());
+		return panel ? createInfoPage(host->node(), panel->kind(), panel) : nullptr;
 	}
 };
 
@@ -158,13 +161,17 @@ public:
 
 void scopy::dcdebugger::registerBuiltinNodeViews(NodeViewRegistry *registry)
 {
+	auto add = [registry](std::unique_ptr<NodeViewFactory> factory, int priority) {
+		Preferences::init(viewPreferenceKey(factory->id()), true);
+		registry->registerFactory(std::move(factory), priority);
+	};
 	// The node's own instrument first, then what its children offer.
-	registry->registerFactory(std::make_unique<RawAcquisitionViewFactory>(), 100);
-	registry->registerFactory(std::make_unique<RawGeneratorViewFactory>(), 100);
-	registry->registerFactory(std::make_unique<AttributesViewFactory>(), 95);
-	registry->registerFactory(std::make_unique<PingViewFactory>(), 95);
-	registry->registerFactory(std::make_unique<ChannelMonitorViewFactory>(), 50);
-	registry->registerFactory(std::make_unique<RegisterViewFactory>(), 50);
-	registry->registerFactory(std::make_unique<TriggerViewFactory>(), 45);
-	registry->registerFactory(std::make_unique<InfoViewFactory>(), -100);
+	add(std::make_unique<RawAcquisitionViewFactory>(), 100);
+	add(std::make_unique<RawGeneratorViewFactory>(), 100);
+	add(std::make_unique<AttributesViewFactory>(), 95);
+	add(std::make_unique<PingViewFactory>(), 95);
+	add(std::make_unique<ChannelMonitorViewFactory>(), 50);
+	add(std::make_unique<RegisterViewFactory>(), 50);
+	add(std::make_unique<TriggerViewFactory>(), 45);
+	add(std::make_unique<InfoViewFactory>(), -100);
 }

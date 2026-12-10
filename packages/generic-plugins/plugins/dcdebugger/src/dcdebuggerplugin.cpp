@@ -24,7 +24,7 @@
 #include "dcdebugger_api.h"
 
 #include "dcdebuggertool.h"
-#include "nodeviewregistry.h"
+#include "nodeviews.h"
 #include "sidesplitter.h"
 #include "log/commandlogview.h"
 #include "readpolicy.h"
@@ -41,6 +41,7 @@
 #include <core/deviceimpl.h>
 #include <deviceiconbuilder.h>
 #include <pluginbase/preferences.h>
+#include <gui/nodeviewregistry.h>
 #include <gui/preferenceshelper.h>
 #include <scopy-dcdebugger_config.h>
 #include <style.h>
@@ -60,7 +61,7 @@ void DCDebuggerPlugin::init()
 {
 	CommandLogView::initPreferences();
 	ReadPolicy::initPreferences();
-	NodeViewRegistry::instance(); // the built-in views and their preferences
+	nodeViewRegistry(); // the built-in views and their preferences
 }
 
 bool DCDebuggerPlugin::loadPreferencesPage()
@@ -96,10 +97,12 @@ bool DCDebuggerPlugin::loadPreferencesPage()
 	lay->insertWidget(1, viewsWidget);
 
 	// Every registered view, also those of other plugins (registered in their init()).
-	for(NodeViewFactory *factory : NodeViewRegistry::instance()->factories()) {
+	for(NodeViewFactory *factory : nodeViewRegistry()->factories()) {
 		const QString name = factory->title();
+		const QString key = viewPreferenceKey(factory->id());
+		Preferences::init(key, true);
 		viewsSection->contentLayout()->addWidget(PREFERENCE_CHECK_BOX(
-			p, NodeViewRegistry::preferenceKey(factory->id()), "Enable " + name + " view",
+			p, key, "Enable " + name + " view",
 			"Show the " + name + " view in the node panel. Applies to panels opened afterwards.",
 			viewsSection));
 	}
