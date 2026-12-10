@@ -339,8 +339,6 @@ DecoderInfo SigrokCliCatalog::parseShow(const QString &stdoutText, const QString
 		if(section == Section::None) {
 			if(trimmed.startsWith("Name:"))
 				di.name = trimmed.mid(5).trimmed();
-			else if(trimmed.startsWith("Long name:"))
-				di.name = trimmed.mid(10).trimmed();
 			else if(trimmed.startsWith("Description:"))
 				di.description = trimmed.mid(12).trimmed();
 			continue;
