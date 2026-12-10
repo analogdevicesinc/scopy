@@ -23,6 +23,7 @@
 
 #include "adalm2000logic_api.h"
 #include "m2kcontext.h"
+#include "m2kdigitalstreams.h"
 #include "m2kcontextfactory.h"
 #include "m2klogiccontroller.h"
 #include "m2ksource.h"
@@ -41,6 +42,10 @@
 #include <component/device.h>
 #include <component/navigation.h>
 
+#include <libm2k/digital/m2kdigital.hpp>
+#include <libm2k/m2k.hpp>
+
+#include <QElapsedTimer>
 #include <QFile>
 #include <QSettings>
 #include <QTemporaryDir>
@@ -84,6 +89,70 @@ private:
 		tool.single();
 		QTRY_VERIFY_WITH_TIMEOUT(tool.ui()->engine()->isRunning(), 5000);
 		QTRY_VERIFY_WITH_TIMEOUT(!tool.ui()->engine()->isRunning(), 10000);
+	}
+
+	void write(QObject *node, const QString &name, const QString &value) const
+	{
+		component::Attribute *attr = component::attributeByName(node, name);
+		QVERIFY(attr && attr->writeCapability());
+		QVERIFY(QCoro::waitFor(attr->writeCapability()->writeAsync(value)));
+	}
+
+	M2kDigitalOutputStream *counterOut() const
+	{
+		return digital()->findChild<M2kDigitalOutputStream *>(QString(), Qt::FindDirectChildrenOnly);
+	}
+
+	void startCounter(double rate)
+	{
+		M2kDigitalOutputStream *out = counterOut();
+		QVERIFY(out);
+		write(digital(), "sample_rate_out", QString::number(rate, 'g', 12));
+		QVERIFY(out->setCyclic(true));
+		QVERIFY(QCoro::waitFor(out->openAsync({{0, 1, 2, 3, 4, 5, 6, 7}, 256})));
+		auto *words = static_cast<quint16 *>(out->writeFormat().data);
+		for(int i = 0; i < 256; ++i) {
+			words[i] = static_cast<quint16>(i);
+		}
+		QVERIFY(QCoro::waitFor(out->pushAsync()));
+	}
+
+	void stopCounter()
+	{
+		QCoro::waitFor(counterOut()->closeAsync());
+		for(int pin = 0; pin < 8; ++pin) {
+			m_ctx->m2k()->getDigital()->setDirection(static_cast<libm2k::digital::DIO_CHANNEL>(pin),
+								 libm2k::digital::DIO_INPUT);
+		}
+	}
+
+	static int counterJumps(M2kLogicController &tool, int n)
+	{
+		QVector<QVector<quint8>> bits;
+		for(int pin = 0; pin < 8; ++pin) {
+			bits.append(tool.ui()->store()->windowAs<QVector<quint8>>(
+				scopy::acq::DataKey::raw("logic", M2kSource::channelId(M2kSource::Digital, pin)), n));
+			if(bits.last().size() != n) {
+				return -1;
+			}
+		}
+		auto value = [&bits](int s) {
+			int v = 0;
+			for(int pin = 0; pin < 8; ++pin) {
+				v |= bits[pin][s] << pin;
+			}
+			return v;
+		};
+		int jumps = 0;
+		int run = 1;
+		for(int s = 1; s < n; ++s) {
+			const int step = (value(s) - value(s - 1)) & 0xff;
+			run = step == 0 ? run + 1 : 1;
+			if(step > 1 || run > 2) {
+				++jumps;
+			}
+		}
+		return jumps;
 	}
 
 	static int samples(M2kLogicController &tool, int pin, int n)
@@ -345,6 +414,103 @@ private Q_SLOTS:
 		QVERIFY(c.open(QIODevice::ReadOnly));
 		c.readLine();
 		QCOMPARE(c.readLine().split(',').first().toDouble(), 300e-6);
+	}
+	void streamingIsContinuous_data()
+	{
+		QTest::addColumn<double>("rate");
+		QTest::newRow("1 MSPS") << 1e6;
+		QTest::newRow("5 MSPS") << 5e6;
+		QTest::newRow("10 MSPS") << 10e6;
+	}
+
+	void streamingIsContinuous()
+	{
+		QFETCH(double, rate);
+		startCounter(rate / 2);
+		M2kLogicController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		Adalm2000Logic_API api(&tool);
+		api.setTriggerEnabled(false);
+		api.setSampleRate(rate);
+		api.setBufferSize(10000);
+		api.setPlotWindow(100000);
+		capture(tool);
+		const int jumps = counterJumps(tool, 100000);
+		stopCounter();
+		QCOMPARE(jumps, 0);
+	}
+
+	void externalTriggerOffDisarms()
+	{
+		M2kLogicController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		Adalm2000Logic_API api(&tool);
+		api.setExternalTrigger(true);
+		api.setExternalSource(0);
+		api.setExternalCondition(1);
+		api.setExternalTrigger(false);
+		capture(tool);
+		QCOMPARE(read(digital(), "trigger_external_condition"), QStringLiteral("NO_TRIGGER_DIGITAL"));
+		QCOMPARE(samples(tool, 0, 1000), 1000);
+	}
+
+	void singleNeedsAnEnabledPin()
+	{
+		M2kLogicController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		Adalm2000Logic_API api(&tool);
+		api.setEnabled(QList<bool>(M2kLogicController::CHANNELS, false));
+		api.single();
+		QTest::qWait(500);
+		QVERIFY(!tool.ui()->engine()->isRunning());
+		QCOMPARE(samples(tool, 0, 1000), 0);
+	}
+
+	void normalTriggerWaits()
+	{
+		M2kLogicController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		Adalm2000Logic_API api(&tool);
+		QList<int> conditions(M2kLogicController::CHANNELS, 0);
+		conditions[0] = 1;
+		api.setTriggerConditions(conditions);
+		api.single();
+		QTRY_VERIFY_WITH_TIMEOUT(tool.ui()->engine()->isRunning(), 5000);
+		QTest::qWait(8000);
+		QVERIFY(tool.ui()->engine()->isRunning());
+		api.setRunning(false);
+		QTRY_VERIFY_WITH_TIMEOUT(!tool.ui()->engine()->isRunning(), 15000);
+	}
+
+	void autoTriggerForcesACapture()
+	{
+		M2kLogicController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		Adalm2000Logic_API api(&tool);
+		QList<int> conditions(M2kLogicController::CHANNELS, 0);
+		conditions[0] = 1;
+		api.setTriggerConditions(conditions);
+		api.setAutoTrigger(true);
+		QElapsedTimer t;
+		t.start();
+		capture(tool);
+		QVERIFY(t.elapsed() < 4000);
+		QCOMPARE(samples(tool, 0, 1000), 1000);
+		QCOMPARE(
+			read(component::channelById(digital(), QStringLiteral("voltage0"), false), "trigger_condition"),
+			QStringLiteral("RISING_EDGE_DIGITAL"));
+	}
+
+	void oneShotTakesFourMegasamples()
+	{
+		M2kLogicController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		Adalm2000Logic_API api(&tool);
+		api.setSampleRate(100e6);
+		api.setBufferSize(1 << 22);
+		QCOMPARE(api.bufferSize(), 1 << 22);
+		capture(tool);
+		QCOMPARE(samples(tool, 0, 1 << 22), 1 << 22);
 	}
 };
 

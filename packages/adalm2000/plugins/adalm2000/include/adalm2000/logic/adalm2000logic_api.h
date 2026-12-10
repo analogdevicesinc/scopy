@@ -53,6 +53,7 @@ class SCOPY_ADALM2000_EXPORT Adalm2000Logic_API : public ApiObject
 	Q_PROPERTY(QList<double> cursor_positions READ cursorPositions WRITE setCursorPositions)
 	Q_PROPERTY(bool trigger_enabled READ triggerEnabled WRITE setTriggerEnabled)
 	Q_PROPERTY(QList<int> trigger_conditions READ triggerConditions WRITE setTriggerConditions)
+	Q_PROPERTY(bool auto_trigger READ autoTrigger WRITE setAutoTrigger)
 	Q_PROPERTY(int trigger_logic READ triggerLogic WRITE setTriggerLogic)
 	Q_PROPERTY(bool external_trigger READ externalTrigger WRITE setExternalTrigger)
 	Q_PROPERTY(int external_source READ externalSource WRITE setExternalSource)
@@ -96,6 +97,8 @@ public:
 	void setTriggerEnabled(bool on);
 	QList<int> triggerConditions() const;
 	void setTriggerConditions(const QList<int> &conditions);
+	bool autoTrigger() const;
+	void setAutoTrigger(bool on);
 	int triggerLogic() const;
 	void setTriggerLogic(int idx);
 	bool externalTrigger() const;
