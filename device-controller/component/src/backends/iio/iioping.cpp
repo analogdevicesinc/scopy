@@ -26,6 +26,8 @@
 #include "iioutil/icontextops.h"
 #include "iioutil/commands/pingcommand.h"
 
+#include <QPointer>
+
 using namespace scopy;
 using namespace scopy::component::iio;
 
@@ -35,7 +37,17 @@ QCoro::Task<CommandResponse<void>> IIOPing::checkReachableAsync()
 	auto handle = m_handle;
 	auto *cmd = new scopy::iio::PingCommand(handle, [ops, handle]() { return ops->ping(handle); });
 	CommandMonitor::tag(cmd, this);
+	QPointer<IIOPing> self(this);
 	return runCommand(
-		m_executor, cmd, [this](const Result<void> &) { Q_EMIT reachabilityChecked(true); },
-		[this](const Error &) { Q_EMIT reachabilityChecked(false); });
+		m_executor, cmd,
+		[self](const Result<void> &) {
+			if(self) {
+				Q_EMIT self->reachabilityChecked(true);
+			}
+		},
+		[self](const Error &) {
+			if(self) {
+				Q_EMIT self->reachabilityChecked(false);
+			}
+		});
 }
