@@ -27,10 +27,13 @@
 #include <QMap>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 
 #include <core/acq_engine/datakey.h>
 #include <core/decoder/idecoderbackend.h>
+
+class QTimer;
 
 namespace scopy {
 namespace acq {
@@ -133,6 +136,8 @@ private:
 	QString createDecoder(const QString &decoderId, const DecoderConfig &cfg,
 			      std::unique_ptr<IDecoderBackend> backend, scopy::acq::DataKey annotationSource);
 	void claimWindowDepth(const DecoderInstance &d);
+	void redecodePending();
+	void restartEngine(int remainingCycles);
 
 	// QPointer, not raw: both are children of the instrument widget, which the plugin deletes
 	// in deleteInstrument(), while this manager is a child of the controller and destroyed
@@ -150,6 +155,9 @@ private:
 	int m_windowSize{0};
 
 	DecoderLogger *m_logger{nullptr};
+
+	QTimer *m_redecodeTimer{nullptr};
+	QSet<QString> m_pendingRedecode;
 };
 
 } // namespace decoder

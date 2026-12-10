@@ -173,7 +173,13 @@ void AcqInstrument::stop() { m_engine->stop(); }
 
 void AcqInstrument::setMode(int mode) { m_modeCombo->combo()->setCurrentIndex(mode); }
 
-void AcqInstrument::setBufferSize(int n) { m_bufferSpin->setValue(n); }
+void AcqInstrument::setBufferSize(int n)
+{
+	if(n > m_bufferSpin->max()) {
+		m_bufferSpin->setMaxValue(n);
+	}
+	m_bufferSpin->setValue(n);
+}
 
 void AcqInstrument::setBufferControlVisible(bool visible) { m_bufferSpin->setVisible(visible); }
 
