@@ -41,7 +41,11 @@ ApiObject::~ApiObject() {}
 
 void ApiObject::fail(const QString &function, int errnum, const QString &message)
 {
-	const QString fn = objectName() + "." + function;
+	const QString api = objectName().isEmpty() ? QString(metaObject()->className()) : objectName();
+	if(objectName().isEmpty()) {
+		qWarning(CAT_APIOBJECT) << "fail() called on an API object with no objectName():" << api;
+	}
+	const QString fn = api + "." + function;
 	const QString text = fn + ": " + message + " (" + QString::fromLocal8Bit(strerror(errnum)) + ")";
 	qWarning(CAT_APIOBJECT).noquote() << text;
 
