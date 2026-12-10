@@ -176,6 +176,7 @@ void AcqInstrument::setRunning(bool running)
 	{
 		QSignalBlocker b(m_it->runBtn());
 		m_it->runBtn()->setChecked(running);
+		m_it->runBtn()->setText(running ? "Stop" : "Run");
 	}
 	// Not blocked: the button's own toggled handler is what puts its label back to
 	// "Single", and the controller's handler ignores an uncheck.
