@@ -35,31 +35,32 @@ DRIVER_FOLDER=$DEST_FOLDER/drivers
 
 download_tools() {
 	mkdir -p $STAGING_AREA
-	pacman -Qs mingw-w64-x86_64-wget2 > /dev/null || pacman -S --noconfirm mingw-w64-x86_64-wget2
+	# wget2 is no longer packaged for MINGW64; the MSYS wget does the same job here.
+	pacman -Q wget > /dev/null || pacman -S --noconfirm wget
 
 	pushd $STAGING_AREA
 	if [ ! -f windres.exe ]; then
-		wget2 http://swdownloads.analog.com/cse/build/windres.exe.gz
+		wget http://swdownloads.analog.com/cse/build/windres.exe.gz
 		gunzip windres.exe.gz
 	fi
 
 	if [ ! -f dpinst.zip ]; then
-		wget2 http://swdownloads.analog.com/cse/m1k/drivers/dpinst.zip
+		wget http://swdownloads.analog.com/cse/m1k/drivers/dpinst.zip
 		unzip "dpinst.zip"
 	fi
 
 	if [ ! -f dfu-util.zip ]; then
-		wget2 http://swdownloads.analog.com/cse/m1k/drivers/dfu-util.zip
+		wget http://swdownloads.analog.com/cse/m1k/drivers/dfu-util.zip
 		unzip "dfu-util.zip"
 	fi
 
 	if [ ! -f cv2pdb-dlls.zip ]; then
-		wget2 https://swdownloads.analog.com/cse/scopydeps/cv2pdb-dlls.zip
+		wget https://swdownloads.analog.com/cse/scopydeps/cv2pdb-dlls.zip
 		unzip "cv2pdb-dlls.zip"
 	fi
 
 	if [ ! -f wdf-coinstaller.zip ]; then
-		wget2 http://swdownloads.analog.com/cse/m1k/drivers/wdf-coinstaller.zip
+		wget http://swdownloads.analog.com/cse/m1k/drivers/wdf-coinstaller.zip
 		unzip "wdf-coinstaller.zip"
 	fi
 	popd
@@ -165,6 +166,7 @@ deploy_app(){
 		--no-quick-import \
 		--opengl \
 		--printsupport \
+		--concurrent \
 		$DEST_FOLDER/Scopy.exe
 
 	# Manually copy the missing dynamic Qt6 libraries
@@ -188,9 +190,6 @@ deploy_app(){
 	mkdir -p $DEST_FOLDER/lib
 	cp -r $STAGING_DIR/lib/python3.* $DEST_FOLDER/lib/
 	rm -vfr $(find $DEST_FOLDER -name "*.dll.a" -type f)
-
-	cp -vr  $QT/plugins/renderers $DEST_FOLDER/
-	cp -vr  $QT/plugins/sceneparsers $DEST_FOLDER/
 
 	pushd $STAGING_DIR/bin
 	source $SRC_FOLDER/ci/windows/mingw_dll_deps

@@ -5,6 +5,15 @@ export WORKFOLDER=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null &&
 
 BUILD_STATUS_FILE=$WORKFOLDER/build-status
 
+# Shared Qt and Qt-dependent library versions. The docker image build has no repo, so
+# create_docker_image.sh copies versions.sh next to this script.
+if [ -f "$WORKFOLDER/../versions.sh" ]; then
+	source "$WORKFOLDER/../versions.sh"
+else
+	source "$WORKFOLDER/versions.sh"
+fi
+
+LIBUSB_BRANCH=v1.0.30
 LIBSERIALPORT_BRANCH=master
 LIBIIO_VERSION=v1.0.0
 LIBIIO_V0_VERSION=v0.26
@@ -17,11 +26,7 @@ LIBM2K_V0_BRANCH=main
 LIBSNDFILE_BRANCH=1.2.2
 QWT_BRANCH=qwt-multiaxes-updated
 LIBTINYIIOD_BRANCH=v0.1
-KDDOCK_BRANCH=2.2
-ECM_BRANCH=v6.8.0
-KARCHIVE_BRANCH=v6.8.0
 GENALYZER_BRANCH=main
-QCORO_BRANCH=v0.13.0
 LIBSIGROKDECODE_BRANCH=master
 LIBSIGROK_BRANCH=master
 SIGROKCLI_BRANCH=master
@@ -33,8 +38,7 @@ STAGING_AREA=${STAGING_AREA:-$WORKFOLDER/staging}
 MINGW_VERSION=mingw64
 ARCH=x86_64
 
-# QT=/c/Qt/6.8.3/mingw_64
-QT=C:/Qt/6.8.3/mingw_64
+QT=C:/Qt/${QT_VERSION}/mingw_64
 
 USE_STAGING=$1
 if [ ! -z "$USE_STAGING" ] && [ "$USE_STAGING" == "ON" ]

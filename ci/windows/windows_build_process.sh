@@ -18,10 +18,10 @@ install_packages() {
 	"
 
 	TOOLS_PKGS="\
-		mingw-w64-${ARCH}-wget2\
+		wget\
 		mingw-w64-${ARCH}-cmake\
 		mingw-w64-${ARCH}-gcc\
-		mingw-w64-${ARCH}-python3\
+		mingw-w64-${ARCH}-python\
 		mingw-w64-${ARCH}-python-mako\
 		mingw-w64-${ARCH}-python-pip\
 		mingw-w64-${ARCH}-make\
@@ -41,9 +41,7 @@ install_packages() {
 		mingw-w64-${ARCH}-glib2\
 		mingw-w64-${ARCH}-libffi\
 		mingw-w64-${ARCH}-doxygen\
-		mingw-w64-${ARCH}-zlib\
-		mingw-w64-${ARCH}-breakpad\
-		mingw-w64-${ARCH}-libusb
+		mingw-w64-${ARCH}-zlib
 	"
 
 	if [ "$USE_STAGING" == "ON" ]; then
@@ -58,28 +56,6 @@ install_packages() {
 
 	download_cmake
 }
-
-# install_qt() {
-
-# 	pacman --noconfirm -S mingw-w64-x86_64-zstd wget
-
-# 	echo "Downloading standalone aqt binary..."
-# 	wget -qO aqt.exe https://github.com/miurahr/aqtinstall/releases/latest/download/aqt_x64.exe
-# 	chmod +x aqt.exe
-
-# 	echo "Installing Qt6..."
-# 	./aqt.exe install-qt --outputdir /c/Qt windows desktop 6.8.3 win64_mingw -m qt3d qtscxml
-
-# 	# # Install the pre-compiled MSYS2 versions of the failing dependencies
-# 	# pacman --noconfirm -S mingw-w64-x86_64-zstd \
-# 	# 	mingw-w64-x86_64-python-psutil \
-# 	# 	mingw-w64-x86_64-python-zstandard
-
-# 	# # Force pip to bypass the PEP 668 environment lock
-# 	# pip3 install aqtinstall --break-system-packages
-
-# 	# python3 -m aqt install-qt --outputdir /c/Qt windows desktop 6.8.3 win64_mingw -m qt3d qtscxml
-# }
 
 install_qt() {
 	pacman --noconfirm -S mingw-w64-x86_64-zstd wget
@@ -100,21 +76,28 @@ install_qt() {
 	pushd $STAGING_AREA
 
 	echo "Downloading standalone aqt binary..."
-	wget -qO aqt.exe https://github.com/miurahr/aqtinstall/releases/latest/download/aqt_x64.exe
+	wget -qO aqt.exe https://github.com/miurahr/aqtinstall/releases/download/v${AQT_VERSION}/aqt_x64.exe
 	chmod +x aqt.exe
 
 	echo "Installing Qt6..."
 	# Changed /c/Qt to C:/Qt below
-	# qt3d kept for the imuanalyzer plugin; qtscxml dropped (no Scopy code uses Scxml).
-	./aqt.exe install-qt --outputdir C:/Qt windows desktop 6.8.3 win64_mingw -m qt3d
+	# qt3d dropped: the IMU plugin is disabled on every platform.
+	./aqt.exe install-qt --outputdir C:/Qt windows desktop ${QT_VERSION} win64_mingw
 
 	popd
+
+	local installed=$($QMAKE -query QT_VERSION | tr -d '\r')
+	if [ "$installed" != "$QT_VERSION" ]; then
+		echo "Qt $installed is installed, expected $QT_VERSION"
+		exit 1
+	fi
 }
 
 clone() {
 	echo "#######CLONE#######"
 	mkdir -p $STAGING_AREA
 	pushd $STAGING_AREA
+	[ -d 'libusb' ]		|| git clone --recursive https://github.com/libusb/libusb.git -b $LIBUSB_BRANCH libusb
 	[ -d 'libserialport' ] || git clone --recursive https://github.com/sigrokproject/libserialport -b $LIBSERIALPORT_BRANCH libserialport
 	[ -d 'libiio' ]		|| git clone --recursive https://github.com/analogdevicesinc/libiio.git -b $LIBIIO_VERSION libiio
 	[ -d 'libiio-v0' ]	|| git clone --recursive https://github.com/analogdevicesinc/libiio.git -b $LIBIIO_V0_VERSION libiio-v0
@@ -222,6 +205,15 @@ build_libserialport(){
 
 	echo "$(basename -a "$(git config --get remote.origin.url)") - $(git rev-parse --abbrev-ref HEAD) - $(git rev-parse --short HEAD)" \
 	>> $BUILD_STATUS_FILE
+	popd
+}
+
+# libusb is no longer packaged for MINGW64, so it is built from source.
+build_libusb() {
+	echo "### Building libusb - version $LIBUSB_BRANCH"
+	pushd $STAGING_AREA/libusb
+	git clean -xdf
+	build_with_autotools $1
 	popd
 }
 
@@ -488,7 +480,7 @@ build_ecm() {
 build_karchive () {
 	echo "### Building karchive - version $KARCHIVE_BRANCH"
 	CURRENT_BUILD=karchive
-	CURRENT_BUILD_CMAKE_OPTS="-DBUILD_TESTING=OFF"
+	CURRENT_BUILD_CMAKE_OPTS="-DBUILD_TESTING=OFF -DWITH_OPENSSL=OFF"
 
 		local PREV_JOBS=$JOBS
 	JOBS="-j2"
@@ -546,6 +538,7 @@ build_deps() {
 	create_build_status_file
 	clone
 
+	build_libusb ON
 	build_libserialport ON
 	build_libsigrokdecode ON
 	build_libsigrok ON

@@ -18,6 +18,8 @@ DLL_DEPS=(
     libintl-*.dll
     libiconv-*.dll
     zlib1.dll
+    # zlib >= 1.4 also ships libz-1.dll; libraries built against it (KArchive, curl, sigrok) import that name
+    libz-*.dll
     libfftw3*.dll
     libffi-*.dll
     liblzma-5.dll
