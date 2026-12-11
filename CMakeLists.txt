@@ -415,8 +415,8 @@ if(QT_VERSION_MAJOR EQUAL 6)
 	qt_finalize_executable(${PROJECT_NAME})
 	if(ANDROID)
 		# Scopy resolves style/translations/packages from $APPDATA on Android, which ScopyApplication.java
-		# points at the app cache dir and Helpers.java fills from the APK assets on first run. So those three
-		# trees have to ship as assets.
+		# points at <files dir>/appdata and AndroidAssets::install() fills from the APK assets whenever the APK
+		# is installed or updated. So those three trees have to ship as assets.
 		#
 		# packages/ is staged with the files the desktop install rules ship, plugin .so files included (the
 		# build tree shares that dir, so a plain copy would drag in object files): PkgManager discovers plugins

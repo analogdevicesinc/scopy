@@ -23,8 +23,8 @@ package org.adi.scopy;
 // Qt6: the bindings package is org.qtproject.qt.android.bindings (Qt5 used qt5).
 import org.qtproject.qt.android.bindings.QtApplication;
 
-import android.content.Context;
-import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
 import android.system.Os;
 import android.system.ErrnoException;
 import android.util.Log;
@@ -36,18 +36,19 @@ public class ScopyApplication extends QtApplication {
   @Override
   public void onCreate() {
     Log.d(TAG, "QtApplication started");
-    String cache = getApplicationContext().getCacheDir().toString();
+    String appData = getFilesDir() + "/appdata";
     Log.d(TAG, "SourceDir: " + getApplicationInfo().sourceDir);
     Log.d(TAG, "Public SourceDir: " + getApplicationInfo().publicSourceDir);
     String libdir = getApplicationInfo().nativeLibraryDir;
     Log.d(TAG, "Native Library dir:" + libdir);
-    Log.d(TAG, "Application Cache dir:" + cache);
+    Log.d(TAG, "Application data dir:" + appData);
     Log.d(TAG, "Hello Scopy !");
 
     // scopyconfig.cpp resolves style/translations/packages under APPDATA. LD_LIBRARY_PATH lets
     // the extracted plugin .so's find their dependencies in nativeLibraryDir.
     try {
-      Os.setenv("APPDATA", cache, true);
+      Os.setenv("APPDATA", appData, true);
+      Os.setenv("SCOPY_ASSETS_STAMP", assetsStamp(), true);
       Os.setenv("LD_LIBRARY_PATH", libdir, true);
       // Qt uses screen density as the device pixel ratio (3.0 at 480 dpi), tripling the fixed-px UI.
       Os.setenv("QT_SCALE_FACTOR", "0.5", true);
@@ -56,20 +57,15 @@ public class ScopyApplication extends QtApplication {
     }
 
     super.onCreate();
+  }
 
-    // Copy the bundled data files (style/translations/package metadata) to APPDATA on first run.
-    SharedPreferences prefs = getSharedPreferences("app_prefs", Context.MODE_PRIVATE);
-    if (!Helpers.isInstalled(prefs)) {
-      Log.d(TAG, "First installation detected. Copying all assets to " + cache);
-      boolean copySuccess = Helpers.copyAllAssets(getAssets(), cache);
-      if (copySuccess) {
-        Helpers.setInstalled(prefs);
-        Log.d(TAG, "All assets successfully copied to: " + cache);
-      } else {
-        Log.e(TAG, "Failed to copy all assets. App may not function properly.");
-      }
-    } else {
-      Log.d(TAG, "All assets are already copied to: " + cache);
+  private String assetsStamp() {
+    try {
+      PackageInfo info = getPackageManager().getPackageInfo(getPackageName(), 0);
+      return info.getLongVersionCode() + "-" + info.lastUpdateTime;
+    } catch (PackageManager.NameNotFoundException e) {
+      Log.e(TAG, "Cannot read the package info", e);
+      return "";
     }
   }
 

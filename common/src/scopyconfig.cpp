@@ -170,7 +170,7 @@ QString scopy::config::defaultPkgFolderPath()
 	// usr/lib/packages
 	return QCoreApplication::applicationDirPath() + "/../lib/scopy/packages";
 #elif defined(__ANDROID__)
-	// org.adi.scopy writable dir /packages (plugin .so's are loaded from nativeLibraryDir by base name)
+	// <files dir>/appdata/packages, filled from the APK assets by AndroidAssets; plugin .so's are loaded from here
 	return qgetenv("APPDATA") + "/packages";
 #endif
 
