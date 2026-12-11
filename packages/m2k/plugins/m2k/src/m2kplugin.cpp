@@ -148,7 +148,7 @@ bool M2kPlugin::loadPage()
 	m_m2kInfoPage->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 	ConnectionProvider *c = ConnectionProvider::GetInstance();
 	Connection *conn = c->open(m_param);
-	if(!conn || !conn->context()) {
+	if(!conn) {
 		qWarning(CAT_M2KPLUGIN) << "Cannot open" << m_param << "to read the device info";
 		return true;
 	}

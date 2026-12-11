@@ -320,12 +320,12 @@ int scope_sink_f_impl::work(int noutput_items, gr_vector_const_void_star &input_
 	// If we've have a full d_size of items in the buffers, plot.
 	if((d_end != 0 && !d_displayOneBuffer) ||
 	   ((d_triggered) && (d_index == d_end) && d_end != 0 && d_displayOneBuffer)) {
-		if(!d_displayOneBuffer && d_index >= d_size) {
-			d_cleanBuffers = false;
-		}
-
+		// The frame that fills the screen is always due. If the GUI is still drawing the previous
+		// frame it is retried on the next call: work() consumes nothing while the screen is full,
+		// so the frame is not lost. The screen only stops updating once that full frame is sent.
+		const bool screenFull = !d_displayOneBuffer && d_index >= d_size;
 		const bool guiBusy = !d_displayOneBuffer && d_event_in_flight->load();
-		const bool timeToPlot = (gr::high_res_timer_now() - d_last_time > d_update_time) || !d_cleanBuffers;
+		const bool timeToPlot = (gr::high_res_timer_now() - d_last_time > d_update_time) || screenFull;
 
 		if(timeToPlot && !guiBusy) {
 			for(n = 0; n < d_nconnections; n++) {
@@ -346,6 +346,9 @@ int scope_sink_f_impl::work(int noutput_items, gr_vector_const_void_star &input_
 					ev->setInFlightFlag(d_event_in_flight);
 				}
 				d_qApplication->postEvent(this->plot, ev);
+			}
+			if(screenFull) {
+				d_cleanBuffers = false;
 			}
 		}
 
