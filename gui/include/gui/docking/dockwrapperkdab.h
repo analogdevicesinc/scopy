@@ -39,11 +39,20 @@ public:
 	QWidget *innerWidget() const override;
 	void setActivated(bool isActive) override;
 	void setTitle(const QString &title) override;
+	void setFitContentsHeight(bool fit) override;
+
+protected:
+	bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+	void fitContentsHeight();
+	void layoutIfCollapsed();
+
 	static int s_dockWrapperId;
 	bool m_isActive;
 	QWidget *m_innerWidget;
+	bool m_fitHeight{false};
+	int m_fittedHeight{-1};
 };
 } // namespace scopy::kdab
 

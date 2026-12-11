@@ -59,7 +59,7 @@ M2kDigitalInputStream::M2kDigitalInputStream(void *resource, M2kDigital *digital
 
 M2kDigitalInputStream::~M2kDigitalInputStream()
 {
-	m_cancelFuture.waitForFinished();
+	pendingCancel().waitForFinished();
 	if(!m_open || !m_digital) {
 		return;
 	}
@@ -128,6 +128,7 @@ QCoro::Task<CommandResponse<void>> M2kDigitalInputStream::openAsync(const compon
 		commitConfig(effective);
 		m_stale = false;
 		m_open = true;
+		m_live = true;
 		Q_EMIT openedChanged(true);
 	}
 	co_return result;
@@ -140,6 +141,7 @@ QCoro::Task<CommandResponse<void>> M2kDigitalInputStream::closeAsync()
 	}
 
 	m_open = false;
+	m_live = false;
 	m_format = component::StreamFormat{};
 	m_cancelRequested = false;
 	startCancel();
@@ -176,8 +178,7 @@ QCoro::Task<CommandResponse<void>> M2kDigitalInputStream::refillAsync()
 	M2kDigital *digital = m_digital;
 	const unsigned samples = static_cast<unsigned>(m_config.samplesCount);
 	const unsigned kernelBuffers = m_kernelBuffers;
-	const bool restart = m_stale;
-	m_stale = false;
+	const bool restart = m_stale.exchange(false);
 	auto samplePtr = std::make_shared<const unsigned short *>(nullptr);
 
 	auto *cmd = new M2kCallCommand<void>(m_resource, [digital, samples, kernelBuffers, restart, samplePtr]() {
@@ -196,8 +197,7 @@ QCoro::Task<CommandResponse<void>> M2kDigitalInputStream::refillAsync()
 	auto result = co_await component::runCommand(
 		m_executor, cmd, [](const Result<void> &) {}, [](const Error &) {});
 
-	const bool cancelled = m_cancelRequested || !m_open;
-	m_cancelRequested = false;
+	const bool cancelled = m_cancelRequested.exchange(false) || !m_open;
 	if(!result) {
 		m_stale = true;
 		if(cancelled) {
@@ -361,8 +361,7 @@ QCoro::Task<CommandResponse<void>> M2kDigitalOutputStream::pushAsync()
 	auto result = co_await component::runCommand(
 		m_executor, cmd, [](const Result<void> &) {}, [](const Error &) {});
 
-	const bool cancelled = m_cancelRequested || !m_open;
-	m_cancelRequested = false;
+	const bool cancelled = m_cancelRequested.exchange(false) || !m_open;
 	if(!result) {
 		if(cancelled) {
 			const Error error{-ECANCELED, QStringLiteral("push cancelled")};
@@ -378,7 +377,7 @@ QCoro::Task<CommandResponse<void>> M2kDigitalOutputStream::pushAsync()
 
 void M2kDigitalInputStream::cancel()
 {
-	if(!m_open) {
+	if(!m_live) {
 		return;
 	}
 	m_cancelRequested = true;
@@ -388,6 +387,7 @@ void M2kDigitalInputStream::cancel()
 
 void M2kDigitalInputStream::startCancel()
 {
+	QMutexLocker lock(&m_cancelMutex);
 	if(!m_digital || !m_cancelFuture.isFinished()) {
 		return;
 	}
@@ -401,9 +401,15 @@ void M2kDigitalInputStream::startCancel()
 	});
 }
 
+QFuture<void> M2kDigitalInputStream::pendingCancel() const
+{
+	QMutexLocker lock(&m_cancelMutex);
+	return m_cancelFuture;
+}
+
 QCoro::Task<void> M2kDigitalInputStream::awaitCancel()
 {
-	QFuture<void> pending = m_cancelFuture;
+	QFuture<void> pending = pendingCancel();
 	if(!pending.isFinished()) {
 		co_await pending;
 	}
@@ -411,7 +417,7 @@ QCoro::Task<void> M2kDigitalInputStream::awaitCancel()
 
 void M2kDigitalInputStream::detach()
 {
-	m_cancelFuture.waitForFinished();
+	pendingCancel().waitForFinished();
 	if(m_open && m_digital) {
 		try {
 			m_digital->stopAcquisition();
@@ -420,6 +426,7 @@ void M2kDigitalInputStream::detach()
 		}
 	}
 	m_open = false;
+	m_live = false;
 	m_format = component::StreamFormat{};
 	m_digital = nullptr;
 }

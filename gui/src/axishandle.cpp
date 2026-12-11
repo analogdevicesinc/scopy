@@ -58,7 +58,11 @@ QwtAxisId AxisHandle::getAxisId() { return m_axisId; }
 
 int AxisHandle::getPos() { return m_axisId.isXAxis() ? m_pos.x() : m_pos.y(); }
 
-void AxisHandle::setPosSilent(int pos) { m_axisId.isXAxis() ? m_pos.setX(pos) : m_pos.setY(pos); }
+void AxisHandle::setPosSilent(int pos)
+{
+	m_axisId.isXAxis() ? m_pos.setX(pos) : m_pos.setY(pos);
+	update();
+}
 
 void AxisHandle::setBarVisibility(BarVisibility bar) { m_barVisibility = bar; }
 
@@ -132,7 +136,6 @@ void AxisHandle::setPos(int pos)
 {
 	setPosSilent(pos);
 	Q_EMIT pixelPosChanged(pos);
-	update();
 }
 
 QRect AxisHandle::getBigRect()
