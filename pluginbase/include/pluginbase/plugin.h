@@ -50,7 +50,7 @@ class DeviceImpl;
 class SCOPY_PLUGINBASE_EXPORT Plugin
 {
 public:
-	virtual ~Plugin() {}
+	virtual ~Plugin();
 
 	/**
 	 * @brief setParam
