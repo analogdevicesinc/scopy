@@ -122,6 +122,9 @@ public:
 	void single(unsigned int count = 1);
 	// Asks every block to unblock (Block::requestStop), then joins the worker.
 	void stop();
+	// The first half of stop(): asks every block to unblock without waiting for the worker. stopped() or
+	// forceStopped() report its end.
+	void requestStop();
 
 Q_SIGNALS:
 	void started();

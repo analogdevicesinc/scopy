@@ -76,12 +76,14 @@ void ScopyJS::init()
 	m_engine.installExtensions(QJSEngine::ConsoleExtension);
 	m_engine.globalObject().setProperty("fileIO", m_engine.newQObject(new JsFileIo(this)));
 
+#ifndef __EMSCRIPTEN__ // no terminal in the browser; Emscripten reports stdin as a TTY and reads it via prompt()
 	if(isatty(STDIN_FILENO)) {
 		// verify if stdin is a true TTY - prevents QtCreator Application output from flooding the application
 		// notifier->setEnabled(false);
 		notifier = new QSocketNotifier(STDIN_FILENO, QSocketNotifier::Read);
 		connect(notifier, &QSocketNotifier::activated, this, [this]() { hasText(); });
 	}
+#endif
 
 	if(Preferences::get("general_mcp_server_enabled").toBool()) {
 		initMcpServer();

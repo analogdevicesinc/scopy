@@ -156,7 +156,14 @@ void AcqInstrument::run() { start(0); }
 
 void AcqInstrument::single(unsigned int cycles) { start(qMax(1u, cycles)); }
 
-void AcqInstrument::stop() { m_engine->stop(); }
+void AcqInstrument::stop()
+{
+#ifdef __EMSCRIPTEN__
+	m_engine->requestStop();
+#else
+	m_engine->stop();
+#endif
+}
 
 void AcqInstrument::setMode(int mode) { m_modeCombo->combo()->setCurrentIndex(mode); }
 

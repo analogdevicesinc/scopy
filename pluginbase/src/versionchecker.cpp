@@ -110,6 +110,7 @@ void VersionChecker::pullNewCache()
 	if(!m_nam)
 		m_nam = new QNetworkAccessManager(this);
 
+#if QT_CONFIG(ssl) // not available in Qt for WebAssembly, where the browser handles TLS
 	// we might receive ssl errors saying that the QNetworkAccessManager does not 'like' the peer certificate, in
 	// which case we ignore these ssl errors for the current ssl/tls session. QNetworkAccessManager::sslErrors is
 	// called before QNetworkAccessManager::finished.
@@ -118,6 +119,7 @@ void VersionChecker::pullNewCache()
 			qDebug(CAT_VERSION) << "Ignoring ssl errors:" << errors;
 			reply->ignoreSslErrors(QList<QSslError>{QSslError(QSslError::NoPeerCertificate)});
 		});
+#endif
 
 	connect(m_nam, &QNetworkAccessManager::finished, this, [this](QNetworkReply *r) {
 		int statusCode = r->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
