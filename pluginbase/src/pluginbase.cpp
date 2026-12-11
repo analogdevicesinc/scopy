@@ -28,6 +28,8 @@ Q_LOGGING_CATEGORY(CAT_PLUGIN, "Plugin");
 
 using namespace scopy;
 
+Plugin::~Plugin() = default;
+
 void PluginBase::setParam(QString param, QString category)
 {
 	m_param = param;
