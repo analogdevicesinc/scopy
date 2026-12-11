@@ -150,9 +150,8 @@ int main(int argc, char *argv[])
 	ScopyMainWindow w;
 	w.show();
 
-	ScopyMainWindow_API scopyApi(&w);
 	ScopySplashscreen::finish(&w);
-	int retHandler = CmdLineHandler::handle(parser, scopyApi);
+	int retHandler = CmdLineHandler::handle(parser, *w.scopyApi());
 	if(retHandler == EXIT_FAILURE) {
 		return retHandler;
 	}

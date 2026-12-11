@@ -51,6 +51,9 @@ class AcquisitionPlugin;
 /// list them with getKeys(). Plots are addressed by uuid, plot channels by uid, as
 /// getPlots()/getPlotChannels() list them. Several connected devices share this one object:
 /// setDevice() picks which one the calls act on (default: the last connected).
+/// A call that cannot do what was asked (no device, unknown block/plot/channel/decoder, invalid
+/// argument, engine running) throws an Error with .errno and .function, and returns false/-1/"" to
+/// C++ callers. Getters and queries never throw: they return empty, 0 or false.
 class Acquisition_API : public ApiObject
 {
 	Q_OBJECT
@@ -220,10 +223,18 @@ private:
 	Acquisition_API() = default;
 
 	adc::AcqInstrumentController *ctrl() const;
+	// Each calls fail(fn, ...) and returns nullptr/false, so every function reports the same message.
+	adc::AcqInstrumentController *requireCtrl(const QString &fn);
+	bool requireStopped(const QString &fn, adc::AcqInstrumentController *c);
 	scopy::acq::Block *block(const QString &name) const;
 	adc::AcqPlot *plot(int uuid) const;
 	adc::AcqChannel *channel(int uid) const;
 	decoder::DecoderEditor *decoderEditor(const QString &uid) const;
+	// Throwing variants of the lookups above: fail(fn, ENODEV/ENOENT, ...) and nullptr on a miss.
+	scopy::acq::Block *requireBlock(const QString &fn, const QString &name);
+	adc::AcqPlot *requirePlot(const QString &fn, int uuid);
+	adc::AcqChannel *requireChannel(const QString &fn, int uid);
+	decoder::DecoderEditor *requireDecoder(const QString &fn, const QString &uid);
 
 	QList<AcquisitionPlugin *> m_plugins;
 	AcquisitionPlugin *m_current{nullptr};
