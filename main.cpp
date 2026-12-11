@@ -28,6 +28,7 @@
 
 #include <csignal>
 
+#include <core/androidassets.h>
 #include <core/application_restarter.h>
 #include <core/cmdlinehandler.h>
 #include <core/scopymainwindow_api.h>
@@ -126,6 +127,10 @@ int main(int argc, char *argv[])
 	QApplication a(argc, argv);
 	ScopySplashscreen::init();
 	ScopySplashscreen::showMessage("Initializing scopy");
+#ifdef __ANDROID__
+	ScopySplashscreen::showMessage("Installing assets");
+	AndroidAssets::install();
+#endif
 
 	QCommandLineParser parser;
 	parser.addHelpOption();
