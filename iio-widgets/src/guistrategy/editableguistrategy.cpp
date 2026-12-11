@@ -21,6 +21,7 @@
 #include "guistrategy/editableguistrategy.h"
 #include <gui/style.h>
 #include <component/attribute.h>
+#include <component/tags.h>
 
 using namespace scopy;
 
@@ -89,8 +90,11 @@ EditableGuiStrategy::~EditableGuiStrategy() {}
 
 void EditableGuiStrategy::setupManualReadWrite()
 {
-	// Context attributes are read-only; component::Attributes expose their capabilities.
-	bool readable = !m_recipe.attribute || m_recipe.attribute->readCapability();
+	// Context attributes are read-only; component::Attributes expose their capabilities. A constant
+	// (tags::Constant) never changes and its value comes from the cache, so it gets no Read button.
+	bool readable = !m_recipe.attribute ||
+		(m_recipe.attribute->readCapability() &&
+		 !component::hasTag(m_recipe.attribute, component::tags::Constant));
 	bool writable = m_recipe.attribute ? m_recipe.attribute->isWritable() : (m_recipe.channel || m_recipe.device);
 
 	// Swap the bare line edit for a row holding the line edit and the buttons.
