@@ -40,13 +40,13 @@ More detailed information can be found here: [Windows Build Instructions](https:
 1. **Pull the Docker image**
 
    ```bash
-   docker pull cristianbindea/scopy2-mingw64:latest
+   docker pull docker.cloudsmith.io/adi/scopy-dockers/scopy-windows-qt6:latest
    ```
 
 2. **Start the Docker Image**
 
    ```bash
-   docker run -it cristianbindea/scopy2-mingw64:latest
+   docker run -it docker.cloudsmith.io/adi/scopy-dockers/scopy-windows-qt6:latest
    ```
 
 3. **Enter the MSYS env**

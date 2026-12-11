@@ -39,6 +39,7 @@ ci/general/gh-actions.envs
 ci/ubuntu/staging
 ci/ubuntu/staging_ubuntu
 ci/ubuntu/versions.sh
+ci/windows/versions.sh
 ci/android/staging_android
 ci/macOS/staging
 ci/arm/staging
