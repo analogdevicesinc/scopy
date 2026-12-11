@@ -20,6 +20,55 @@
 
 # cmake/PackageUtils.cmake
 
+# Static plugins (SCOPY_STATIC_PLUGINS) are linked into the scopy executable and imported with Q_IMPORT_PLUGIN, instead
+# of being loaded at runtime. Record each static plugin's target and its Qt plugin class name for that.
+function(scopy_register_static_plugin plugin_dir child)
+	set(target scopy-${child})
+	if(NOT TARGET ${target})
+		message(WARNING "Static plugin: no target ${target} for ${plugin_dir}")
+		return()
+	endif()
+	file(GLOB_RECURSE headers ${plugin_dir}/include/*.h ${plugin_dir}/include/*.hpp)
+	set(plugin_class "")
+	foreach(header ${headers})
+		file(STRINGS ${header} matches
+		     REGEX "class [A-Za-z0-9_]+ +[A-Za-z0-9_]+ *: *public QObject, *public PluginBase"
+		)
+		if(matches)
+			list(GET matches 0 match)
+			string(REGEX REPLACE ".*class [A-Za-z0-9_]+ +([A-Za-z0-9_]+) *:.*" "\\1" plugin_class
+					     "${match}"
+			)
+			break()
+		endif()
+	endforeach()
+	if(NOT plugin_class)
+		message(WARNING "Static plugin: no PluginBase class found in ${plugin_dir}/include")
+		return()
+	endif()
+	file(GLOB_RECURSE plain_qrc ${plugin_dir}/resources.qrc)
+	if(plain_qrc)
+		message(
+			FATAL_ERROR
+				"Static plugin ${child}: rename ${plain_qrc} to scopy_${child}.qrc, so that its resource symbol is unique; THIS PLUGIN IS NOT YET TESTED WITH STATIC BUILD"
+		)
+	endif()
+	# Without this, moc gives every plugin the same exported qt_plugin_instance() entry points.
+	target_compile_definitions(${target} PRIVATE QT_STATICPLUGIN)
+	get_filename_component(package_dir ${plugin_dir}/../.. ABSOLUTE)
+	get_filename_component(package_name ${package_dir} NAME)
+	set_property(GLOBAL APPEND PROPERTY SCOPY_STATIC_PLUGIN_TARGETS ${target})
+	set_property(GLOBAL APPEND PROPERTY SCOPY_STATIC_PLUGIN_CLASSES ${plugin_class})
+	set_property(GLOBAL APPEND PROPERTY SCOPY_STATIC_PLUGIN_PACKAGES ${package_name})
+	# Resources compiled into a static library are only linked if something references them. A plugin whose .qrc is
+	# named scopy_<child>.qrc (so its qInitResources_ symbol is unique) gets a Q_INIT_RESOURCE in the app.
+	file(GLOB_RECURSE rcc_file ${plugin_dir}/scopy_${child}.qrc)
+	if(rcc_file)
+		set_property(GLOBAL APPEND PROPERTY SCOPY_STATIC_PLUGIN_RESOURCES scopy_${child})
+	endif()
+	message(STATUS "Static plugin: ${target} (${plugin_class}) resources: ${rcc_file}")
+endfunction()
+
 function(add_subdirectories_with_options base_dir output_dir prefix)
 	file(GLOB CHILDREN RELATIVE ${base_dir} ${base_dir}/*)
 
@@ -45,7 +94,21 @@ function(add_subdirectories_with_options base_dir output_dir prefix)
 				endif()
 
 				if(EXISTS "${base_dir}/${child}/CMakeLists.txt")
+					# The libraries built inside a static plugin's folder are static too (see the
+					# add_library wrapper in the top-level CMakeLists.txt).
+					set(static_plugin OFF)
+					if(prefix STREQUAL "ENABLE_PLUGIN"
+					   AND (SCOPY_STATIC_PLUGINS STREQUAL "ALL" OR "${child}" IN_LIST
+										       SCOPY_STATIC_PLUGINS)
+					)
+						set(static_plugin ON)
+						set(SCOPY_STATIC_PLUGIN_BUILD ON)
+					endif()
 					add_subdirectory(${base_dir}/${child})
+					unset(SCOPY_STATIC_PLUGIN_BUILD)
+					if(static_plugin)
+						scopy_register_static_plugin(${base_dir}/${child} ${child})
+					endif()
 				else()
 					message(NOTICE "No CMakeLists.txt in subdirectory: ${base_dir}/${child}")
 				endif()
@@ -119,12 +182,17 @@ function(install_plugins SRC_DIR INSTALL_DEST TARGET_PREFIX)
 	foreach(plugin ${PLUGIN_DIRS})
 		set(target_name "${TARGET_PREFIX}-${plugin}")
 		if(TARGET ${target_name})
-			install(
-				TARGETS ${target_name}
-				RUNTIME DESTINATION ${INSTALL_DEST}
-				LIBRARY DESTINATION ${INSTALL_DEST}
-				ARCHIVE DESTINATION ${INSTALL_DEST}
-			)
+			get_target_property(target_type ${target_name} TYPE)
+			if(target_type STREQUAL "STATIC_LIBRARY")
+				message(STATUS "Skipping install for ${target_name} (static plugin, linked into scopy)")
+			else()
+				install(
+					TARGETS ${target_name}
+					RUNTIME DESTINATION ${INSTALL_DEST}
+					LIBRARY DESTINATION ${INSTALL_DEST}
+					ARCHIVE DESTINATION ${INSTALL_DEST}
+				)
+			endif()
 		else()
 			message(STATUS "Skipping install for ${target_name} (target not defined)")
 		endif()

@@ -64,6 +64,18 @@ include(GNUInstallDirs)
 
 find_package(QT NAMES Qt6 REQUIRED COMPONENTS Widgets)
 find_package(Qt${QT_VERSION_MAJOR} REQUIRED COMPONENTS Widgets LinguistTools)
+
+set(SCOPY_STATIC_PLUGINS "" CACHE STRING "Plugins linked statically (names, or ALL)")
+
+if(SCOPY_STATIC_PLUGINS)
+	function(add_library name)
+		set(_args ${ARGN})
+		if(NOT "IMPORTED" IN_LIST _args AND NOT "ALIAS" IN_LIST _args AND SCOPY_STATIC_PLUGIN_BUILD)
+			list(TRANSFORM _args REPLACE "^(SHARED|MODULE)$" "STATIC")
+		endif()
+		_add_library(${name} ${_args})
+	endfunction()
+endif()
 find_package(KDDockWidgets-qt6 QUIET)
 if(KDDockWidgets-qt6_FOUND)
 	message(STATUS "Using KDDockWidgets")
@@ -292,6 +304,68 @@ target_link_libraries(${PROJECT_NAME} PRIVATE Qt${QT_VERSION_MAJOR}::Widgets ${S
 
 if(KF6Archive_FOUND)
 	target_link_libraries(${PROJECT_NAME} PUBLIC KF6::Archive)
+endif()
+
+get_property(SCOPY_STATIC_PLUGIN_TARGETS GLOBAL PROPERTY SCOPY_STATIC_PLUGIN_TARGETS)
+foreach(plugin ${SCOPY_STATIC_PLUGINS})
+	if(NOT plugin STREQUAL "ALL" AND NOT "scopy-${plugin}" IN_LIST SCOPY_STATIC_PLUGIN_TARGETS)
+		message(
+			WARNING
+				"SCOPY_STATIC_PLUGINS: no enabled plugin named '${plugin}' (check the name and ENABLE_PLUGIN_<NAME>)"
+		)
+	endif()
+endforeach()
+if(SCOPY_STATIC_PLUGIN_TARGETS)
+	if(CMAKE_VERSION VERSION_LESS 3.24)
+		message(
+			FATAL_ERROR
+				"Static plugins (SCOPY_STATIC_PLUGINS) need CMake 3.24 or newer for $<LINK_LIBRARY:...>"
+		)
+	endif()
+	get_property(SCOPY_STATIC_PLUGIN_CLASSES GLOBAL PROPERTY SCOPY_STATIC_PLUGIN_CLASSES)
+	get_property(SCOPY_STATIC_PLUGIN_PACKAGES GLOBAL PROPERTY SCOPY_STATIC_PLUGIN_PACKAGES)
+	set(SCOPY_STATIC_PLUGIN_IMPORTS "#include <QtPlugin>\n#include <core/pluginrepository.h>\n")
+	foreach(plugin_class ${SCOPY_STATIC_PLUGIN_CLASSES})
+		string(APPEND SCOPY_STATIC_PLUGIN_IMPORTS "Q_IMPORT_PLUGIN(${plugin_class})\n")
+	endforeach()
+	get_property(SCOPY_STATIC_PLUGIN_RESOURCES GLOBAL PROPERTY SCOPY_STATIC_PLUGIN_RESOURCES)
+	string(APPEND SCOPY_STATIC_PLUGIN_IMPORTS "static int scopy_init_static_plugins()\n{\n")
+	foreach(rcc_name ${SCOPY_STATIC_PLUGIN_RESOURCES})
+		string(APPEND SCOPY_STATIC_PLUGIN_IMPORTS "\tQ_INIT_RESOURCE(${rcc_name});\n")
+	endforeach()
+	list(LENGTH SCOPY_STATIC_PLUGIN_CLASSES plugin_count)
+	math(EXPR last_plugin "${plugin_count} - 1")
+	foreach(i RANGE ${last_plugin})
+		list(GET SCOPY_STATIC_PLUGIN_CLASSES ${i} plugin_class)
+		list(GET SCOPY_STATIC_PLUGIN_PACKAGES ${i} plugin_package)
+		string(
+			APPEND
+			SCOPY_STATIC_PLUGIN_IMPORTS
+			"\tscopy::PluginRepository::registerStaticPluginPackage(\"${plugin_class}\", \"${plugin_package}\");\n"
+		)
+	endforeach()
+	string(APPEND SCOPY_STATIC_PLUGIN_IMPORTS "\treturn 0;\n}\n"
+	       "static const int scopy_static_plugins_initialized = scopy_init_static_plugins();\n"
+	)
+	file(
+		CONFIGURE
+		OUTPUT
+		${CMAKE_CURRENT_BINARY_DIR}/scopy_static_plugins.cpp
+		CONTENT
+		"${SCOPY_STATIC_PLUGIN_IMPORTS}"
+	)
+	target_sources(${PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/scopy_static_plugins.cpp)
+
+	if(NOT APPLE AND NOT MSVC)
+		set(CMAKE_CXX_LINK_LIBRARY_USING_WHOLE_ARCHIVE "LINKER:--whole-archive" "<LIBRARY>"
+							       "LINKER:--no-whole-archive"
+		)
+		set(CMAKE_CXX_LINK_LIBRARY_USING_WHOLE_ARCHIVE_SUPPORTED TRUE)
+	endif()
+	if(NOT CMAKE_CXX_LINK_LIBRARY_USING_WHOLE_ARCHIVE_SUPPORTED)
+		message(FATAL_ERROR "This linker can't link the static plugins whole: no WHOLE_ARCHIVE link feature")
+	endif()
+	target_link_libraries(${PROJECT_NAME} PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${SCOPY_STATIC_PLUGIN_TARGETS}>")
 endif()
 
 # Compiler options
