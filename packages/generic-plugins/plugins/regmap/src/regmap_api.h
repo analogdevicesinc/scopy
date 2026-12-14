@@ -71,6 +71,9 @@ public:
 private:
 	RegmapPlugin *m_regMapPlugin;
 	DeviceRegisterMap *getActiveDevRegMap();
+	// Each calls fail(fn, ...) on a miss, so every function reports the same message.
+	DeviceRegisterMap *requireRegMap(const QString &fn);
+	bool requireHex(const QString &fn, const QString &what, const QString &text);
 };
 } // namespace scopy::regmap
 #endif // REGMAP_API_H
