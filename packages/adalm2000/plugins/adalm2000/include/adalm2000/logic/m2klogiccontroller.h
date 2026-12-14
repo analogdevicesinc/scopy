@@ -113,6 +113,7 @@ private:
 	void setBufferSize(int n);
 	void setPlotWindow(int n);
 	void setDelay(int samples);
+	void shiftToDelay(int samples);
 	void applySweep();
 	void applyXTransform();
 
