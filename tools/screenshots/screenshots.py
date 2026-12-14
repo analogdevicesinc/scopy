@@ -190,6 +190,7 @@ def configure_scopy_preferences(scopy_bin):
     config["General"]["general_dont_show_whats_new"] = "true"
 
     packages_dir = os.path.join(os.path.dirname(os.path.abspath(scopy_bin)), "packages")
+    config["General"]["packages_path_custom"] = "true"
     config["General"]["packages_path"] = packages_dir
 
     with open(prefs_file, "w") as f:
