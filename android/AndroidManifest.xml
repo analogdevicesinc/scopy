@@ -9,7 +9,7 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false"/>
     <supports-screens android:anyDensity="true" android:largeScreens="true" android:normalScreens="true" android:smallScreens="true"/>
 
-    <application android:name="org.adi.scopy.ScopyApplication" android:extractNativeLibs="true" android:hardwareAccelerated="true" android:label="Scopy" android:icon="@drawable/icon">
+    <application android:name="org.adi.scopy.ScopyApplication" android:hardwareAccelerated="true" android:label="Scopy" android:icon="@drawable/icon">
 	<receiver android:name="libusb.android.USB_PERMISSION" android:exported="false"/>
 	<activity android:name="org.adi.scopy.ScopyActivity"
 		  android:configChanges="orientation|uiMode|screenLayout|screenSize|smallestScreenSize|layoutDirection|locale|fontScale|keyboard|keyboardHidden|navigation|mcc|mnc|density"
