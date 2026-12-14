@@ -39,8 +39,8 @@
 #include <stylehelper.h>
 #include <component/controller.h>
 #include <component/context.h>
-#include <component/backends/iio/iiodevice.h>
-#include <component/backends/iio/iioregisterreader.h>
+#include <component/device.h>
+#include <component/registerreader.h>
 #include <component/regmap/registerstrategies.h>
 #include <pluginbase/preferences.h>
 #include <pluginbase/statusbarmanager.h>
@@ -66,6 +66,14 @@
 
 using namespace scopy;
 using namespace regmap;
+
+namespace {
+// register access in the device controller, whatever the device's backend
+bool hasRegisterAccess(const component::Device *dev)
+{
+	return dev->findChild<component::RegisterReader *>(QString(), Qt::FindDirectChildrenOnly) != nullptr;
+}
+} // namespace
 
 bool RegmapPlugin::loadPage()
 {
@@ -119,10 +127,9 @@ bool RegmapPlugin::compatible(QString m_param, QString category)
 		return false;
 	}
 
-	const QList<component::iio::IIODevice *> devices =
-		ctx->findChildren<component::iio::IIODevice *>(Qt::FindDirectChildrenOnly);
-	for(component::iio::IIODevice *dev : devices) {
-		if(dev->findChild<component::iio::IIORegisterReader *>()) {
+	const QList<component::Device *> devices = ctx->findChildren<component::Device *>(Qt::FindDirectChildrenOnly);
+	for(component::Device *dev : devices) {
+		if(hasRegisterAccess(dev)) {
 			return true;
 		}
 	}
@@ -342,17 +349,16 @@ QList<RegisterMapToolConfig> RegmapPlugin::genericConfiguration(const QSet<QStri
 	}
 
 	const QFileInfoList xmlFiles = Utils::setXmlPath();
-	const QList<component::iio::IIODevice *> devices =
-		ctx->findChildren<component::iio::IIODevice *>(Qt::FindDirectChildrenOnly);
-	for(component::iio::IIODevice *dev : devices) {
+	const QList<component::Device *> devices = ctx->findChildren<component::Device *>(Qt::FindDirectChildrenOnly);
+	for(component::Device *dev : devices) {
 		// a device a plugin configures gets nothing from the generic map
-		if(covered.contains(dev->name()) || !dev->findChild<component::iio::IIORegisterReader *>()) {
+		if(covered.contains(dev->name()) || !hasRegisterAccess(dev)) {
 			continue;
 		}
 		RegisterMapToolConfig entry;
 		entry.target = dev->name();
 		entry.templatePath = genericTemplatePath(dev->name(), xmlFiles);
-		entry.access = RegisterMapToolConfig::IIO;
+		entry.access = RegisterMapToolConfig::Component;
 		entry.provider = name();
 		entries.append(entry);
 	}
@@ -364,8 +370,7 @@ QList<RegisterMapToolConfig> RegmapPlugin::inContextOrder(QList<RegisterMapToolC
 	QStringList order;
 	component::ContextHandle ctx = component::Controller::context(m_param);
 	if(ctx) {
-		for(component::iio::IIODevice *dev :
-		    ctx->findChildren<component::iio::IIODevice *>(Qt::FindDirectChildrenOnly)) {
+		for(component::Device *dev : ctx->findChildren<component::Device *>(Qt::FindDirectChildrenOnly)) {
 			order.append(dev->name());
 		}
 	}
@@ -385,20 +390,19 @@ bool RegmapPlugin::findStrategies(const RegisterMapToolConfig &entry, component:
 	strategies = {};
 
 	switch(entry.access) {
-	case RegisterMapToolConfig::IIO: {
+	case RegisterMapToolConfig::Component: {
 		component::ContextHandle ctx = component::Controller::context(m_param);
 		if(!ctx) {
 			return false;
 		}
-		for(component::iio::IIODevice *dev :
-		    ctx->findChildren<component::iio::IIODevice *>(Qt::FindDirectChildrenOnly)) {
+		for(component::Device *dev : ctx->findChildren<component::Device *>(Qt::FindDirectChildrenOnly)) {
 			if(dev->name() == entry.target) {
 				// the device's pair for this address space; the device controller owns it
 				strategies = component::registerStrategies(dev, entry.addressSpace.value_or(0));
 				return strategies.read != nullptr;
 			}
 		}
-		qWarning(CAT_REGMAP) << "No IIO device" << entry.target << "for the register map";
+		qWarning(CAT_REGMAP) << "No device" << entry.target << "for the register map";
 		return false;
 	}
 	case RegisterMapToolConfig::File:
