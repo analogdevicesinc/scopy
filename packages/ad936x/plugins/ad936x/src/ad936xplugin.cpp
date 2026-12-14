@@ -224,7 +224,7 @@ QList<scopy::RegisterMapToolConfig> Ad936xPlugin::registerMapConfiguration(const
 		}
 		RegisterMapToolConfig config;
 		config.target = dev->name();
-		config.access = RegisterMapToolConfig::IIO;
+		config.access = RegisterMapToolConfig::Component;
 		if(dev->name().startsWith("ad9361-phy")) {
 			config.templatePath = phyTemplate;
 		} else if(dev->name().startsWith("cf-ad9361-")) {

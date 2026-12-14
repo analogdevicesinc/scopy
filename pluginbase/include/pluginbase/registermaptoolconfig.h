@@ -39,14 +39,14 @@ struct RegisterMapToolConfig
 {
 	enum Access
 	{
-		IIO,  ///< IIO read/write
-		File, ///< read/write in the register values file at filePath
-		None  ///< template only, no read/write
+		Component, ///< the device's register read/write in the device controller, whatever its backend
+		File,	   ///< read/write in the register values file at filePath
+		None	   ///< template only, no read/write
 	};
 
 	QString target;			      ///< the device name in the register map
 	QString templatePath;		      ///< template file path, empty for no template
-	Access access = IIO;		      ///< where the values are read and written
+	Access access = Component;	      ///< where the values are read and written
 	QString filePath;		      ///< register values file, used when access is File
 	std::optional<uint32_t> addressSpace; ///< added to every register address; empty: 0
 	QString provider;		      ///< name of the plugin that answered, filled in by the device

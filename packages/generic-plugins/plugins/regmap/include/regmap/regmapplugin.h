@@ -70,8 +70,8 @@ public:
 
 	QWidget *getTool();
 
-	// Sets up one device of the register map: its template and its access (IIO, File or None). A device that
-	// is already there is replaced. False if the access can't be set up.
+	// Sets up one device of the register map: its template and its access (Component, File or None). A device
+	// that is already there is replaced. False if the access can't be set up.
 	bool configureTool(const RegisterMapToolConfig &entry);
 	// Removes one device, or every device when called with no argument.
 	void clearToolConfiguration(const QString &device = {});
@@ -95,7 +95,7 @@ private:
 	void reconfigure();
 	// One entry per device; between two providers the higher priority wins
 	QList<RegisterMapToolConfig> resolveProviders(const QList<RegisterMapToolConfig> &provided);
-	// One IIO entry per device with register access that no plugin configures
+	// One Component entry per device with register access that no plugin configures
 	QList<RegisterMapToolConfig> genericConfiguration(const QSet<QString> &covered);
 	// Context device order, devices only a provider knows last
 	QList<RegisterMapToolConfig> inContextOrder(QList<RegisterMapToolConfig> entries);

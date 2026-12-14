@@ -70,7 +70,7 @@ QList<scopy::RegisterMapToolConfig> Daq2Plugin::registerMapConfiguration(const Q
 		RegisterMapToolConfig config;
 		config.target = dev->name();
 		config.templatePath = findPackageFile("regmap-xml", templates.value(dev->name()));
-		config.access = RegisterMapToolConfig::IIO;
+		config.access = RegisterMapToolConfig::Component;
 		configs.append(config);
 	}
 	return configs;
