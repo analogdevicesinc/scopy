@@ -101,7 +101,7 @@ constexpr int kMaxBuffer = 1 << 22;
 constexpr int kMaxWindow = 1 << 26;
 constexpr int kDelayMin = trigger::DELAY_MIN;
 constexpr int kDelayMax = -trigger::DELAY_MIN - 1;
-constexpr int kTrigDebounceMs = 300;
+constexpr int kDelayApplyMs = 100;
 constexpr int kTrigWaitMs = 250;
 constexpr int kAutoTriggerMs = 1000;
 constexpr double kMaxContinuousRate = 5e6;
@@ -362,20 +362,22 @@ void M2kLogicController::setupCenter()
 
 	m_trigHandle = new PlotAxisHandle(pw, x);
 	m_trigHandle->handle()->setColor(Style::getColor(json::theme::interactive_primary_idle));
+	m_trigHandle->handle()->setBounded(false);
 	pw->addPlotAxisHandle(m_trigHandle);
 	m_delayTimer = new QTimer(this);
 	m_delayTimer->setSingleShot(true);
-	m_delayTimer->setInterval(kTrigDebounceMs);
-	connect(m_trigHandle, &PlotAxisHandle::scalePosChanged, this, [this, x](double pos) {
+	m_delayTimer->setInterval(kDelayApplyMs);
+	connect(m_trigHandle, &PlotAxisHandle::scalePosChanged, this, [this](double pos) {
 		const int target = std::clamp(qRound(m_dragDelay - pos * m_sampleRate), delayMin(), kDelayMax);
-		const double shift = (m_dragDelay - target) / m_sampleRate;
-		m_dragDelay = target;
-		x->setInterval(x->min() - shift, x->max() - shift);
+		shiftToDelay(target);
 		m_trigHandle->setPositionSilent(0.0);
 		QMetaObject::invokeMethod(
 			m_trigHandle, [this]() { m_trigHandle->setPositionSilent(0.0); }, Qt::QueuedConnection);
+		m_delaySpin->setValueSilent(m_dragDelay);
 		m_plot->replot();
-		m_delayTimer->start();
+		if(!m_delayTimer->isActive()) {
+			m_delayTimer->start();
+		}
 	});
 	connect(m_delayTimer, &QTimer::timeout, this, [this]() { setDelay(m_dragDelay); });
 
@@ -661,12 +663,18 @@ void M2kLogicController::onCycleComplete()
 		const double bufferMs = 1000.0 * m_bufferSize / m_sampleRate;
 		m_trigWaitTimer->start(kTrigWaitMs + static_cast<int>(bufferMs));
 	}
-	if(m_source->bufferDelay(M2kSource::Digital) != m_shownDelay) {
+	const bool delayChanged = m_source->bufferDelay(M2kSource::Digital) != m_shownDelay;
+	if(delayChanged) {
 		m_shownDelay = m_source->bufferDelay(M2kSource::Digital);
 		applyXTransform();
 	}
 	for(scopy::adc::AcqDigitalChannel *c : m_dio) {
 		c->pull(m_plotWindow);
+	}
+	if(delayChanged && !isStreaming()) {
+		const int pending = m_dragDelay;
+		m_dragDelay = m_shownDelay;
+		shiftToDelay(pending);
 	}
 	QList<int> rows;
 	for(scopy::adc::AcqAnnotationChannel *d : std::as_const(m_decodes)) {
@@ -736,6 +744,14 @@ void M2kLogicController::setDelay(int samples)
 	m_dragDelay = m_delay;
 	m_delaySpin->setValueSilent(m_delay);
 	m_source->set(digital(), "trigger_delay", QString::number(isStreaming() ? 0 : m_delay), M2kSource::Restart);
+}
+
+void M2kLogicController::shiftToDelay(int samples)
+{
+	PlotAxis *x = m_dio[0]->xAxis()->plotAxis();
+	const double shift = (samples - m_dragDelay) / m_sampleRate;
+	m_dragDelay = samples;
+	x->setInterval(x->min() + shift, x->max() + shift);
 }
 
 unsigned M2kLogicController::kernelBuffers() const

@@ -163,7 +163,7 @@ void AcqChannel::requestWindowX(int plotSize)
 		return;
 	}
 	const int span = m_xTransformed ? qMax(1, plotSize) : qMax(1, plotSize) - 1;
-	xAxis()->requestInterval(std::min(0.0, m_xOffset), m_xOffset + span * m_xScale);
+	xAxis()->requestInterval(m_xOffset, m_xOffset + span * m_xScale);
 }
 
 void AcqChannel::acquireAxes()
@@ -427,10 +427,9 @@ void AcqChannel::reclaimDepth(int plotSize)
 	// the curve draws SHORT rather than wrong — a silent failure. An X key left at the
 	// store's default capacity of 1 clips a multi-chunk Y window to a single buffer.
 	//
-	// A plain "different from Y" test now: m_xKey is never empty, so the ramp gets a
-	// claim like any other X stream. That claim resolves to one chunk, since the ramp
-	// arrives as a single chunk at least plotSize long.
-	if(m_xKey.toString() != m_key.toString()) {
+	// Not the ramp: it is one static chunk whose length the instrument sets to the plot
+	// size, so it has no history to claim.
+	if(m_xKey.toString() != m_key.toString() && m_xKey != scopy::acq::AcquisitionEngine::indexRampKey()) {
 		claim(m_xKey);
 	}
 }
