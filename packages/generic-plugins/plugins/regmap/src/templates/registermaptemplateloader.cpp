@@ -26,6 +26,7 @@
 #include "register/bitfield/bitfieldmodel.hpp"
 #include "register/registermodel.hpp"
 #include "registermaptemplate.hpp"
+#include "spacetemplateparser.hpp"
 #include "xmltemplateparser.hpp"
 
 #include <QFileInfo>
@@ -38,7 +39,7 @@ using namespace scopy::regmap;
 QList<IRegisterMapTemplateParser *> &RegisterMapTemplateLoader::parsers()
 {
 	// the parsers live as long as the plugin library
-	static QList<IRegisterMapTemplateParser *> list{new XmlTemplateParser()};
+	static QList<IRegisterMapTemplateParser *> list{new XmlTemplateParser(), new SpaceTemplateParser()};
 	return list;
 }
 
