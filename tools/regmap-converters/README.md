@@ -1,7 +1,7 @@
 # Register map converters
 
-Convert between `.space` register map files and Scopy regmap XML templates.
-Python 3 standard library only.
+Convert between `.space` register map files and Scopy regmap XML templates, and from CSV register lists
+to Scopy regmap XML. Python 3 standard library only.
 
 | Script | Does |
 |---|---|
@@ -9,6 +9,7 @@ Python 3 standard library only.
 | `xml2space.py in.xml out.space [--check]` | Scopy XML -> `.space` |
 | `xmldiff.py a b` | Prints the first difference between two files (line endings included) |
 | `regmap_formats.py` | The shared mapping and the Verilog literal parser, used by both converters |
+| `csvToXml.py` | CSV -> Scopy XML. Asks for the CSV in a file dialog (tkinter) and writes `<csv name>.xml` in the current folder, one bitfield per register. Columns used: 0 name, 2 address, 4 reg offset, 5 width, 8 read, 9 write, 12 default value |
 
 `--check` runs the round trip: for `xml2space.py` it converts the result back and compares it with the
 input; for `space2xml.py` it checks that the XML survives XML -> `.space` -> XML. Exit code 1 on a difference.
