@@ -38,7 +38,7 @@ struct SCOPY_ADC_EXPORT MarkerMenuControls
 	MenuSectionCollapseWidget *section;
 	MenuCombo *typeCombo;
 	gui::MenuSpinbox *countSpin;
-	MenuOnOffSwitch *fixedEditSwitch; // shown only for MC_FIXED
+	MenuOnOffSwitch *fixedEditSwitch; // shown only for MC_MANUAL
 };
 
 struct SCOPY_ADC_EXPORT AveragingMenuControls

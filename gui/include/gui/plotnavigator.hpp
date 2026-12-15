@@ -147,6 +147,7 @@ private:
 	PlotZoomer *createZoomer(QwtAxisId axisId);
 	void addNavigators(QwtAxisId axisId);
 	void removeNavigators(QwtAxisId axisId, PlotChannel *channel);
+	void onAxisScaleUpdated(QwtAxisId axisId);
 	void addRectToHistory(Navigator *nav, const QRectF &rect, navigationType type);
 	void onUndo();
 	void onReset();

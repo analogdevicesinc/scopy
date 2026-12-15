@@ -35,8 +35,9 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <cmath>
+#include <cstdint>
 #include <cstdlib>
-#include <cstring>
 #include <variant>
 
 namespace scopy {
@@ -56,6 +57,14 @@ struct MetatypeRegistrar
 	}
 };
 static MetatypeRegistrar s_metatypeRegistrar;
+
+// The carrier is the component the analysis is configured around: auto mode's max tone or
+// the fixed tone's label.
+const char *kAutoCarrier = "A";
+constexpr int kAutoHarmonics = 3;
+// Bins either side of every other tone: a windowed tone's main lobe, so the harmonics are
+// measured whole rather than leaking into the noise.
+constexpr int kAutoSsb = 3;
 } // namespace
 
 // ---------------------------------------------------------------------------
@@ -70,6 +79,7 @@ GenalyzerFFTProcessor::GenalyzerFFTProcessor(const DataKey &outputKey, const Dat
 	, m_nfft(nfft)
 	, m_sampleRate(sampleRate)
 	, m_window(window)
+	, m_faKey("fa_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)))
 {
 	// The watched keys stay empty: no inputs until the reader picks them. Still sized,
 	// so the buffers are in a defined state if something calls process() first.
@@ -85,6 +95,7 @@ GenalyzerFFTProcessor::GenalyzerFFTProcessor(const DataKey &iKey, const DataKey 
 	, m_nfft(nfft)
 	, m_sampleRate(sampleRate)
 	, m_window(window)
+	, m_faKey("fa_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)))
 {
 	storeWatchedKeys({iKey, qKey});
 	resizeForNfft(m_nfft, FFTMode::Complex, 1);
@@ -98,6 +109,7 @@ GenalyzerFFTProcessor::GenalyzerFFTProcessor(const DataKey &inKey, const DataKey
 	, m_nfft(nfft)
 	, m_sampleRate(sampleRate)
 	, m_window(window)
+	, m_faKey("fa_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)))
 {
 	storeWatchedKeys({inKey});
 	resizeForNfft(m_nfft, FFTMode::Real, 1);
@@ -106,8 +118,7 @@ GenalyzerFFTProcessor::GenalyzerFFTProcessor(const DataKey &inKey, const DataKey
 GenalyzerFFTProcessor::~GenalyzerFFTProcessor()
 {
 	std::lock_guard<std::mutex> lock(s_genalyzerMutex);
-	cleanupAutoConfig();
-	cleanupFaConfig();
+	dropAnalysisConfig();
 }
 
 // ---------------------------------------------------------------------------
@@ -173,9 +184,6 @@ void GenalyzerFFTProcessor::setInputs(const QList<DataKey> &keys)
 		// mode switch is a resize. process() would catch it on the next cycle anyway;
 		// doing it here is what lets the widget read the new bin count immediately.
 		resizeForNfft(m_nfft, newMode, qMax(1, m_navg.load(std::memory_order_relaxed)));
-		// Both configs carry nfft and the axis type, which the mode decides.
-		cleanupAutoConfig();
-		cleanupFaConfig();
 	}
 
 	reclaimAveragingDepth();
@@ -192,9 +200,8 @@ void GenalyzerFFTProcessor::setSampleRate(double fs)
 			return;
 		m_sampleRate = fs;
 		rebuildFreqAxis(mode());
-		// Sample rate is baked into both auto and fixed-tone configs; invalidate.
-		cleanupAutoConfig();
-		cleanupFaConfig();
+		// The analysis config carries the sample rate.
+		dropAnalysisConfig();
 	}
 	Q_EMIT sampleRateChanged(fs);
 }
@@ -205,17 +212,25 @@ GnWindow GenalyzerFFTProcessor::window() const
 	return m_window;
 }
 
+double GenalyzerFFTProcessor::enbwBins(GnWindow w)
+{
+	switch(w) {
+	case GnWindowHann:
+		return 1.5;
+	case GnWindowBlackmanHarris:
+		// 4-term Blackman-Harris.
+		return 2.0044;
+	default:
+		return 1.0;
+	}
+}
+
 void GenalyzerFFTProcessor::setWindow(GnWindow w)
 {
 	std::lock_guard<std::mutex> lock(s_genalyzerMutex);
 	if(m_window == w)
 		return;
 	m_window = w;
-	// The window is baked into gn_config_fftz, so the auto config is stale. The
-	// fixed-tone config carries no window, but drop it too rather than leave the
-	// two paths invalidated on different rules.
-	cleanupAutoConfig();
-	cleanupFaConfig();
 }
 
 GnRfftScale GenalyzerFFTProcessor::rfftScale() const
@@ -247,9 +262,6 @@ void GenalyzerFFTProcessor::setAveraging(int navg)
 		// navg*nfft samples now come in per cycle, so the float->double staging
 		// buffers grow; nfft itself is unchanged.
 		resizeForNfft(m_nfft, mode(), n);
-		// navg is an argument to gn_config_fftz.
-		cleanupAutoConfig();
-		cleanupFaConfig();
 	}
 	reclaimAveragingDepth();
 	Q_EMIT averagingChanged(n);
@@ -313,8 +325,7 @@ void GenalyzerFFTProcessor::setConfig(const GenalyzerConfig &cfg)
 		std::lock_guard<std::mutex> lock(s_genalyzerMutex);
 		enabledChanged = (m_cfg.enabled != cfg.enabled);
 		m_cfg = cfg;
-		cleanupAutoConfig();
-		cleanupFaConfig();
+		dropAnalysisConfig();
 	}
 	// Outside the mutex: a slot on this signal may read back config() or nfft(),
 	// and s_genalyzerMutex is not recursive.
@@ -504,134 +515,67 @@ int GenalyzerFFTProcessor::runRealFFT(const QVector<float> &samples, int navg)
 // Analysis configuration
 // ---------------------------------------------------------------------------
 
-void GenalyzerFFTProcessor::cleanupAutoConfig()
+void GenalyzerFFTProcessor::dropAnalysisConfig()
 {
-	if(m_gnConfig) {
-		gn_config_free(&m_gnConfig);
-		m_gnConfig = nullptr;
+	if(m_faConfigured) {
+		gn_mgr_remove(m_faKey.c_str());
+		m_faConfigured = false;
 	}
 }
 
-void GenalyzerFFTProcessor::cleanupFaConfig()
+// Every step runs and the codes are summed, as genalyzer's own gn_config_fa does: a step after
+// a failed one fails too, and the caller drops the whole object either way.
+int GenalyzerFFTProcessor::configureAnalysis()
 {
-	if(m_faKey) {
-		gn_fa_reset(m_faKey);
-		std::free(m_faKey);
-		m_faKey = nullptr;
-	}
-}
-
-int GenalyzerFFTProcessor::configureAutoAnalysis()
-{
-	cleanupAutoConfig();
-
-	// navg must match what runComplexFFT/runRealFFT actually passed — the frames
-	// this cycle had, not the configured maximum — or the analysis reads the
-	// spectrum with the wrong noise normalisation.
-	const size_t navg = static_cast<size_t>(qMax(1, m_configuredFrames));
-	int err = gn_config_fftz(static_cast<size_t>(m_nfft) * navg, /*qres=*/1, navg, static_cast<size_t>(m_nfft),
-				 m_window, &m_gnConfig);
+	const char *key = m_faKey.c_str();
+	int err = gn_fa_create(key);
 	if(err != 0) {
-		report(AcquisitionError::Severity::Warning, QStringLiteral("gn_config_fftz failed err=%1").arg(err));
 		return err;
 	}
+	m_faConfigured = true;
 
-	err = gn_config_set_sample_rate(m_sampleRate, &m_gnConfig);
-	if(err != 0) {
-		report(AcquisitionError::Severity::Warning,
-		       QStringLiteral("gn_config_set_sample_rate failed err=%1").arg(err));
-		return err;
-	}
-
-	err = gn_config_fa_auto(m_cfg.auto_params.ssb_width, &m_gnConfig);
-	if(err != 0) {
-		report(AcquisitionError::Severity::Warning, QStringLiteral("gn_config_fa_auto failed err=%1").arg(err));
-		return err;
-	}
-	return 0;
-}
-
-int GenalyzerFFTProcessor::configureFixedToneAnalysis()
-{
-	cleanupFaConfig();
-	m_faKey = strdup("fa");
-
-	int err = gn_fa_create(m_faKey);
-	if(err != 0) {
-		report(AcquisitionError::Severity::Warning, QStringLiteral("gn_fa_create failed err=%1").arg(err));
-		return err;
-	}
-
+	const bool autoMode = m_cfg.isAutoMode();
 	const auto &ft = m_cfg.fixed_tone;
-	err = gn_fa_fixed_tone(m_faKey, ft.component_label.c_str(), GnFACompTagSignal, ft.expected_freq,
-			       ft.ssb_fundamental);
-	if(err != 0) {
-		report(AcquisitionError::Severity::Warning, QStringLiteral("gn_fa_fixed_tone failed err=%1").arg(err));
-		return err;
-	}
-
-	if(ft.harmonic_order > 0) {
-		err = gn_fa_hd(m_faKey, ft.harmonic_order);
-		if(err != 0) {
-			report(AcquisitionError::Severity::Warning, QStringLiteral("gn_fa_hd failed err=%1").arg(err));
-			return err;
+	if(autoMode) {
+		err += gn_fa_max_tone(key, kAutoCarrier, GnFACompTagSignal, m_cfg.auto_params.ssb_width);
+		err += gn_fa_hd(key, kAutoHarmonics);
+	} else {
+		err += gn_fa_fixed_tone(key, ft.component_label.c_str(), GnFACompTagSignal, ft.expected_freq,
+					ft.ssb_fundamental);
+		if(ft.harmonic_order > 0) {
+			err += gn_fa_hd(key, ft.harmonic_order);
 		}
 	}
-
-	err = gn_fa_ssb(m_faKey, GnFASsbDefault, ft.ssb_default);
-	if(err != 0) {
-		report(AcquisitionError::Severity::Warning,
-		       QStringLiteral("gn_fa_ssb(Default) failed err=%1").arg(err));
-		return err;
-	}
-	err = gn_fa_ssb(m_faKey, GnFASsbDC, -1);
-	if(err != 0) {
-		report(AcquisitionError::Severity::Warning, QStringLiteral("gn_fa_ssb(DC) failed err=%1").arg(err));
-		return err;
-	}
-	err = gn_fa_ssb(m_faKey, GnFASsbSignal, -1);
-	if(err != 0) {
-		report(AcquisitionError::Severity::Warning, QStringLiteral("gn_fa_ssb(Signal) failed err=%1").arg(err));
-		return err;
-	}
-	err = gn_fa_ssb(m_faKey, GnFASsbWO, -1);
-	if(err != 0) {
-		report(AcquisitionError::Severity::Warning, QStringLiteral("gn_fa_ssb(WO) failed err=%1").arg(err));
-		return err;
-	}
-
-	err = gn_fa_fsample(m_faKey, m_sampleRate);
-	if(err != 0) {
-		report(AcquisitionError::Severity::Warning, QStringLiteral("gn_fa_fsample failed err=%1").arg(err));
-		return err;
-	}
-	err = gn_fa_fdata(m_faKey, m_sampleRate); // no decimation
-	if(err != 0) {
-		report(AcquisitionError::Severity::Warning, QStringLiteral("gn_fa_fdata failed err=%1").arg(err));
-		return err;
-	}
-	err = gn_fa_fshift(m_faKey, ft.fshift);
-	if(err != 0) {
-		report(AcquisitionError::Severity::Warning, QStringLiteral("gn_fa_fshift failed err=%1").arg(err));
-		return err;
-	}
-	err = gn_fa_conv_offset(m_faKey, ft.fshift != 0.0);
-	if(err != 0) {
-		report(AcquisitionError::Severity::Warning, QStringLiteral("gn_fa_conv_offset failed err=%1").arg(err));
-		return err;
-	}
-	return 0;
+	const double fshift = autoMode ? 0.0 : ft.fshift;
+	err += gn_fa_ssb(key, GnFASsbDefault, autoMode ? kAutoSsb : ft.ssb_default);
+	err += gn_fa_ssb(key, GnFASsbDC, -1);
+	err += gn_fa_ssb(key, GnFASsbSignal, -1);
+	err += gn_fa_ssb(key, GnFASsbWO, -1);
+	err += gn_fa_fsample(key, m_sampleRate);
+	err += gn_fa_fdata(key, m_sampleRate); // no decimation
+	err += gn_fa_fshift(key, fshift);
+	err += gn_fa_conv_offset(key, fshift != 0.0);
+	return err;
 }
 
 void GenalyzerFFTProcessor::publishResults(size_t results_size, char **rkeys, double *rvalues)
 {
 	m_lastResults.keys.clear();
 	m_lastResults.values.clear();
-	m_lastResults.keys.reserve(static_cast<int>(results_size));
-	m_lastResults.values.reserve(static_cast<int>(results_size));
+	m_lastResults.keys.reserve(static_cast<int>(results_size) + 1);
+	m_lastResults.values.reserve(static_cast<int>(results_size) + 1);
 	for(size_t i = 0; i < results_size; ++i) {
 		m_lastResults.keys.append(QString::fromUtf8(rkeys[i] ? rkeys[i] : ""));
 		m_lastResults.values.append(rvalues[i]);
+	}
+	// genalyzer reports the harmonics' root-sum-square, not THD itself
+	const QString carrier =
+		QString::fromStdString(m_cfg.isAutoMode() ? kAutoCarrier : m_cfg.fixed_tone.component_label);
+	const int rss = m_lastResults.keys.indexOf(QStringLiteral("thd_rss"));
+	const int mag = m_lastResults.keys.indexOf(carrier + QStringLiteral(":mag"));
+	if(rss >= 0 && mag >= 0 && m_lastResults.values[rss] > 0.0 && m_lastResults.values[mag] > 0.0) {
+		m_lastResults.keys.append(QStringLiteral("thd"));
+		m_lastResults.values.append(20.0 * std::log10(m_lastResults.values[rss] / m_lastResults.values[mag]));
 	}
 	Q_EMIT analysisReady(m_lastResults);
 }
@@ -647,42 +591,19 @@ static void freeKeyArray(char **rkeys, size_t count)
 
 void GenalyzerFFTProcessor::performAnalysis(FFTMode mode)
 {
-	if(m_cfg.isAutoMode()) {
-		if(!m_gnConfig) {
-			if(configureAutoAnalysis() != 0) {
-				cleanupAutoConfig();
-				Q_EMIT analysisFailed("auto analysis config failed");
-				return;
-			}
-		}
-		char **rkeys = nullptr;
-		double *rvalues = nullptr;
-		size_t results_size = 0;
-		int err = gn_get_fa_results(&rkeys, &rvalues, &results_size, m_fftOut.data(), &m_gnConfig);
-		if(err != 0) {
+	if(!m_faConfigured) {
+		if(const int err = configureAnalysis(); err != 0) {
+			dropAnalysisConfig();
 			report(AcquisitionError::Severity::Warning,
-			       QStringLiteral("gn_get_fa_results failed err=%1").arg(err));
-			Q_EMIT analysisFailed(QStringLiteral("gn_get_fa_results=%1").arg(err));
-			return;
-		}
-		publishResults(results_size, rkeys, rvalues);
-		freeKeyArray(rkeys, results_size);
-		std::free(rvalues);
-		return;
-	}
-
-	// Fixed-tone analysis
-	if(!m_faKey) {
-		if(configureFixedToneAnalysis() != 0) {
-			cleanupFaConfig();
-			Q_EMIT analysisFailed("fixed-tone analysis config failed");
+			       QStringLiteral("analysis config failed err=%1").arg(err));
+			Q_EMIT analysisFailed(QStringLiteral("analysis config failed"));
 			return;
 		}
 	}
 
 	size_t results_size = 0;
-	int err = gn_fft_analysis_results_size(&results_size, m_faKey, static_cast<size_t>(m_fftOutSize),
-					       static_cast<size_t>(m_outBins));
+	int err = gn_fft_analysis_results_size(&results_size, m_faKey.c_str(), static_cast<size_t>(m_fftOutSize),
+					       static_cast<size_t>(m_nfft));
 	if(err != 0) {
 		report(AcquisitionError::Severity::Warning,
 		       QStringLiteral("gn_fft_analysis_results_size failed err=%1").arg(err));
@@ -691,8 +612,8 @@ void GenalyzerFFTProcessor::performAnalysis(FFTMode mode)
 	}
 
 	size_t *rkey_sizes = static_cast<size_t *>(std::malloc(results_size * sizeof(size_t)));
-	err = gn_fft_analysis_results_key_sizes(rkey_sizes, results_size, m_faKey, static_cast<size_t>(m_fftOutSize),
-						static_cast<size_t>(m_outBins));
+	err = gn_fft_analysis_results_key_sizes(rkey_sizes, results_size, m_faKey.c_str(),
+						static_cast<size_t>(m_fftOutSize), static_cast<size_t>(m_nfft));
 	if(err != 0) {
 		report(AcquisitionError::Severity::Warning,
 		       QStringLiteral("gn_fft_analysis_results_key_sizes failed err=%1").arg(err));
@@ -707,10 +628,12 @@ void GenalyzerFFTProcessor::performAnalysis(FFTMode mode)
 		rkeys[i] = static_cast<char *>(std::malloc(rkey_sizes[i]));
 	std::free(rkey_sizes);
 
-	const GnFreqAxisType axisType = (mode == FFTMode::Complex) ? GnFreqAxisTypeDcLeft : GnFreqAxisTypeReal;
+	// The axis type only folds the reported frequencies; the data stays DC-left. DcCenter
+	// reports a complex tone in the plot's [-fs/2, fs/2).
+	const GnFreqAxisType axisType = (mode == FFTMode::Complex) ? GnFreqAxisTypeDcCenter : GnFreqAxisTypeReal;
 
-	err = gn_fft_analysis(rkeys, results_size, rvalues, results_size, m_faKey, m_fftOut.data(),
-			      static_cast<size_t>(m_fftOutSize), static_cast<size_t>(m_outBins), axisType);
+	err = gn_fft_analysis(rkeys, results_size, rvalues, results_size, m_faKey.c_str(), m_fftOut.data(),
+			      static_cast<size_t>(m_fftOutSize), static_cast<size_t>(m_nfft), axisType);
 	if(err != 0) {
 		report(AcquisitionError::Severity::Warning, QStringLiteral("gn_fft_analysis failed err=%1").arg(err));
 		freeKeyArray(rkeys, results_size);
@@ -831,18 +754,7 @@ void GenalyzerFFTProcessor::process(DataStore *store)
 				       .arg(navgMax)
 				       .arg(currentMode == FFTMode::Real ? "Real" : "Complex"));
 			resizeForNfft(nfft, currentMode, navgMax);
-			// nfft, mode or navg changed -> previous gn configs are stale.
-			cleanupAutoConfig();
-			cleanupFaConfig();
 			resized = true;
-		}
-
-		// The analysis config carries the frame count the spectrum was built with,
-		// so it goes stale while the history fills and averages fewer than navg.
-		if(frames != m_configuredFrames) {
-			m_configuredFrames = frames;
-			cleanupAutoConfig();
-			cleanupFaConfig();
 		}
 
 		int err = 0;
@@ -856,10 +768,12 @@ void GenalyzerFFTProcessor::process(DataStore *store)
 			return;
 		}
 
-		// Publish dB output + frequency axis.
+		// genalyzer keeps the noise power through the window, which leaves a tone 10log10(ENBW)
+		// low; shifted back so a full-scale sine reads 0 dBFS in every window.
+		const double toneGain = 10.0 * std::log10(enbwBins(m_window));
 		QVector<float> out(m_outBins);
 		for(int i = 0; i < m_outBins; ++i)
-			out[i] = static_cast<float>(m_dbBuf[i]);
+			out[i] = static_cast<float>(m_dbBuf[i] + toneGain);
 
 		store->write(m_outputKey, std::move(out));
 		store->write(m_freqKey, m_freqAxis);

@@ -22,6 +22,7 @@
 #include "plotmarkercontroller.h"
 #include <plotcomponent.h>
 #include <qwt_text.h>
+#include <QScrollBar>
 
 using namespace scopy;
 
@@ -50,57 +51,57 @@ void PlotMarkerController::init()
 	m_complex = false;
 	m_handlesVisible = true;
 	m_markerType = MC_NONE;
-	setNrOfMarkers(5);
-	setMarkerType(MC_NONE);
+	m_nrOfMarkers = 5;
 }
 
 PlotMarkerController::~PlotMarkerController() {}
 
 void PlotMarkerController::setNrOfMarkers(int n)
 {
-	for(int i = 0; i < m_markers.count(); i++) {
-		m_markers[i]->detach();
-		delete m_markers[i];
-	}
-	m_markers.clear();
-
 	m_nrOfMarkers = n;
+	rebuildMarkers();
+}
+
+void PlotMarkerController::rebuildMarkers()
+{
+	cacheMarkerInfo();
+	qDeleteAll(m_manualHandles);
+	m_manualHandles.clear();
+	qDeleteAll(m_markers);
+	m_markers.clear();
 	if(m_markerType == MC_NONE) {
 		return;
 	}
 
-	int nrOfMarkers = m_nrOfMarkers;
-	if(m_markerType == MC_IMAGE) {
-		nrOfMarkers = 3;
-	}
-
-	for(int i = 0; i < nrOfMarkers; i++) {
+	const int count = m_markerType == MC_IMAGE ? 3 : m_nrOfMarkers;
+	for(int i = 0; i < count; i++) {
 		QwtPlotMarker *marker = new QwtPlotMarker();
-		m_markers.append(marker);
 		marker->setSymbol(new QwtSymbol(QwtSymbol::Ellipse, QColor(237, 28, 36),
 						QPen(QColor(255, 255, 255, 140), 2, Qt::SolidLine), QSize(5, 5)));
-		m_markers[i]->setXAxis(m_xAxis);
-		m_markers[i]->setYAxis(m_yAxis);
-		m_markers[i]->attach(m_plot);
-		m_markers[i]->setVisible(m_enabled);
+		marker->setXAxis(m_xAxis);
+		marker->setYAxis(m_yAxis);
+		marker->attach(m_plot);
+		marker->setVisible(m_enabled);
+		m_markers.append(marker);
 	}
 
-	if(m_markerType == MC_FIXED) {
-		deinitFixedMarker();
-		initFixedMarker();
+	if(m_markerType == MC_MANUAL) {
+		computePeaks();
+		initManualMarkers();
+		updateHandlesVisible();
 	}
 }
 
 void PlotMarkerController::setMarkerType(MarkerTypes v)
 {
 	m_markerType = v;
-	setNrOfMarkers(m_nrOfMarkers);
+	rebuildMarkers();
 
 	Q_EMIT markerEnabled(m_enabled && m_markerType != MC_NONE);
 	computeMarkers();
 }
 
-void PlotMarkerController::setFixedMarkerFrequency(int idx, double freq)
+void PlotMarkerController::setManualMarkerFrequency(int idx, double freq)
 {
 
 	if(idx > m_markerInfo.count() - 1)
@@ -108,26 +109,21 @@ void PlotMarkerController::setFixedMarkerFrequency(int idx, double freq)
 	m_markerInfo[idx].peak.x = freq;
 }
 
-void PlotMarkerController::setFixedHandleVisible(bool b)
+void PlotMarkerController::setManualHandleVisible(bool b)
 {
 	m_handlesVisible = b;
-	if(m_markerType == MC_FIXED) {
-		for(auto handle : std::as_const(m_fixedHandles)) {
-			handle->handle()->setVisible(b);
-			handle->handle()->raise();
-		}
-	}
+	updateHandlesVisible();
 }
 
-void PlotMarkerController::deinitFixedMarker()
+void PlotMarkerController::updateHandlesVisible()
 {
-	for(auto handle : std::as_const(m_fixedHandles)) {
-		delete handle;
+	for(PlotAxisHandle *handle : std::as_const(m_manualHandles)) {
+		handle->handle()->setVisible(m_enabled && m_handlesVisible);
+		handle->handle()->raise();
 	}
-	m_fixedHandles.clear();
 }
 
-void PlotMarkerController::computeFixedMarkerFrequency()
+void PlotMarkerController::computeManualMarkers()
 {
 	for(int i = 0; i < m_nrOfMarkers; i++) {
 		m_markerInfo[i].peak.y = valueAt(m_markerInfo[i].peak.x);
@@ -140,10 +136,7 @@ const QList<PlotMarkerController::MarkerInfo> &PlotMarkerController::markerInfo(
 
 void PlotMarkerController::computeMarkers()
 {
-
-	if(m_enabled == false)
-		return;
-	if(m_markerType == MC_NONE)
+	if(!m_enabled || m_markerType == MC_NONE || !m_plot)
 		return;
 
 	if(m_markerType == MC_PEAK) {
@@ -151,13 +144,13 @@ void PlotMarkerController::computeMarkers()
 		computePeakMarkers();
 	}
 
-	if(m_markerType == MC_SINGLETONE) {
+	if(m_markerType == MC_HARMONICS) {
 		computePeaks();
-		computeSingleToneMarkers();
+		computeHarmonicMarkers();
 	}
 
-	if(m_markerType == MC_FIXED) {
-		computeFixedMarkerFrequency();
+	if(m_markerType == MC_MANUAL) {
+		computeManualMarkers();
 	}
 
 	if(m_markerType == MC_IMAGE) {
@@ -165,6 +158,13 @@ void PlotMarkerController::computeMarkers()
 		computeImageMarkers();
 	}
 
+	// A type can fill fewer markers than it has, e.g. harmonics past Nyquist
+	for(QwtPlotMarker *marker : std::as_const(m_markers)) {
+		marker->setVisible(false);
+	}
+	for(const MarkerInfo &mi : std::as_const(m_markerInfo)) {
+		mi.marker->setVisible(true);
+	}
 	attachMarkersToPlot();
 	Q_EMIT markerInfoUpdated();
 	m_plot->replot();
@@ -174,33 +174,15 @@ void PlotMarkerController::setAxes(QwtAxisId x, QwtAxisId y)
 {
 	m_xAxis = x;
 	m_yAxis = y;
-
-	for(int i = 0; i < m_markers.count(); i++) {
-		m_markers[i]->setXAxis(m_xAxis);
-		m_markers[i]->setYAxis(m_yAxis);
-	}
-
-	if(m_markerType == MC_FIXED) {
-		deinitFixedMarker();
-		initFixedMarker();
-	}
+	rebuildMarkers();
+	computeMarkers();
 }
 
 void PlotMarkerController::setPlot(QwtPlot *p)
 {
 	m_plot = p;
-	for(int i = 0; i < m_markers.count(); i++) {
-		m_markers[i]->attach(m_plot);
-		;
-	}
-	if(m_markerType == MC_FIXED) {
-		deinitFixedMarker();
-		initFixedMarker();
-	}
-	setEnabled(m_enabled);
-	if(m_enabled && m_markerType != MC_NONE) {
-		Q_EMIT markerInfoUpdated();
-	}
+	rebuildMarkers();
+	computeMarkers();
 }
 
 void PlotMarkerController::setComplex(bool b) { m_complex = b; }
@@ -209,14 +191,19 @@ void PlotMarkerController::computePeakMarkers()
 {
 	m_markerInfo.clear();
 	for(int i = 0; i < m_markers.count() && i < m_sortedPeakInfo.count(); i++) {
-		MarkerInfo mi = {
-			.name = QString("P") + QString::number(i), .marker = m_markers[i], .peak = m_sortedPeakInfo[i]};
+		MarkerInfo mi = {.name = QString("P") + QString::number(i + 1),
+				 .marker = m_markers[i],
+				 .peak = m_sortedPeakInfo[i]};
 		m_markerInfo.append(mi);
 	}
 }
 
+// Keeps the marker positions across a rebuild, so manual markers start where the previous ones were
 void PlotMarkerController::cacheMarkerInfo()
 {
+	if(m_markerInfo.isEmpty()) {
+		return;
+	}
 	m_markerCache.clear();
 	for(const auto &mi : std::as_const(m_markerInfo)) {
 		m_markerCache.push_back(mi.peak.x);
@@ -224,16 +211,19 @@ void PlotMarkerController::cacheMarkerInfo()
 	m_markerInfo.clear();
 }
 
-double PlotMarkerController::popCacheMarkerInfo()
+double PlotMarkerController::manualMarkerStartX(int i)
 {
-	double ret;
-	if(m_markerCache.empty()) {
-		ret = 0;
-	} else {
-		ret = m_markerCache.front();
-		m_markerCache.pop_front();
+	if(!m_markerCache.isEmpty()) {
+		return m_markerCache.takeFirst();
 	}
-	return ret;
+	if(i < m_sortedPeakInfo.size()) {
+		return m_sortedPeakInfo[i].x;
+	}
+	if(!m_plot) {
+		return 0;
+	}
+	const QwtInterval view = m_plot->axisInterval(m_xAxis);
+	return view.minValue() + view.width() * (i + 1) / (m_nrOfMarkers + 1);
 }
 
 PlotComponentChannel *PlotMarkerController::ch() const { return m_ch; }
@@ -245,13 +235,10 @@ bool PlotMarkerController::enabled() const { return m_enabled; }
 void PlotMarkerController::setEnabled(bool newEnabled)
 {
 	m_enabled = newEnabled;
-	for(int i = 0; i < m_markers.count(); i++) {
-		if(m_enabled) {
-			m_markers[i]->setVisible(true);
-		} else {
-			m_markers[i]->setVisible(false);
-		}
+	for(QwtPlotMarker *marker : std::as_const(m_markers)) {
+		marker->setVisible(m_enabled);
 	}
+	updateHandlesVisible();
 	Q_EMIT markerEnabled(newEnabled && m_markerType != MC_NONE);
 }
 
@@ -288,7 +275,7 @@ void MarkerPanel::newChannel(QString name, QPen c)
 	if(m_map.contains(name)) {
 		deleteChannel(name);
 	}
-	QWidget *w = new MarkerLabel(name, c, m_panel);
+	MarkerLabel *w = new MarkerLabel(name, c, m_panel);
 	m_panelLayout->addWidget(w);
 	m_map[name] = w;
 }
@@ -297,7 +284,7 @@ void MarkerPanel::deleteChannel(QString name)
 {
 	if(!m_map.contains(name))
 		return;
-	QWidget *w = m_map[name];
+	MarkerLabel *w = m_map[name];
 	m_panelLayout->removeWidget(w);
 	delete w;
 	m_map.remove(name);
@@ -305,42 +292,58 @@ void MarkerPanel::deleteChannel(QString name)
 
 void MarkerPanel::updateChannel(QString name, QList<PlotMarkerController::MarkerInfo> mi)
 {
-	MarkerLabel *label = dynamic_cast<MarkerLabel *>(m_map[name]);
+	MarkerLabel *label = m_map.value(name);
 	if(!label)
 		return;
 
-	label->updateInfo(mi);
-	setFixedHeight(25 + mi.count() * 20);
+	label->updateInfo(mi, m_yUnit, m_delta);
+	setFixedHeight(m_panel->sizeHint().height() + m_scrollArea->horizontalScrollBar()->sizeHint().height());
 }
 
 int MarkerPanel::markerCount() { return m_map.count(); }
 
+void MarkerPanel::setYUnit(const QString &unit) { m_yUnit = unit; }
+
+void MarkerPanel::setDelta(bool delta) { m_delta = delta; }
+
 MarkerLabel::MarkerLabel(QString name, QPen c, QWidget *parent)
+	: QWidget(parent)
+	, m_name(name)
 {
-	m_lay = new QVBoxLayout(this);
-	setLayout(m_lay);
-	m_lay->setContentsMargins(0, 0, 0, 0);
-	m_name = name;
-	m_txt = new QTextEdit();
-	m_txt->setTextColor(c.color());
-	m_txt->setText(name);
-	m_lay->addWidget(m_txt);
+	QVBoxLayout *lay = new QVBoxLayout(this);
+	lay->setContentsMargins(0, 0, 10, 0);
+	m_txt = new QLabel(this);
+	m_txt->setTextFormat(Qt::RichText);
+	m_txt->setAlignment(Qt::AlignTop | Qt::AlignLeft);
+	m_txt->setStyleSheet(QString("color: %1").arg(c.color().name()));
+	lay->addWidget(m_txt);
 	m_mpf = new MetricPrefixFormatter(this);
+	m_mpf->setTrimZeroes(true);
 	m_mpf->setTwoDecimalMode(false);
-	setFixedWidth(200);
+	updateInfo({}, {}, false);
 }
 
 MarkerLabel::~MarkerLabel() {}
 
 QString MarkerLabel::name() { return m_name; }
 
-void MarkerLabel::updateInfo(QList<PlotMarkerController::MarkerInfo> markers)
+void MarkerLabel::updateInfo(const QList<PlotMarkerController::MarkerInfo> &markers, const QString &yUnit, bool delta)
 {
-	m_txt->setText(m_name);
-	for(const auto &m : markers) {
-		m_txt->append(m.name + ": " + m_mpf->format(m.peak.y, "dBFS", 2) + " @ " +
-			      m_mpf->format(m.peak.x, "Hz", 3));
+	// dB is a ratio: an SI prefix on it would be wrong
+	const bool db = yUnit.startsWith("dB");
+	const char *row = "<tr><td>%1</td><td align=right>&nbsp;&nbsp;%2</td><td align=right>&nbsp;&nbsp;%3</td></tr>";
+	QString rows;
+	for(int i = 0; i < markers.size(); i++) {
+		const PlotMarkerController::MarkerInfo &m = markers[i];
+		const bool relative = delta && i > 0;
+		const double x = relative ? m.peak.x - markers[0].peak.x : m.peak.x;
+		const double y = relative ? m.peak.y - markers[0].peak.y : m.peak.y;
+		const QString unit = relative && db ? QStringLiteral("dB") : yUnit;
+		const QString value = db ? QLocale().toString(y, 'f', 2) + " " + unit : m_mpf->format(y, unit, 2);
+		const QString name = (relative ? QStringLiteral("Δ") : QString()) + m.name;
+		rows += QString(row).arg(name, m_mpf->format(x, "Hz", 3), value);
 	}
+	m_txt->setText(QString("<b>%1</b><table cellspacing=0>%2</table>").arg(m_name, rows));
 }
 
 #include "moc_plotmarkercontroller.cpp"

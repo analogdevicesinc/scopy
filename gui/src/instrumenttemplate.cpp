@@ -39,14 +39,15 @@ using namespace scopy;
 
 // Region sizes. Widths/heights are px in the ToolTemplate API, so they come from the
 // unit_* ladder rather than from literals. These land on the sizes the existing
-// instruments use by hand — a ~210px rail and a ~300px menu.
+// instruments use by hand — a ~210px rail and a ~320px menu.
 static int channelRailWidth()
 {
 	return Style::getDimension(json::global::unit_6) + Style::getDimension(json::global::unit_5);
 }
 static int menuWidth()
 {
-	return Style::getDimension(json::global::unit_6) * 2 + Style::getDimension(json::global::unit_4);
+	return Style::getDimension(json::global::unit_6) * 2 + Style::getDimension(json::global::unit_4) +
+		Style::getDimension(json::global::unit_1);
 }
 // The debug panel is docked, so this is plot height it takes away permanently while open.
 // ~256px: enough for a tab bar plus about eight tree rows.
@@ -680,10 +681,14 @@ QLabel *InstrumentTemplate::createOwnerPill(SettingOwner owner, QWidget *parent)
 }
 
 MenuSectionCollapseWidget *InstrumentTemplate::createMenuSection(const QString &title, SettingOwner owner,
-								 QWidget *parent)
+								 QWidget *parent,
+								 MenuCollapseSection::MenuHeaderCollapseStyle style)
 {
-	MenuSectionCollapseWidget *section = new MenuSectionCollapseWidget(title, MenuCollapseSection::MHCW_ARROW,
-									   MenuCollapseSection::MHW_BASEWIDGET, parent);
+	MenuSectionCollapseWidget *section =
+		new MenuSectionCollapseWidget(title, style, MenuCollapseSection::MHW_BASEWIDGET, parent);
+	if(style == MenuCollapseSection::MHCW_NONE) {
+		section->collapseSection()->header()->setAttribute(Qt::WA_TransparentForMouseEvents);
+	}
 
 	QLabel *pill = createOwnerPill(owner, section);
 

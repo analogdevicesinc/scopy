@@ -238,18 +238,47 @@ void PlotNavigator::addNavigators(QwtAxisId axisId)
 
 	PlotAxis *plotAxis = m_plotWidget ? m_plotWidget->plotAxisFromId(axisId) : nullptr;
 	if(plotAxis) {
-		connect(plotAxis, &PlotAxis::axisScaleUpdated, this, [=]() {
-			if(m_autoBase) {
-				setBaseRect(axisId);
-				// reset() reaches every navigator and each one replots, so skip it when
-				// there is no zoom to undo — the axes already sit on their base.
-				if(m_resetOnNewBase && isZoomed())
-					Q_EMIT reset();
-			}
-		});
+		connect(plotAxis, &PlotAxis::axisScaleUpdated, this, [=]() { onAxisScaleUpdated(axisId); });
 	}
 
 	Q_EMIT addedNavigator(nav);
+}
+
+// Each navigator is built for one axis, yet still holds the default for the other
+// (XBottom/YLeft), so matching on both ids would also catch the navigator of another axis
+static bool ownsAxis(Navigator *nav, QwtAxisId axisId)
+{
+	return (nav->magnifier->isXAxisEn() && nav->magnifier->getXAxis() == axisId) ||
+		(nav->magnifier->isYAxisEn() && nav->magnifier->getYAxis() == axisId);
+}
+
+static bool navZoomed(Navigator *nav)
+{
+	return (nav->zoomer->isEnabled() && nav->zoomer->isZoomed()) ||
+		(nav->magnifier->isEnabled() && nav->magnifier->isZoomed()) &&
+		nav->zoomer->getCurrentRect() != nav->zoomer->zoomBase();
+}
+
+// Only this axis's own zoom is affected: a waterfall's time axis moving every row must not
+// reset its frequency zoom, nor rebase it to the zoomed view
+void PlotNavigator::onAxisScaleUpdated(QwtAxisId axisId)
+{
+	if(!m_autoBase) {
+		return;
+	}
+	bool zoomed = false;
+	for(Navigator *nav : *m_navigators) {
+		if(ownsAxis(nav, axisId)) {
+			zoomed = zoomed || navZoomed(nav);
+			nav->magnifier->setBaseRect();
+			nav->zoomer->setBaseRect();
+		}
+	}
+	// reset() reaches every navigator and each one replots, so skip it when there is no
+	// zoom to undo
+	if(m_resetOnNewBase && zoomed) {
+		Q_EMIT reset();
+	}
 }
 
 void PlotNavigator::removeNavigators(QwtAxisId axisId, PlotChannel *channel)
@@ -265,8 +294,7 @@ void PlotNavigator::removeNavigators(QwtAxisId axisId, PlotChannel *channel)
 
 	QList<Navigator *> toDelete;
 	for(Navigator *nav : *m_navigators) {
-		if((!found && nav->magnifier->getXAxis() == axisId) ||
-		   (!found && nav->magnifier->getYAxis() == axisId)) {
+		if(!found && ownsAxis(nav, axisId)) {
 			toDelete.push_back(nav);
 		}
 	}
@@ -391,15 +419,7 @@ void PlotNavigator::addAxis(PlotAxis *axis)
 	// addNavigators() already follows the axis the plot widget knows by this id. Only an
 	// axis it does not (e.g. one a WaterfallPlotWidget tracks itself) needs its own wire.
 	if(!m_plotWidget || m_plotWidget->plotAxisFromId(axisId) != axis) {
-		connect(axis, &PlotAxis::axisScaleUpdated, this, [this, axisId]() {
-			if(m_autoBase) {
-				setBaseRect(axisId);
-				// reset() reaches every navigator and each one replots, so skip it when
-				// there is no zoom to undo — the axes already sit on their base.
-				if(m_resetOnNewBase && isZoomed())
-					Q_EMIT reset();
-			}
-		});
+		connect(axis, &PlotAxis::axisScaleUpdated, this, [this, axisId]() { onAxisScaleUpdated(axisId); });
 	}
 	m_visibleZoomer->setEnabled(isZoomerEn());
 }
@@ -422,17 +442,12 @@ void PlotNavigator::removeChannel(PlotChannel *channel)
 
 bool PlotNavigator::isZoomed()
 {
-	bool zoomed = false;
 	for(Navigator *nav : *m_navigators) {
-		if((nav->zoomer->isEnabled() && nav->zoomer->isZoomed()) ||
-		   (nav->magnifier->isEnabled() && nav->magnifier->isZoomed()) &&
-			   nav->zoomer->getCurrentRect() != nav->zoomer->zoomBase()) {
-			zoomed = true;
-			break;
+		if(navZoomed(nav)) {
+			return true;
 		}
 	}
-
-	return zoomed;
+	return false;
 }
 
 void PlotNavigator::forcePan(QwtAxisId axisId, double factor)
@@ -535,7 +550,7 @@ void PlotNavigator::setBaseRect(const QRectF &rect)
 void PlotNavigator::setBaseRect(QwtAxisId axisId)
 {
 	for(Navigator *nav : *m_navigators) {
-		if(nav->zoomer->getXAxis() == axisId || nav->zoomer->getYAxis() == axisId) {
+		if(ownsAxis(nav, axisId)) {
 			nav->magnifier->setBaseRect();
 			nav->zoomer->setBaseRect();
 		}
@@ -742,36 +757,49 @@ void PlotNavigator::syncXNavigators(PlotNavigator *pNav1, PlotNavigator *pNav2)
 {
 	syncPlotNavigatorSignals(pNav1, pNav2);
 
-	// Sync navigators that already exist on both sides.
-	for(Navigator *nav1 : *pNav1->navigators()) {
-		if(!nav1->magnifier->isXAxisEn())
-			continue;
-		for(Navigator *nav2 : *pNav2->navigators()) {
-			if(!nav2->magnifier->isXAxisEn())
-				continue;
-			syncNavigators(pNav1, nav1, pNav2, nav2);
+	auto forward = [](PlotNavigator *src, PlotNavigator *dst) {
+		auto link = [src, dst](Navigator *nav) {
+			auto apply = [src, dst, nav](const QRectF &rect, navigationType type) {
+				PlotChannel *ch = src->m_plotWidget ? src->m_plotWidget->selectedChannel() : nullptr;
+				PlotAxis *x =
+					ch ? ch->xAxis() : (src->m_plotWidget ? src->m_plotWidget->xAxis() : nullptr);
+				if(x && nav->magnifier->getXAxis() != x->axisId()) {
+					return;
+				}
+				for(Navigator *other : *dst->navigators()) {
+					if(other->magnifier->isXAxisEn()) {
+						other->zoomer->silentZoom(rect);
+						dst->addRectToHistory(other, rect, type);
+					}
+				}
+				Q_EMIT dst->rectChanged(rect, type);
+			};
+			if(!nav->magnifier->isXAxisEn()) {
+				return;
+			}
+			connect(nav->zoomer, &PlotZoomer::zoomed, dst,
+				[apply](const QRectF &rect) { apply(rect, navigationType::Zoom); });
+			connect(nav->magnifier, &PlotMagnifier::zoomedRect, dst,
+				[apply](const QRectF &rect) { apply(rect, navigationType::Magnify); });
+			connect(nav->magnifier, &PlotMagnifier::pannedRect, dst,
+				[apply](const QRectF &rect) { apply(rect, navigationType::Pan); });
+		};
+		for(Navigator *nav : *src->navigators()) {
+			link(nav);
 		}
-	}
+		connect(src, &PlotNavigator::addedNavigator, dst, link);
+		connect(src, &PlotNavigator::reset, dst, [dst]() {
+			for(Navigator *other : *dst->navigators()) {
+				if(other->magnifier->isXAxisEn()) {
+					Q_EMIT other->magnifier->reset();
+					Q_EMIT other->zoomer->reset();
+				}
+			}
+		});
+	};
 
-	// Sync navigators added to pNav1 in the future against all current and
-	// future X-axis navigators on pNav2.
-	connect(pNav1, &PlotNavigator::addedNavigator, pNav1, [pNav1, pNav2](Navigator *nav1) {
-		if(!nav1->magnifier->isXAxisEn())
-			return;
-		for(Navigator *nav2 : *pNav2->navigators()) {
-			if(nav2->magnifier->isXAxisEn())
-				syncNavigators(pNav1, nav1, pNav2, nav2);
-		}
-	});
-
-	connect(pNav2, &PlotNavigator::addedNavigator, pNav2, [pNav1, pNav2](Navigator *nav2) {
-		if(!nav2->magnifier->isXAxisEn())
-			return;
-		for(Navigator *nav1 : *pNav1->navigators()) {
-			if(nav1->magnifier->isXAxisEn())
-				syncNavigators(pNav2, nav2, pNav1, nav1);
-		}
-	});
+	forward(pNav1, pNav2);
+	forward(pNav2, pNav1);
 }
 
 void PlotNavigator::setResetButtonEn(bool en) { m_resetHover->setVisible(en); }

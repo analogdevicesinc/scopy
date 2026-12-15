@@ -213,10 +213,11 @@ public:
 	// Hosts a page, shown when the rail row registered under `id` is picked.
 	void addMenuPage(const QString &id, QWidget *w);
 
-	// A collapsible section carrying an owner pill in its header. This is the unit
-	// a menu page is assembled from.
-	MenuSectionCollapseWidget *createMenuSection(const QString &title, SettingOwner owner,
-						     QWidget *parent = nullptr);
+	// A section carrying an owner pill in its header. This is the unit a menu page is
+	// assembled from. MHCW_NONE makes it non-collapsible.
+	MenuSectionCollapseWidget *
+	createMenuSection(const QString &title, SettingOwner owner, QWidget *parent = nullptr,
+			  MenuCollapseSection::MenuHeaderCollapseStyle style = MenuCollapseSection::MHCW_ARROW);
 
 	// ---- bottom rail ---------------------------------------------------------
 

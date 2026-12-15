@@ -31,6 +31,8 @@
 #include <kddockwidgets/core/TitleBar.h>
 #include <kddockwidgets/core/TabBar.h>
 #include <kddockwidgets/core/MainWindow.h>
+#include <QEvent>
+#include <QTimer>
 
 using namespace scopy::kdab;
 
@@ -62,14 +64,64 @@ void DockWrapper::setActivated(bool isActivated)
 {
 	m_isActive = isActivated;
 	if(isActivated) {
+		// No re-layout: the dock comes back where and as large as it was, and the rest of
+		// the user's arrangement is left alone. Unless it never had a usable size: a dock
+		// closed before the first layout comes back as a strip.
 		KDDockWidgets::QtWidgets::DockWidget::open();
-		KDDockWidgets::Core::MainWindow *mainWindow = asDockWidgetController()->mainWindow();
-		if(mainWindow) {
-			mainWindow->layoutEqually();
+		if(m_fitHeight) {
+			m_fittedHeight = -1;
+			QTimer::singleShot(0, this, &DockWrapper::fitContentsHeight);
+		} else {
+			QTimer::singleShot(0, this, &DockWrapper::layoutIfCollapsed);
 		}
 	} else {
 		KDDockWidgets::QtWidgets::DockWidget::close();
 	}
+}
+
+void DockWrapper::setFitContentsHeight(bool fit)
+{
+	m_fitHeight = fit;
+	m_fittedHeight = -1;
+	// The layout learns a smaller minimum only a few events late, which would block the shrink
+	m_innerWidget->setMinimumHeight(fit ? 1 : 0);
+	if(fit) {
+		m_innerWidget->installEventFilter(this);
+		QTimer::singleShot(0, this, &DockWrapper::fitContentsHeight);
+	} else {
+		m_innerWidget->removeEventFilter(this);
+	}
+}
+
+bool DockWrapper::eventFilter(QObject *watched, QEvent *event)
+{
+	if(m_fitHeight && watched == m_innerWidget && event->type() == QEvent::LayoutRequest) {
+		QTimer::singleShot(0, this, &DockWrapper::fitContentsHeight);
+	}
+	return KDDockWidgets::QtWidgets::DockWidget::eventFilter(watched, event);
+}
+
+void DockWrapper::layoutIfCollapsed()
+{
+	const QSize min = minimumSizeHint();
+	if(!dockWidget()->isOpen() || (width() >= min.width() && height() >= min.height())) {
+		return;
+	}
+	KDDockWidgets::Core::MainWindow *mainWindow = asDockWidgetController()->mainWindow();
+	if(mainWindow) {
+		mainWindow->layoutEqually();
+	}
+}
+
+// Only when the contents' height changes, so a height the user dragged to is kept until then
+void DockWrapper::fitContentsHeight()
+{
+	const int h = m_innerWidget->sizeHint().height();
+	if(!m_fitHeight || !dockWidget()->isOpen() || h == m_fittedHeight) {
+		return;
+	}
+	m_fittedHeight = h;
+	dockWidget()->resizeInLayout(0, h - m_innerWidget->height(), 0, 0);
 }
 
 #endif // USE_KDDOCKWIDGETS
