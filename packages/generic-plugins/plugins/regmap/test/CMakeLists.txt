@@ -58,3 +58,36 @@ target_include_directories(
 target_link_libraries(${TEMPLATE_ONLY_TEST_TARGET} Qt${QT_VERSION_MAJOR}::Test ${PROJECT_NAME} scopy-gui)
 add_test(NAME ${TEMPLATE_ONLY_TEST_TARGET} COMMAND ${TEMPLATE_ONLY_TEST_TARGET})
 set_tests_properties(${TEMPLATE_ONLY_TEST_TARGET} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+# the .space template parser, built with the template loader and the models it fills
+find_package(Qt${QT_VERSION_MAJOR} COMPONENTS Test Widgets Xml REQUIRED)
+set(REGMAP_SRC ${CMAKE_CURRENT_SOURCE_DIR}/../src)
+set(SPACE_TEST_TARGET ${PROJECT_NAME}_test_spacetemplateparser)
+add_executable(
+	${SPACE_TEST_TARGET}
+	tst_spacetemplateparser.cpp
+	${REGMAP_SRC}/templates/registermaptemplateloader.cpp
+	${REGMAP_SRC}/templates/spacetemplateparser.cpp
+	${REGMAP_SRC}/templates/xmltemplateparser.cpp
+	${REGMAP_SRC}/registermaptemplate.cpp
+	${REGMAP_SRC}/register/registermodel.cpp
+	${REGMAP_SRC}/register/bitfield/bitfieldmodel.cpp
+	${REGMAP_SRC}/register/bitfield/bitfieldoption.cpp
+	${REGMAP_SRC}/utils.cpp
+	${REGMAP_SRC}/logging_categories.cpp
+)
+set_target_properties(${SPACE_TEST_TARGET} PROPERTIES AUTOMOC ON)
+target_include_directories(${SPACE_TEST_TARGET} PRIVATE ${REGMAP_SRC} ${CMAKE_CURRENT_SOURCE_DIR}/../include/regmap)
+target_compile_definitions(
+	${SPACE_TEST_TARGET} PRIVATE SCOPY_REGMAP_STATIC_DEFINE
+				     CONVERTERS_DIR="${CMAKE_SOURCE_DIR}/tools/regmap-converters"
+)
+target_link_libraries(
+	${SPACE_TEST_TARGET}
+	Qt${QT_VERSION_MAJOR}::Test
+	Qt${QT_VERSION_MAJOR}::Widgets
+	Qt${QT_VERSION_MAJOR}::Xml
+	scopy-pluginbase
+	scopy-pkg-manager
+)
+add_test(NAME ${SPACE_TEST_TARGET} COMMAND ${SPACE_TEST_TARGET})
