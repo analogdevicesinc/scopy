@@ -42,7 +42,7 @@ Result<QStringList> readLines(const QString &path)
 {
 	QFile file(path);
 	if(!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-		return Unexpected(fileError(path, "can't open the register values file"));
+		return Unexpected<Error>{fileError(path, "can't open the register values file")};
 	}
 	QStringList lines;
 	QTextStream in(&file);
@@ -116,7 +116,7 @@ Result<uint32_t> RegisterValuesFile::read(uint32_t address) const
 {
 	auto lines = readLines(m_path);
 	if(!lines) {
-		return Unexpected(lines.error());
+		return Unexpected<Error>{lines.error()};
 	}
 	for(const QString &line : std::as_const(lines.value())) {
 		uint32_t lineAddress = 0, lineValue = 0;
@@ -124,7 +124,8 @@ Result<uint32_t> RegisterValuesFile::read(uint32_t address) const
 			return lineValue;
 		}
 	}
-	return Unexpected(Error{-ENOENT, QString("no value for address 0x%1 in %2").arg(address, 0, 16).arg(m_path)});
+	return Unexpected<Error>{
+		Error{-ENOENT, QString("no value for address 0x%1 in %2").arg(address, 0, 16).arg(m_path)}};
 }
 
 Result<void> RegisterValuesFile::write(uint32_t address, uint32_t value) { return write({{address, value}}); }
@@ -133,7 +134,7 @@ Result<void> RegisterValuesFile::write(const QVector<QPair<uint32_t, uint32_t>> 
 {
 	auto read = readLines(m_path);
 	if(!read) {
-		return Unexpected(read.error());
+		return Unexpected<Error>{read.error()};
 	}
 	QStringList lines = read.value();
 	for(const auto &entry : values) {
@@ -142,7 +143,7 @@ Result<void> RegisterValuesFile::write(const QVector<QPair<uint32_t, uint32_t>> 
 
 	QFile file(m_path);
 	if(!file.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
-		return Unexpected(fileError(m_path, "can't write the register values file"));
+		return Unexpected<Error>{fileError(m_path, "can't write the register values file")};
 	}
 	QTextStream out(&file);
 	for(const QString &line : std::as_const(lines)) {
@@ -155,7 +156,7 @@ Result<QVector<QPair<uint32_t, uint32_t>>> RegisterValuesFile::readAll() const
 {
 	auto lines = readLines(m_path);
 	if(!lines) {
-		return Unexpected(lines.error());
+		return Unexpected<Error>{lines.error()};
 	}
 	QVector<QPair<uint32_t, uint32_t>> values;
 	for(const QString &line : std::as_const(lines.value())) {
