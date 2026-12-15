@@ -43,6 +43,7 @@ public:
 	// a bitfield default as hex, or "N/A" when the template gives none
 	static QString defaultValueText(std::optional<uint32_t> value, int size);
 	static uint32_t convertQStringToUint32(QString value);
+	// the bits of a bitfield of this width starting at this offset
 	static uint32_t getBitMask(int offset, int width);
 	static void removeLayoutMargins(QLayout *layout);
 	// every template file in the regmap-xml folders, of a format RegisterMapTemplateLoader reads

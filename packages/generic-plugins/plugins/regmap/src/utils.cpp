@@ -57,11 +57,9 @@ uint32_t Utils::convertQStringToUint32(QString value)
 
 uint32_t Utils::getBitMask(int offset, int width)
 {
-	if(width == 32) {
-		return static_cast<uint32_t>(0xffffffff);
-	}
-
-	return (1 << (offset + width)) - 1;
+	// unsigned all the way: a bitfield ending at bit 31 must not overflow
+	const uint32_t widthMask = width >= 32 ? 0xffffffffu : ((1u << width) - 1u);
+	return widthMask << offset;
 }
 
 void Utils::removeLayoutMargins(QLayout *layout)
