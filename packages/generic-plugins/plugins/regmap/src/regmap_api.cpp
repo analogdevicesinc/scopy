@@ -323,7 +323,7 @@ QStringList RegMap_API::getRegisterBitFieldsInfo(const QString &addr)
 		bitFieldsDetails.append("Name:" + bf->getName());
 		bitFieldsDetails.append("Description:" + bf->getDescription());
 		bitFieldsDetails.append("Notes:" + bf->getNotes());
-		bitFieldsDetails.append("Default value:" + Utils::convertToHexa(bf->getDefaultValue(), 16));
+		bitFieldsDetails.append("Default value:" + Utils::defaultValueText(bf->getDefaultValue(), 16));
 		bitFieldsDetails.append(";");
 	}
 	return bitFieldsDetails;
@@ -353,7 +353,7 @@ QStringList RegMap_API::getBitFieldInfo(const QString &addr, const QString &bitN
 			bitDetails.append("Name:" + bf->getName());
 			bitDetails.append("Description:" + bf->getDescription());
 			bitDetails.append("Notes:" + bf->getNotes());
-			bitDetails.append("Default value:" + Utils::convertToHexa(bf->getDefaultValue(), 16));
+			bitDetails.append("Default value:" + Utils::defaultValueText(bf->getDefaultValue(), 16));
 			break;
 		}
 	}

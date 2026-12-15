@@ -25,6 +25,9 @@
 #include <QString>
 #include <QStringList>
 
+#include <cstdint>
+#include <optional>
+
 namespace scopy::regmap {
 class RegisterMapTemplate;
 
@@ -40,6 +43,9 @@ public:
 	virtual QStringList fileSuffixes() const = 0;
 	// false if the file can't be read
 	virtual bool parse(const QString &path, RegisterMapTemplate *registerMapTemplate) = 0;
+	// a number written the way this format writes them (default values, option values); nullopt if the text
+	// isn't one, so the model never holds a made-up value
+	virtual std::optional<uint32_t> toNumber(const QString &text) const = 0;
 };
 } // namespace scopy::regmap
 #endif // IREGISTERMAPTEMPLATEPARSER_HPP

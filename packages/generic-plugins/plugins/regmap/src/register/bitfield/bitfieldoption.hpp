@@ -24,17 +24,20 @@
 
 #include <QObject>
 
+#include <cstdint>
+
 class BitFieldOption
 {
 public:
-	BitFieldOption(QString value, QString description);
+	BitFieldOption(uint32_t value, QString description);
 
 	QString getDescription() const;
 
-	QString getValue() const;
+	// the bitfield value this option selects
+	uint32_t getValue() const;
 
 private:
-	QString value;
+	uint32_t value;
 	QString description;
 };
 
