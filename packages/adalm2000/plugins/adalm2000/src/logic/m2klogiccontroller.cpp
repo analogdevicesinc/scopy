@@ -55,6 +55,7 @@
 #include <gui/widgets/menuspinbox.h>
 #include <gui/widgets/plotinfo.h>
 #include <gui/widgets/plotinfowidgets.h>
+#include <gui/widgets/popupwidget.h>
 #include <gui/widgets/toolbuttons.h>
 #include <pluginbase/preferences.h>
 #include <pluginbase/statusbarmanager.h>
@@ -75,6 +76,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QScrollBar>
+#include <QSignalBlocker>
 #include <QTextStream>
 #include <QTimer>
 #include <QUrl>
@@ -435,7 +437,11 @@ QWidget *M2kLogicController::buildGeneralPage()
 	m_rateSpin->setIncrementMode(gui::MenuSpinbox::IS_125);
 	m_rateSpin->setCircleEnabled(true);
 	m_bufferSpin = samplesSpin(tr("Buffer Size"), m_bufferSize, kMaxBuffer, section);
+	m_windowSwitch = new MenuOnOffSwitch(tr("Custom plot window"), section, false);
+	m_windowSwitch->setToolTip(tr("Off: the plot window follows the buffer size. On: a wider plot window "
+				      "streams consecutive buffers."));
 	m_windowSpin = samplesSpin(tr("Plot Window"), m_plotWindow, kMaxWindow, section);
+	m_windowSpin->setEnabled(false);
 	m_delaySpin = new gui::MenuSpinbox(tr("Delay"), m_delay, QStringLiteral("samples"), delayMin(), kDelayMax, true,
 					   false, true, section);
 	m_delaySpin->setIncrementMode(gui::MenuSpinbox::IS_FIXED);
@@ -448,25 +454,36 @@ QWidget *M2kLogicController::buildGeneralPage()
 
 	section->add(m_rateSpin);
 	section->add(m_bufferSpin);
+	section->add(m_windowSwitch);
 	section->add(m_windowSpin);
 	m_clockSwitch = new MenuOnOffSwitch(tr("External clock (DIO0)"), section, false);
 	if(!hasExternalClock()) {
 		m_clockSwitch->setEnabled(false);
 		m_clockSwitch->setToolTip(tr("The firmware does not support an external clock."));
+	} else {
+		m_clockSwitch->setToolTip(tr("Samples on the edges of DIO0. Without a clock on DIO0 the logic analyzer "
+					     "stops until DIO0 toggles or the M2K is replugged."));
 	}
 	section->add(m_delaySpin);
 	section->add(m_clockSwitch);
+	m_clockSwitch->setVisible(false);
 	section->add(hint);
 
 	connect(m_rateSpin, &gui::MenuSpinbox::valueChanged, this, &M2kLogicController::setSampleRate);
 	connect(m_bufferSpin, &gui::MenuSpinbox::valueChanged, this,
 		[this](double v) { setBufferSize(static_cast<int>(v)); });
+	connect(m_windowSwitch->onOffswitch(), &QAbstractButton::toggled, this, &M2kLogicController::setCustomWindow);
 	connect(m_windowSpin, &gui::MenuSpinbox::valueChanged, this,
 		[this](double v) { setPlotWindow(static_cast<int>(v)); });
 	connect(m_delaySpin, &gui::MenuSpinbox::valueChanged, this, [this](double v) { setDelay(qRound(v)); });
 	connect(m_clockSwitch->onOffswitch(), &QAbstractButton::toggled, this, [this](bool on) {
-		m_source->set(digital(), "clock_source", on ? QStringLiteral("external") : QStringLiteral("internal"),
-			      M2kSource::Reopen);
+		if(!on) {
+			setExternalClock(false);
+			return;
+		}
+		QSignalBlocker block(m_clockSwitch->onOffswitch());
+		m_clockSwitch->onOffswitch()->setChecked(false);
+		confirmExternalClock();
 	});
 
 	using scopy::adc::AcqPlot;
@@ -731,11 +748,23 @@ void M2kLogicController::setBufferSize(int n)
 
 void M2kLogicController::setPlotWindow(int n)
 {
-	n = std::clamp(n, m_bufferSize, kMaxWindow);
+	n = isCustomWindow() ? std::clamp(n, m_bufferSize, kMaxWindow) : m_bufferSize;
 	restartIfRunning([this, n]() {
 		m_plotWindow = n;
 		applySweep();
 	});
+}
+
+bool M2kLogicController::isCustomWindow() const { return m_windowSwitch->onOffswitch()->isChecked(); }
+
+void M2kLogicController::setCustomWindow(bool on)
+{
+	QSignalBlocker block(m_windowSwitch->onOffswitch());
+	m_windowSwitch->onOffswitch()->setChecked(on);
+	m_windowSpin->setEnabled(on);
+	if(!on && m_plotWindow != m_bufferSize) {
+		setPlotWindow(m_bufferSize);
+	}
 }
 
 void M2kLogicController::setDelay(int samples)
@@ -752,6 +781,35 @@ void M2kLogicController::shiftToDelay(int samples)
 	const double shift = (samples - m_dragDelay) / m_sampleRate;
 	m_dragDelay = samples;
 	x->setInterval(x->min() + shift, x->max() + shift);
+}
+
+void M2kLogicController::setExternalClock(bool on)
+{
+	QSignalBlocker block(m_clockSwitch->onOffswitch());
+	m_clockSwitch->onOffswitch()->setChecked(on);
+	m_source->set(digital(), "clock_source", on ? QStringLiteral("external") : QStringLiteral("internal"),
+		      M2kSource::Reopen);
+}
+
+void M2kLogicController::confirmExternalClock()
+{
+	auto *popup = new PopupWidget(QApplication::activeWindow());
+	popup->setTitle(tr("Enable the external clock?"));
+	popup->setDescription(
+		tr("The logic analyzer will sample on the edges of DIO0, so connect the clock first.\n\n"
+		   "**Warning:** if DIO0 has no clock, the logic analyzer stops. It stays stopped even after "
+		   "switching back to the internal clock, until DIO0 toggles or the M2K is replugged."));
+	popup->getContinueBtn()->setText(tr("Enable"));
+	popup->getExitBtn()->setText(tr("Cancel"));
+	popup->setFocusOnExitButton();
+	popup->enableTintedOverlay(true);
+	popup->enableCenterOnParent(true);
+	Style::setBackgroundColor(popup, json::theme::background_primary);
+	connect(popup->getContinueBtn(), &QPushButton::clicked, this, [this, popup]() {
+		setExternalClock(true);
+		popup->deleteLater();
+	});
+	connect(popup->getExitBtn(), &QPushButton::clicked, popup, &QObject::deleteLater);
 }
 
 unsigned M2kLogicController::kernelBuffers() const

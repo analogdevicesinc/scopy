@@ -39,9 +39,9 @@ class SCOPY_ADALM2000_EXPORT Adalm2000Logic_API : public ApiObject
 	Q_PROPERTY(bool running READ running WRITE setRunning STORED false)
 	Q_PROPERTY(double sample_rate READ sampleRate WRITE setSampleRate)
 	Q_PROPERTY(int buffer_size READ bufferSize WRITE setBufferSize)
+	Q_PROPERTY(bool custom_plot_window READ customPlotWindow WRITE setCustomPlotWindow)
 	Q_PROPERTY(int plot_window READ plotWindow WRITE setPlotWindow)
 	Q_PROPERTY(int delay READ delay WRITE setDelay)
-	Q_PROPERTY(bool external_clock READ externalClock WRITE setExternalClock)
 	Q_PROPERTY(bool show_buffers READ showBuffers WRITE setShowBuffers)
 	Q_PROPERTY(QList<bool> enabled READ enabled WRITE setEnabled)
 	Q_PROPERTY(QStringList names READ names WRITE setNames)
@@ -69,12 +69,12 @@ public:
 	void setSampleRate(double hz);
 	int bufferSize() const;
 	void setBufferSize(int n);
+	bool customPlotWindow() const;
+	void setCustomPlotWindow(bool on);
 	int plotWindow() const;
 	void setPlotWindow(int n);
 	int delay() const;
 	void setDelay(int samples);
-	bool externalClock() const;
-	void setExternalClock(bool on);
 	bool showBuffers() const;
 	void setShowBuffers(bool on);
 	QList<bool> enabled() const;

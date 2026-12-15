@@ -112,8 +112,12 @@ private:
 	void setSampleRate(double hz);
 	void setBufferSize(int n);
 	void setPlotWindow(int n);
+	bool isCustomWindow() const;
+	void setCustomWindow(bool on);
 	void setDelay(int samples);
 	void shiftToDelay(int samples);
+	void setExternalClock(bool on);
+	void confirmExternalClock();
 	void applySweep();
 	void applyXTransform();
 
@@ -168,6 +172,7 @@ private:
 	QPointer<gui::MenuSpinbox> m_windowSpin;
 	QPointer<gui::MenuSpinbox> m_delaySpin;
 	QPointer<MenuOnOffSwitch> m_samplesSwitch;
+	QPointer<MenuOnOffSwitch> m_windowSwitch;
 	QPointer<MenuOnOffSwitch> m_clockSwitch;
 	QPointer<QAbstractButton> m_trigEnable;
 	QPointer<MenuCombo> m_autoCombo;

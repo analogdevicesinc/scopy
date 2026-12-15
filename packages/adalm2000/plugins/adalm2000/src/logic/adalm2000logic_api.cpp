@@ -85,6 +85,10 @@ int Adalm2000Logic_API::bufferSize() const { return m_tool->m_bufferSize; }
 
 void Adalm2000Logic_API::setBufferSize(int n) { m_tool->m_bufferSpin->setValue(n); }
 
+bool Adalm2000Logic_API::customPlotWindow() const { return m_tool->isCustomWindow(); }
+
+void Adalm2000Logic_API::setCustomPlotWindow(bool on) { m_tool->setCustomWindow(on); }
+
 int Adalm2000Logic_API::plotWindow() const { return m_tool->m_plotWindow; }
 
 void Adalm2000Logic_API::setPlotWindow(int n) { m_tool->m_windowSpin->setValue(n); }
@@ -93,14 +97,6 @@ int Adalm2000Logic_API::delay() const { return m_tool->m_delay; }
 
 void Adalm2000Logic_API::setDelay(int samples) { m_tool->setDelay(samples); }
 
-bool Adalm2000Logic_API::externalClock() const { return m_tool->m_clockSwitch->onOffswitch()->isChecked(); }
-
-void Adalm2000Logic_API::setExternalClock(bool on)
-{
-	if(m_tool->hasExternalClock()) {
-		m_tool->m_clockSwitch->onOffswitch()->setChecked(on);
-	}
-}
 bool Adalm2000Logic_API::showBuffers() const { return m_tool->m_plot->showBufferStarts(); }
 
 void Adalm2000Logic_API::setShowBuffers(bool on) { m_tool->m_plot->setShowBufferStarts(on); }
