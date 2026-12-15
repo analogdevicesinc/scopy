@@ -280,6 +280,8 @@ WaterfallPlotWidget::WaterfallPlotWidget(QWidget *parent)
 	m_spectrogram->setData(m_data);
 	m_spectrogram->setDisplayMode(QwtPlotSpectrogram::ImageMode, true);
 	m_spectrogram->setColorMap(new WaterfallColorMap());
+	m_spectrogram->setColorTableSize(256);
+	m_spectrogram->setRenderThreadCount(0);
 	// Its own axes, not Qwt's default XBottom/YLeft pair, which need not be them
 	m_spectrogram->setAxes(xAxis()->axisId(), yAxis()->axisId());
 	m_spectrogram->attach(plot());
