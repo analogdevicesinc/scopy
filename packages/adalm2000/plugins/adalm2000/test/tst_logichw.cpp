@@ -211,6 +211,7 @@ private Q_SLOTS:
 		tool.init(m_ctx);
 		Adalm2000Logic_API api(&tool);
 		api.setBufferSize(1000);
+		api.setCustomPlotWindow(true);
 		api.setPlotWindow(5000);
 		api.setShowBuffers(true);
 		capture(tool);
@@ -324,9 +325,9 @@ private Q_SLOTS:
 			Adalm2000Logic_API api(&tool);
 			api.setObjectName("logic");
 			api.setBufferSize(2000);
+			api.setCustomPlotWindow(true);
 			api.setPlotWindow(4000);
 			api.setShowBuffers(true);
-			api.setExternalClock(true);
 			tool.setChannelName(1, QStringLiteral("CLK"));
 			tool.setChannelEnabled(7, false);
 			tool.setTriggerCondition(1, 1);
@@ -348,7 +349,6 @@ private Q_SLOTS:
 		QCOMPARE(api.bufferSize(), 2000);
 		QCOMPARE(api.plotWindow(), 4000);
 		QVERIFY(api.showBuffers());
-		QVERIFY(api.externalClock());
 		QCOMPARE(tool.channelName(1), QStringLiteral("CLK"));
 		QVERIFY(!tool.isChannelEnabled(7));
 		QCOMPARE(tool.triggerCondition(1), 1);
@@ -433,6 +433,7 @@ private Q_SLOTS:
 		api.setTriggerEnabled(false);
 		api.setSampleRate(rate);
 		api.setBufferSize(10000);
+		api.setCustomPlotWindow(true);
 		api.setPlotWindow(100000);
 		capture(tool);
 		const int jumps = counterJumps(tool, 100000);

@@ -135,9 +135,9 @@ function logicDefaults() {
 	logic.external_trigger = false;
 	logic.external_source = 0;
 	logic.external_condition = 0;
-	logic.external_clock = false;
 	logic.sample_rate = 1e6;
 	logic.buffer_size = 1000;
+	logic.custom_plot_window = true;
 	logic.plot_window = 1000;
 	logic.delay = 0;
 	logic.enabled = filled(true);
@@ -438,6 +438,13 @@ TestFramework.runTest("TST.ADALM2000.LA.PLOT_WINDOW_ROUNDTRIP_CLAMP", function (
 		ok = expectEqual("plot_window clamp high", logic.plot_window, 67108864) && ok;
 		logic.plot_window = 1000;
 		ok = expectEqual("plot_window back to 1000", logic.plot_window, 1000) && ok;
+		logic.plot_window = 3000;
+		logic.custom_plot_window = false;
+		ok = expectEqual("plot_window synced when off", logic.plot_window, 1000) && ok;
+		logic.plot_window = 5000;
+		ok = expectEqual("plot_window locked when off", logic.plot_window, 1000) && ok;
+		logic.buffer_size = 2000;
+		ok = expectEqual("plot_window follows the buffer when off", logic.plot_window, 2000) && ok;
 		logicDefaults();
 		return ok;
 	} catch (e) {
@@ -820,26 +827,6 @@ TestFramework.runTest("TST.ADALM2000.LA.VIEW_SETTINGS_ROUNDTRIP", function () {
 		return ok;
 	} catch (e) {
 		printToConsole("  Error: " + e);
-		return false;
-	}
-});
-
-// ============================================================================
-TestFramework.runTest("TST.ADALM2000.LA.EXTERNAL_CLOCK_ROUNDTRIP", function () {
-	if (!ready) {
-		return "SKIP";
-	}
-	try {
-		logicDefaults();
-		logic.external_clock = true;
-		var on = logic.external_clock;
-		printToConsole("    external_clock after enabling: " + on +
-			       (on ? "" : " (firmware without external clock -- the setter is a no-op)"));
-		logic.external_clock = false;
-		return expectEqual("external_clock false", logic.external_clock, false);
-	} catch (e) {
-		printToConsole("  Error: " + e);
-		logicDefaults();
 		return false;
 	}
 });

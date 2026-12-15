@@ -145,9 +145,9 @@ function logicDefaults() {
 	logic.trigger_conditions = filled(COND_NONE);
 	logic.trigger_logic = 0;
 	logic.external_trigger = false;
-	logic.external_clock = false;
 	logic.sample_rate = 1e6;
 	logic.buffer_size = 1000;
+	logic.custom_plot_window = true;
 	logic.plot_window = 1000;
 	logic.delay = 0;
 	logic.enabled = filled(true);

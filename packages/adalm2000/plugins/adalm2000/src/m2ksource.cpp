@@ -453,6 +453,13 @@ bool M2kSource::refill(Input in)
 			return false;
 		}
 		const bool timeout = result.error().code == -ETIMEDOUT;
+		const bool external = value(m_dev[in], "clock_source") == QLatin1String("external");
+		if(timeout && (m_timedOut[in] || external)) {
+			reportOnce(Severity::Warning,
+				   QStringLiteral("no %1 samples: the sample clock is not running").arg(inputName(in)) +
+					   (external ? QStringLiteral(" (no clock on DIO0?)") : QString()));
+			return false;
+		}
 		reportOnce(timeout ? Severity::Info : Severity::Warning,
 			   (timeout ? QStringLiteral("no %1 trigger yet: ")
 				    : QStringLiteral("reading %1 samples failed: "))
