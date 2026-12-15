@@ -179,8 +179,8 @@ void PlotAxis::setupAxisScale()
 	m_scaleItem->setFont(m_plot->axisWidget(0)->font());
 
 	QPalette palette = m_scaleItem->palette();
-	palette.setBrush(QPalette::WindowText, QColor(0x6E6E6F));
-	palette.setBrush(QPalette::Text, QColor(0x6E6E6F));
+	palette.setBrush(QPalette::WindowText, Style::getColor(json::theme::content_silent));
+	palette.setBrush(QPalette::Text, Style::getColor(json::theme::content_silent));
 	m_scaleItem->setPalette(palette);
 	m_scaleItem->setBorderDistance(0);
 	m_scaleItem->setZ(200);
@@ -271,8 +271,8 @@ void PlotAxis::updateScaleItem()
 	// rather than the muted one the external scales use. A few pixels of border keep the
 	// vertical labels off the canvas frame.
 	QColor labelColor = m_color.isValid() ? m_color
-		: inside		      ? QColor(Style::getAttribute(json::theme::content_default))
-					      : QColor(0x6E6E6F);
+		: inside		      ? Style::getColor(json::theme::content_default)
+					      : Style::getColor(json::theme::content_silent);
 	QPalette palette = m_scaleItem->palette();
 	palette.setBrush(QPalette::WindowText, labelColor);
 	palette.setBrush(QPalette::Text, labelColor);

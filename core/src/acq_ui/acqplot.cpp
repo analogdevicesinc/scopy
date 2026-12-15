@@ -144,7 +144,7 @@ public:
 		}
 
 		QFont f = QApplication::font();
-		f.setPixelSize(10);
+		f.setPixelSize(Style::getDimension(json::global::font_size_0_5));
 		p->setFont(f);
 		const QFontMetrics fm(f);
 		for(int i = 0; i + 1 < edges.size(); ++i) {

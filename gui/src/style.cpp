@@ -34,6 +34,8 @@
 #include <QDirIterator>
 #include <QFontDatabase>
 #include <QLoggingCategory>
+#include <algorithm>
+#include <cmath>
 
 #include <common/scopyconfig.h>
 
@@ -312,6 +314,24 @@ void Style::setBackgroundColor(QWidget *widget, QString color, bool extend_to_ch
 }
 
 QColor Style::getColor(const char *key) { return QColor(getAttribute(key)); }
+
+qreal Style::getContrastRatio(const QColor &a, const QColor &b)
+{
+	auto lum = [](const QColor &c) {
+		auto lin = [](qreal v) { return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+		return 0.2126 * lin(c.redF()) + 0.7152 * lin(c.greenF()) + 0.0722 * lin(c.blueF());
+	};
+	const qreal la = lum(a);
+	const qreal lb = lum(b);
+	return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+
+QColor Style::getContrastColor(const QColor &fill)
+{
+	const QColor text = getColor(json::theme::content_default);
+	const QColor bg = getColor(json::theme::background_plot);
+	return getContrastRatio(fill, text) >= getContrastRatio(fill, bg) ? text : bg;
+}
 
 int Style::getDimension(const char *key)
 {

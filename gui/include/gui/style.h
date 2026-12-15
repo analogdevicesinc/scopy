@@ -64,6 +64,8 @@ public:
 	// get color from json file using the keys in style_attributes.h as QColor
 	// value needs to be a color code
 	static QColor getColor(const char *key);
+	static qreal getContrastRatio(const QColor &a, const QColor &b);
+	static QColor getContrastColor(const QColor &fill);
 
 	// get dimension from json file using the keys in style_attributes.h as int
 	// value needs to be an intiger

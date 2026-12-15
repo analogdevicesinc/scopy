@@ -20,6 +20,7 @@
  */
 
 #include "plotbuttonmanager.h"
+#include <style.h>
 
 PlotButtonManager::PlotButtonManager(QWidget *parent)
 	: QWidget(parent)
@@ -36,7 +37,8 @@ PlotButtonManager::PlotButtonManager(QWidget *parent)
 	m_collapseBtn->setCheckable(true);
 	m_collapseBtn->setChecked(true);
 	m_collapseBtn->setFixedSize(4, 16);
-	m_collapseBtn->setStyleSheet("background-color: #AAAAAAAA");
+	scopy::Style::setBackgroundColor(m_collapseBtn,
+					 scopy::Style::getColorTransparent(json::theme::content_silent, 33));
 
 	m_lay->addWidget(m_collapseBtn);
 	m_lay->addWidget(m_collapsableContainer);

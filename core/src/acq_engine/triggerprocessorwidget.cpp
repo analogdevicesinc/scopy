@@ -21,6 +21,8 @@
 
 #include "triggerprocessorwidget.h"
 
+#include <gui/style.h>
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QFormLayout>
@@ -301,22 +303,19 @@ void TriggerProcessorWidget::setAcquisitionRunning(bool running)
 void TriggerProcessorWidget::setStatusIdle()
 {
 	m_statusLabel->setText(QStringLiteral("idle"));
-	m_statusLabel->setStyleSheet(
-		QStringLiteral("QLabel { background:#333; color:#aaa; padding:2px; border-radius:2px; }"));
+	Style::setStyle(m_statusLabel, style::properties::label::statusLabel, true);
 }
 
 void TriggerProcessorWidget::setStatusWaiting()
 {
 	m_statusLabel->setText(QStringLiteral("waiting"));
-	m_statusLabel->setStyleSheet(
-		QStringLiteral("QLabel { background:#5a4a10; color:#ffd94a; padding:2px; border-radius:2px; }"));
+	Style::setStyle(m_statusLabel, style::properties::label::statusLabel, "warning");
 }
 
 void TriggerProcessorWidget::setStatusTriggered()
 {
 	m_statusLabel->setText(QStringLiteral("triggered"));
-	m_statusLabel->setStyleSheet(
-		QStringLiteral("QLabel { background:#1e5a1e; color:#a8e6a1; padding:2px; border-radius:2px; }"));
+	Style::setStyle(m_statusLabel, style::properties::label::statusLabel, "success");
 }
 
 } // namespace acq

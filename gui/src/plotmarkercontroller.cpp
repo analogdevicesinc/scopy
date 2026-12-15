@@ -21,6 +21,7 @@
 
 #include "plotmarkercontroller.h"
 #include <plotcomponent.h>
+#include <style.h>
 #include <qwt_text.h>
 #include <QScrollBar>
 
@@ -76,8 +77,9 @@ void PlotMarkerController::rebuildMarkers()
 	const int count = m_markerType == MC_IMAGE ? 3 : m_nrOfMarkers;
 	for(int i = 0; i < count; i++) {
 		QwtPlotMarker *marker = new QwtPlotMarker();
-		marker->setSymbol(new QwtSymbol(QwtSymbol::Ellipse, QColor(237, 28, 36),
-						QPen(QColor(255, 255, 255, 140), 2, Qt::SolidLine), QSize(5, 5)));
+		marker->setSymbol(new QwtSymbol(QwtSymbol::Ellipse, Style::getColor(json::theme::content_error),
+						QPen(Style::getColor(json::theme::background_plot), 2, Qt::SolidLine),
+						QSize(5, 5)));
 		marker->setXAxis(m_xAxis);
 		marker->setYAxis(m_yAxis);
 		marker->attach(m_plot);

@@ -156,7 +156,7 @@ QWidget *DecoderEditor::buildStageWidget(int stageIndex, const DecoderInfo &info
 
 		auto *desc = new QLabel(info.description, box);
 		desc->setWordWrap(true);
-		desc->setStyleSheet("color:#888");
+		Style::setStyle(desc, style::properties::label::subtle);
 		row->addWidget(desc, 1);
 
 		if(!info.documentation.isEmpty()) {
@@ -699,7 +699,7 @@ DecoderPanel::DecoderPanel(DecoderManager *mgr, scopy::acq::DataStore *store, ID
 		auto *hint =
 			new QLabel("No decoder backend available. Check that it is installed and configured.", content);
 		hint->setWordWrap(true);
-		hint->setStyleSheet("color:#c88");
+		Style::setStyle(hint, style::properties::label::warning);
 		contentLay->insertWidget(1, hint);
 		addBtn->setEnabled(false);
 		addStackedBtn->setEnabled(false);
@@ -763,7 +763,7 @@ void DecoderPanel::openPicker(const QString &title, std::function<bool(const QSt
 	}
 	if(shown == 0) {
 		auto *placeholder = new QLabel(QStringLiteral("No compatible decoder available."), box);
-		placeholder->setStyleSheet("color:#c88");
+		Style::setStyle(placeholder, style::properties::label::warning);
 		lay->addWidget(placeholder);
 	}
 	lay->addWidget(list, 1);

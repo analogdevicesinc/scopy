@@ -21,6 +21,7 @@
 
 #include "plotcursors.h"
 #include "plotaxis.h"
+#include "style.h"
 
 using namespace scopy;
 
@@ -48,10 +49,12 @@ void PlotCursors::initUI()
 
 	plotMarker1 = new QwtPlotMarker();
 	plotMarker2 = new QwtPlotMarker();
-	plotMarker1->setSymbol(new QwtSymbol(QwtSymbol::Ellipse, QColor(237, 28, 36),
-					     QPen(QColor(255, 255, 255, 140), 2, Qt::SolidLine), QSize(5, 5)));
-	plotMarker2->setSymbol(new QwtSymbol(QwtSymbol::Ellipse, QColor(237, 28, 36),
-					     QPen(QColor(255, 255, 255, 140), 2, Qt::SolidLine), QSize(5, 5)));
+	plotMarker1->setSymbol(new QwtSymbol(QwtSymbol::Ellipse, Style::getColor(json::theme::content_error),
+					     QPen(Style::getColor(json::theme::background_plot), 2, Qt::SolidLine),
+					     QSize(5, 5)));
+	plotMarker2->setSymbol(new QwtSymbol(QwtSymbol::Ellipse, Style::getColor(json::theme::content_error),
+					     QPen(Style::getColor(json::theme::background_plot), 2, Qt::SolidLine),
+					     QSize(5, 5)));
 }
 
 void PlotCursors::connectSignals()

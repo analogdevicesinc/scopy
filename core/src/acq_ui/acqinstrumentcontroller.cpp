@@ -43,6 +43,7 @@
 #include <core/decoder/sigrokclibackendfactory.h>
 #include <core/decoder/sigrokclicatalog.h>
 #include <gui/instrumenttemplate.h>
+#include <gui/style.h>
 #include <gui/widgets/genalyzerpanel.h>
 #include <gui/widgets/menucombo.h>
 #include <gui/widgets/menuspinbox.h>
@@ -84,8 +85,6 @@ const QString kFFTChannelId = QStringLiteral("spectrum");
 
 // addChannelGroup() returns the existing group for a repeat title.
 const QString kProcessorsGroup = QStringLiteral("Processors");
-
-const QColor kAnalysisPanelColor(0x4a, 0xb8, 0xff);
 
 } // namespace
 
@@ -360,7 +359,8 @@ void AcqInstrumentController::setupAnalysisPanel()
 	connect(
 		m_fftProc, &scopy::acq::GenalyzerFFTProcessor::analysisReady, panel,
 		[panel, channelName](const scopy::acq::GenalyzerResultsSnapshot &snap) {
-			panel->setResults(channelName, kAnalysisPanelColor, snap.keys, snap.values);
+			panel->setResults(channelName, Style::getColor(json::theme::interactive_primary_idle),
+					  snap.keys, snap.values);
 		},
 		Qt::QueuedConnection);
 

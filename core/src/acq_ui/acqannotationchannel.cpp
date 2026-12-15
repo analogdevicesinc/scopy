@@ -294,7 +294,8 @@ void AcqAnnotationChannel::showPendingTooltip()
 	if(!tip.isEmpty()) {
 		tip += QStringLiteral("<br/>");
 	}
-	tip += QStringLiteral("<span style=\"color:gray;\">%1 · %2</span>").arg(name().toHtmlEscaped(), range);
+	tip += QStringLiteral("<span style=\"color:%1;\">%2 · %3</span>")
+		       .arg(Style::getColor(json::theme::content_silent).name(), name().toHtmlEscaped(), range);
 
 	if(tip == m_lastTip) {
 		return;

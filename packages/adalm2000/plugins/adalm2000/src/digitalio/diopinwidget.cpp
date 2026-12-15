@@ -51,8 +51,11 @@ QString ledStyle(bool high, bool shorted)
 	} else if(high) {
 		fill = Style::getColor(json::global::led_success).name();
 	}
-	return QStringLiteral("QFrame { border: 1px solid %1; border-radius: 4px; background-color: %2; }")
-		.arg(border.name(), fill);
+	return QStringLiteral("QFrame { border: %1px solid %2; border-radius: %3px; background-color: %4; }")
+		.arg(Style::getDimension(json::global::border_width_interactive))
+		.arg(border.name())
+		.arg(Style::getDimension(json::global::radius_1))
+		.arg(fill);
 }
 
 } // namespace

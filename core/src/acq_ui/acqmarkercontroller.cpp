@@ -29,6 +29,7 @@
 #include <gui/plotaxishandle.h>
 #include <gui/plotchannel.h>
 #include <gui/plotwidget.h>
+#include <gui/style.h>
 
 #include <QwtPlot>
 #include <QwtPlotCurve>
@@ -80,7 +81,7 @@ QVector<QPointF> AcqMarkerController::samples() const
 
 void AcqMarkerController::attachMarkersToPlot()
 {
-	const QColor color = m_curve ? m_curve->color() : QColor(Qt::white);
+	const QColor color = m_curve ? m_curve->color() : Style::getColor(json::theme::content_default);
 	for(const MarkerInfo &m : std::as_const(m_markerInfo)) {
 		m.marker->setValue(m.peak.x, m.peak.y);
 		QwtText lbl(m.name);

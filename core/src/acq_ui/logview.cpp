@@ -116,7 +116,7 @@ QString LogView::format(const Entry &e) const
 		tag = "WARN";
 		break;
 	default:
-		colorKey = json::theme::content_subtle;
+		colorKey = json::theme::content_default;
 		tag = "INFO";
 		break;
 	}

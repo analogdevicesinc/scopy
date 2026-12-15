@@ -12,6 +12,13 @@
     color: &led_success&;
 }
 
+*[&&property&&="warning"] {
+    border: &border_width_interactive& solid &content_busy&;
+    border-radius: &radius_1&;
+    background-color: transparent;
+    color: &content_busy&;
+}
+
 *[&&property&&="error"] {
     border: &border_width_interactive& solid &led_error&;
     border-radius: &radius_1&;

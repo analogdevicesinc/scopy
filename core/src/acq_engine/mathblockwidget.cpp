@@ -23,6 +23,8 @@
 
 #include "mathprocessor.h"
 
+#include <gui/style.h>
+
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -46,10 +48,10 @@ QLayout *buildFormulaRow(QWidget *self, FormulaEvaluator *evaluator)
 	auto updateStatus = [status, evaluator]() {
 		if(evaluator->isValid()) {
 			status->setText("\u2713");
-			status->setStyleSheet("color: green;");
+			Style::setStyle(status, style::properties::label::statusLabel, "success");
 		} else {
 			status->setText("\u2717");
-			status->setStyleSheet("color: red;");
+			Style::setStyle(status, style::properties::label::statusLabel, "error");
 		}
 	};
 	updateStatus();

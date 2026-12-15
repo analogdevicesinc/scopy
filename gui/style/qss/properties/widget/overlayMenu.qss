@@ -1,4 +1,4 @@
 QWidget[&&property&&=true] {
 	background-color: &background_primary&;
-	border-radius: 4px;
+	border-radius: &radius_1&;
 }

@@ -3,7 +3,7 @@ QLabel[&&property&&=true] {
 	font-size: &font_size_0_5&;
 }
 QLabel[&&property&&=true]:disabled {
-	color: grey;
+	color: &content_silent&;
 }
 QLabel[&&property&&="selected"] {
 	color: &content_inverse&;

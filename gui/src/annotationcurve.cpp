@@ -384,7 +384,7 @@ void AnnotationCurve::drawAnnotation(QPainter *painter, const AnnotationSpan &an
 		if(!ann.text.isEmpty()) {
 			const QFontMetrics fm = painter->fontMetrics();
 			const QRectF textRect(startPx + r + 2.0, topPx, fm.horizontalAdvance(ann.text) + 4.0, heightPx);
-			painter->setPen(Style::getColor(json::theme::content_inverse));
+			painter->setPen(Style::getColor(json::theme::content_default));
 			painter->drawText(textRect, Qt::AlignCenter, ann.text);
 		}
 		painter->restore();
@@ -403,7 +403,7 @@ void AnnotationCurve::drawAnnotation(QPainter *painter, const AnnotationSpan &an
 		if(innerW >= fm.horizontalAdvance(QStringLiteral("X"))) {
 			const QString shown = elideText(ann.text, innerW, fm);
 			if(!shown.isEmpty()) {
-				painter->setPen(Style::getColor(json::theme::content_inverse));
+				painter->setPen(Style::getContrastColor(color));
 				painter->drawText(rect, Qt::AlignCenter, shown);
 			}
 		}
