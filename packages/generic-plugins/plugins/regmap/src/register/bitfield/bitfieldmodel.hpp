@@ -27,6 +27,9 @@
 #include <QMap>
 #include <QObject>
 
+#include <cstdint>
+#include <optional>
+
 namespace scopy::regmap {
 class BitFieldModel : public QObject
 {
@@ -34,14 +37,15 @@ class BitFieldModel : public QObject
 public:
 	BitFieldModel(QString name, int width, int regOffset, QString description, QObject *parent = nullptr);
 
-	BitFieldModel(QString name, QString access, int defaultValue, QString description, QString visibility,
-		      int width, QString notes, int bitOffset, int regOffset, int sliceWidth,
+	BitFieldModel(QString name, QString access, std::optional<uint32_t> defaultValue, QString description,
+		      QString visibility, int width, QString notes, int bitOffset, int regOffset, int sliceWidth,
 		      QVector<BitFieldOption *> *options, QObject *parent = nullptr);
 	~BitFieldModel();
 
 	QString getName() const;
 	QString getAccess() const;
-	int getDefaultValue() const;
+	// nullopt when the template gives no default
+	std::optional<uint32_t> getDefaultValue() const;
 	QString getDescription() const;
 	QString getVisibility() const;
 	int getWidth() const;
@@ -54,7 +58,7 @@ public:
 private:
 	QString name;
 	QString access;
-	int defaultValue;
+	std::optional<uint32_t> defaultValue;
 	QString description;
 	QString visibility;
 	int width;

@@ -39,11 +39,21 @@ public:
 	QString id() const override;
 	QStringList fileSuffixes() const override;
 	bool parse(const QString &path, RegisterMapTemplate *registerMapTemplate) override;
+	// "0x1F" is hex, "31" is decimal
+	std::optional<uint32_t> toNumber(const QString &text) const override;
 
 private:
 	RegisterModel *parseRegister(const QDomElement &reg, RegisterMapTemplate *registerMapTemplate);
 	QVector<BitFieldModel *> *parseBitFields(const QDomElement &reg);
 	BitFieldModel *parseBitField(const QDomElement &bitField);
+	// a default or option value of a bitfield: nullopt, with a warning, if it isn't a number or doesn't fit the
+	// bitfield; an empty text is no value and no warning
+	std::optional<uint32_t> fieldValue(const QString &text, int width, const QString &field,
+					   const QString &what) const;
+
+	// where the value being parsed is, for the warnings
+	QString m_path;
+	QString m_register;
 };
 } // namespace scopy::regmap
 #endif // XMLTEMPLATEPARSER_HPP

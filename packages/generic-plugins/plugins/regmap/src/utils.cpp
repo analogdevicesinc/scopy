@@ -43,6 +43,11 @@ QString Utils::convertToHexa(uint32_t value, int size)
 	return QStringLiteral("0x%1").arg(value, (size / 4), 16, QLatin1Char('0'));
 }
 
+QString Utils::defaultValueText(std::optional<uint32_t> value, int size)
+{
+	return value ? convertToHexa(*value, size) : QStringLiteral("N/A");
+}
+
 uint32_t Utils::convertQStringToUint32(QString value)
 {
 	bool ok;

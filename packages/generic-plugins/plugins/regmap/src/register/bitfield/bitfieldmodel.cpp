@@ -36,8 +36,8 @@ BitFieldModel::BitFieldModel(QString name, int width, int regOffset, QString des
 
 	defaultValue = 0;
 }
-BitFieldModel::BitFieldModel(QString name, QString access, int defaultValue, QString description, QString visibility,
-			     int width, QString notes, int bitOffset, int regOffset, int sliceWidth,
+BitFieldModel::BitFieldModel(QString name, QString access, std::optional<uint32_t> defaultValue, QString description,
+			     QString visibility, int width, QString notes, int bitOffset, int regOffset, int sliceWidth,
 			     QVector<BitFieldOption *> *options, QObject *parent)
 	: name(name)
 	, access(access)
@@ -64,7 +64,7 @@ QString BitFieldModel::getName() const { return name; }
 
 QString BitFieldModel::getAccess() const { return access; }
 
-int BitFieldModel::getDefaultValue() const { return defaultValue; }
+std::optional<uint32_t> BitFieldModel::getDefaultValue() const { return defaultValue; }
 
 QString BitFieldModel::getDescription() const { return description; }
 

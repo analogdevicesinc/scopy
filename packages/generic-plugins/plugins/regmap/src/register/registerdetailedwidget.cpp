@@ -108,7 +108,8 @@ RegisterDetailedWidget::RegisterDetailedWidget(RegisterModel *regModel, bool rea
 	// add spacers to keep the shape of the detailed bitfileds when the number of bitfields didn't fill a row
 	if(row == 1) {
 		while(col <= (Utils::getBitsPerRowDetailed() - 1)) {
-			BitFieldDetailedWidget *aux = new BitFieldDetailedWidget("", "", 0, "", 1, "", 0, nullptr);
+			BitFieldDetailedWidget *aux =
+				new BitFieldDetailedWidget("", "", std::nullopt, "", 1, "", 0, nullptr);
 			aux->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 			aux->sizePolicy().setRetainSizeWhenHidden(true);
 			aux->hide();

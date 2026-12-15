@@ -25,6 +25,8 @@
 #include <QObject>
 #include <pkg-manager/pkgmanager.h>
 
+#include <optional>
+
 class QDir;
 class QPushButton;
 class QLayout;
@@ -38,6 +40,8 @@ public:
 	explicit Utils(QObject *parent = nullptr);
 
 	static QString convertToHexa(uint32_t value, int size);
+	// a bitfield default as hex, or "N/A" when the template gives none
+	static QString defaultValueText(std::optional<uint32_t> value, int size);
 	static uint32_t convertQStringToUint32(QString value);
 	static uint32_t getBitMask(int offset, int width);
 	static void removeLayoutMargins(QLayout *layout);
