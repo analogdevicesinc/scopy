@@ -59,6 +59,7 @@ protected:
 
 	void onEnabledChanged(bool en) override;
 	void onColorChanged(const QColor &c) override;
+	void onNameChanged(const QString &n) override;
 	void onXTransformChanged() override;
 
 	bool wantsPooledYAxis() const override { return false; }

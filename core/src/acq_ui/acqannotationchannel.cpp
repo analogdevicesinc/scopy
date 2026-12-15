@@ -53,7 +53,7 @@ AcqAnnotationChannel::AcqAnnotationChannel(const Args &args)
 	m_hoverTimer.setInterval(250);
 	connect(&m_hoverTimer, &QTimer::timeout, this, &AcqAnnotationChannel::showPendingTooltip);
 
-	setColor(Style::getColor(json::theme::content_silent));
+	setColor(Style::getColor(json::theme::content_default));
 }
 
 AcqAnnotationChannel::~AcqAnnotationChannel() { detach(); }
@@ -78,8 +78,9 @@ void AcqAnnotationChannel::attachTo(AcqPlot *plot)
 
 	m_handle = new PlotAxisHandle(m_plot.data(), digAxis);
 	m_handle->handle()->setBarVisibility(BarVisibility::ON_HOVER);
-	m_handle->handle()->setColor(color().isValid() ? color() : Style::getColor(json::theme::content_silent));
+	m_handle->handle()->setColor(color().isValid() ? color() : Style::getColor(json::theme::content_default));
 	m_handle->handle()->setHandlePos(HandlePos::NORTH_OR_WEST);
+	m_handle->handle()->setName(name());
 	m_plot->addPlotAxisHandle(m_handle);
 
 	m_handle->handle()->setVisible(true);
@@ -220,6 +221,13 @@ void AcqAnnotationChannel::onColorChanged(const QColor &c)
 	}
 	if(!m_handle.isNull() && m_handle->handle()) {
 		m_handle->handle()->setColor(c);
+	}
+}
+
+void AcqAnnotationChannel::onNameChanged(const QString &n)
+{
+	if(!m_handle.isNull() && m_handle->handle()) {
+		m_handle->handle()->setName(n);
 	}
 }
 

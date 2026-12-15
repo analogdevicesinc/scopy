@@ -63,7 +63,6 @@ AnnotationCurve::AnnotationCurve(const QString &title, PlotAxis *xAxis, PlotAxis
 	, m_xAxis(xAxis)
 	, m_yAxis(yAxis)
 	, m_handle(handle)
-	, m_title(title)
 {
 	setItemAttribute(QwtPlotItem::AutoScale, false);
 	setItemAttribute(QwtPlotItem::Legend, false);
@@ -148,7 +147,10 @@ double AnnotationCurve::sampleToX(quint64 sample, const QwtScaleMap &xMap) const
 	return m_xOffset + static_cast<double>(sample) * m_xScale;
 }
 
-double AnnotationCurve::labelInset() const { return m_handle ? HANDLE_CLEAR_PX : kLabelHPadPx; }
+double AnnotationCurve::bandTopPx(const QwtScaleMap &yMap) const
+{
+	return m_handle ? yMap.transform(m_handle->getPosition()) + kMaxRowHeightPx / 2.0 : yMap.transform(yMap.s2());
+}
 
 QColor AnnotationCurve::colorFor(const QString &klass) const
 {
@@ -193,29 +195,13 @@ void AnnotationCurve::draw(QPainter *painter, const QwtScaleMap &xMap, const Qwt
 			   const QRectF &canvasRect) const
 {
 	const int nRows = std::max(1, (int)m_rows.size());
-	const double bandTopScale = m_handle ? m_handle->getPosition() : yMap.s2();
-	const double bandTopPx = yMap.transform(bandTopScale);
+	const double bandTopPx = this->bandTopPx(yMap);
 	const double bandHeightPx = nRows * kMaxRowHeightPx;
 	const double bandBottomPx = bandTopPx + bandHeightPx;
 
 	painter->save();
 	painter->setClipRect(canvasRect);
 	painter->setFont(QApplication::font());
-
-	if(!m_title.isEmpty()) {
-		QFont titleFont = QApplication::font();
-		titleFont.setBold(true);
-		painter->save();
-		painter->setFont(titleFont);
-		const QFontMetrics tfm = painter->fontMetrics();
-		const double titleH = tfm.height() + 4.0;
-		const double titleLeft = labelInset();
-		const QRectF titleRect(canvasRect.left() + titleLeft, bandTopPx - titleH,
-				       canvasRect.width() - titleLeft - kLabelHPadPx, titleH);
-		painter->setPen(Style::getColor(json::theme::content_default));
-		painter->drawText(titleRect, Qt::AlignLeft | Qt::AlignVCenter, m_title);
-		painter->restore();
-	}
 
 	if(m_rows.isEmpty() || bandHeightPx <= 0) {
 		painter->restore();
@@ -245,7 +231,7 @@ void AnnotationCurve::draw(QPainter *painter, const QwtScaleMap &xMap, const Qwt
 		const double rowCenterPx = bandTopPx + rowHeightPx * (r + 0.5);
 		const double topPx = rowCenterPx - rowHeightPx / 2.0;
 		const double bottomPx = rowCenterPx + rowHeightPx / 2.0;
-		drawRowLabel(painter, canvasRect.left(), topPx, bottomPx, maxTextW, labelInset(),
+		drawRowLabel(painter, canvasRect.left(), topPx, bottomPx, maxTextW, kLabelHPadPx,
 			     Style::getColor(json::theme::background_primary), klass);
 	}
 
@@ -261,8 +247,7 @@ std::optional<AnnotationSpan> AnnotationCurve::hitTest(const QPointF &canvasPos,
 		return std::nullopt;
 
 	const int nRows = m_rows.size();
-	const double bandTopScale = m_handle ? m_handle->getPosition() : yMap.s2();
-	const double bandTopPx = yMap.transform(bandTopScale);
+	const double bandTopPx = this->bandTopPx(yMap);
 	const double bandHeightPx = nRows * kMaxRowHeightPx;
 	const double bandBottomPx = bandTopPx + bandHeightPx;
 	if(bandHeightPx <= 0)

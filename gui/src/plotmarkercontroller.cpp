@@ -111,6 +111,12 @@ void PlotMarkerController::setManualMarkerFrequency(int idx, double freq)
 	m_markerInfo[idx].peak.x = freq;
 }
 
+QString PlotMarkerController::plotLabel(int i) const
+{
+	const bool onHandle = i < m_manualHandles.size() && !m_manualHandles[i]->handle()->isHidden();
+	return onHandle ? QString() : m_markerInfo[i].name;
+}
+
 void PlotMarkerController::setManualHandleVisible(bool b)
 {
 	m_handlesVisible = b;

@@ -116,6 +116,7 @@ protected:
 
 	// Where manual marker i starts: its previous position, else the i-th highest peak, else spread over the view
 	double manualMarkerStartX(int i);
+	QString plotLabel(int i) const;
 
 private:
 	void rebuildMarkers();

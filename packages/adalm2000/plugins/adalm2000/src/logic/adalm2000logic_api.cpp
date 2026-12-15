@@ -169,7 +169,7 @@ QList<int> Adalm2000Logic_API::trackPositions() const
 {
 	QList<int> out;
 	for(int pin = 0; pin < Controller::CHANNELS; ++pin) {
-		out.append(qRound(-m_tool->m_dio[pin]->handle()->getPosition()));
+		out.append(qRound(-m_tool->m_dio[pin]->handle()->getPosition() - m_tool->traceHeight(pin) / 2.0));
 	}
 	return out;
 }
@@ -177,7 +177,7 @@ QList<int> Adalm2000Logic_API::trackPositions() const
 void Adalm2000Logic_API::setTrackPositions(const QList<int> &px)
 {
 	for(int pin = 0; pin < Controller::CHANNELS && pin < px.size(); ++pin) {
-		m_tool->m_dio[pin]->handle()->setPositionSilent(-px[pin]);
+		m_tool->m_dio[pin]->handle()->setPositionSilent(-(px[pin] + m_tool->traceHeight(pin) / 2.0));
 	}
 	m_tool->applyTrackScroll();
 }

@@ -23,10 +23,35 @@
 #include "qcoreevent.h"
 #include "qpainter.h"
 #include <qwt_scale_div.h>
+#include <QIcon>
 #include <QMouseEvent>
+#include <QPainterPath>
+#include <algorithm>
 #include <style.h>
 
 using namespace scopy;
+
+static QString elidedName(const QFontMetrics &fm, const QString &name)
+{
+	return fm.elidedText(name, Qt::ElideRight, fm.horizontalAdvance(QLatin1Char('M')) * 6);
+}
+
+static QColor mix(const QColor &a, const QColor &b, qreal t)
+{
+	return QColor::fromRgbF(a.redF() * (1 - t) + b.redF() * t, a.greenF() * (1 - t) + b.greenF() * t,
+				a.blueF() * (1 - t) + b.blueF() * t);
+}
+
+static QColor solidFill(const QColor &color)
+{
+	const QColor toward = Style::getColor(json::theme::content_default);
+	const QColor text = Style::getColor(json::theme::background_plot);
+	QColor fill = color;
+	for(qreal t = 0.1; t <= 1.0 && Style::getContrastRatio(fill, text) < 4.5; t += 0.1) {
+		fill = mix(color, toward, t);
+	}
+	return fill;
+}
 
 AxisHandle::AxisHandle(QwtAxisId axisId, HandlePos handlePos, QwtPlot *plot)
 	: QWidget(plot->canvas())
@@ -35,8 +60,6 @@ AxisHandle::AxisHandle(QwtAxisId axisId, HandlePos handlePos, QwtPlot *plot)
 	, m_color(Style::getColor(json::theme::content_silent))
 	, m_handlePos(handlePos)
 	, m_pos(QPoint(0, 0))
-	, m_handleMargins(6)
-	, m_handlePadding(3)
 	, m_handleSize(17)
 	, m_isHovering(false)
 	, m_pressed(false)
@@ -54,6 +77,14 @@ uint AxisHandle::getLineWidth() { return m_pen.width(); }
 void AxisHandle::setLineWidth(int width) { m_pen.setWidth(width); }
 
 QColor AxisHandle::getColor() { return m_color; }
+
+void AxisHandle::setName(const QString &name)
+{
+	m_name = name;
+	update();
+}
+
+QString AxisHandle::getName() const { return m_name; }
 
 QwtAxisId AxisHandle::getAxisId() { return m_axisId; }
 
@@ -75,7 +106,7 @@ bool AxisHandle::barShown() const
 
 void AxisHandle::updateMask()
 {
-	QRegion region(getBigRect());
+	QRegion region(getTabRect(true));
 	if(barShown()) {
 		region += QRegion(getRectFromLine(getLine()));
 	}
@@ -106,8 +137,8 @@ void AxisHandle::setHandlePos(HandlePos pos)
 
 void AxisHandle::setHandle(HandleOrientation orientation)
 {
-	m_handle = QPixmap(":/gui/icons/handle_arrow.svg")
-			   .scaled(m_handleSize, m_handleSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+	m_handle = QIcon(":/gui/icons/handle_arrow.svg").pixmap(m_handleSize * 4, m_handleSize * 4);
+	m_handle.setDevicePixelRatio(1);
 
 	if(m_handlePos == HandlePos::NORTH_OR_WEST)
 		m_handle = m_handle.transformed(QTransform().scale(-1, -1));
@@ -156,62 +187,23 @@ void AxisHandle::setPos(int pos)
 	Q_EMIT pixelPosChanged(pos);
 }
 
-QRect AxisHandle::getBigRect()
+QRect AxisHandle::getTabRect(bool enlarged)
 {
-	QRect rect;
-	int rectWidth = m_handle.width() + m_handleMargins * 2;
-	int rectHeight = m_handle.height() + m_handleMargins * 2;
+	const QFontMetrics fm(font());
+	const int pad = Style::getDimension(json::global::radius_1);
+	const int grow = enlarged ? pad * 2 : 0;
+	const int h = fm.height() + (m_name.isEmpty() ? 2 : pad * 2) + grow;
+	const int w =
+		(m_name.isEmpty() ? fm.height() + 2 : fm.horizontalAdvance(elidedName(fm, m_name)) + pad * 3) + grow;
+	const bool nearEdge = m_handlePos == HandlePos::NORTH_OR_WEST;
 
 	if(m_axisId.isXAxis()) {
-		double x =
-			std::min(std::max(m_pos.x() - m_handleMargins - m_handle.width() / 2, 0), width() - rectWidth);
-		rect = QRect(x, m_pos.y() - m_handleMargins * 2, rectWidth, rectHeight);
-	} else {
-		double y = std::min(std::max(m_pos.y() - m_handleMargins - m_handle.height() / 2, 0),
-				    height() - rectHeight);
-		rect = QRect(m_pos.x() - m_handleMargins * 2, y, rectWidth, rectHeight);
+		const int x = std::clamp(m_pos.x() - w / 2, 0, std::max(0, width() - w));
+		return QRect(x, nearEdge ? 0 : height() - h, w, h);
 	}
-
-	if(m_handlePos == HandlePos::NORTH_OR_WEST) {
-		if(m_axisId.isXAxis()) {
-			int height = rect.height();
-			rect.setTop(0);
-			rect.setBottom(height);
-		} else {
-			int width = rect.width();
-			rect.setLeft(0);
-			rect.setWidth(width);
-		}
-	}
-	return rect;
+	const int y = std::clamp(m_pos.y() - h / 2, 0, std::max(0, height() - h));
+	return QRect(nearEdge ? 0 : width() - w, y, w, h);
 }
-
-QRect AxisHandle::getSmallRect()
-{
-	QRect rect;
-	if(m_axisId.isXAxis()) {
-		double x = std::min(std::max(m_pos.x() - m_handle.width() / 2, 0), width() - m_handle.width());
-		rect = QRect(x, m_pos.y() - m_handlePadding, m_handle.width(), m_handle.height());
-	} else {
-		double y = std::min(std::max(m_pos.y() - m_handle.height() / 2, 0), height() - m_handle.height());
-		rect = QRect(m_pos.x() - m_handlePadding, y, m_handle.width(), m_handle.height());
-	}
-
-	if(m_handlePos == HandlePos::NORTH_OR_WEST) {
-		if(m_axisId.isXAxis()) {
-			int height = rect.height();
-			rect.setTop(m_handlePadding);
-			rect.setBottom(height);
-		} else {
-			int width = rect.width();
-			rect.setLeft(m_handlePadding);
-			rect.setWidth(width);
-		}
-	}
-	return rect;
-}
-
-QRect AxisHandle::getRect() { return m_isHovering ? getBigRect() : getSmallRect(); }
 
 QLine AxisHandle::getLine()
 {
@@ -239,23 +231,19 @@ QRect AxisHandle::getRectFromLine(QLine line)
 
 void AxisHandle::updateHandleOrientation()
 {
-	double x = getBigRect().x();
-	double y = getBigRect().y();
-	int rectWidth = getBigRect().width();
-	int rectHeight = getBigRect().height();
-
+	const QRect tab = getTabRect(true);
 	if(m_axisId.isXAxis()) {
-		if(x == 0) {
+		if(tab.x() == 0) {
 			setHandle(HandleOrientation::TO_MIN);
-		} else if(x == width() - rectWidth) {
+		} else if(tab.x() == width() - tab.width()) {
 			setHandle(HandleOrientation::TO_MAX);
 		} else {
 			setHandle(HandleOrientation::TO_CENTER);
 		}
 	} else {
-		if(y == 0) {
+		if(tab.y() == 0) {
 			setHandle(HandleOrientation::TO_MIN);
-		} else if(y == height() - rectHeight) {
+		} else if(tab.y() == height() - tab.height()) {
 			setHandle(HandleOrientation::TO_MAX);
 		} else {
 			setHandle(HandleOrientation::TO_CENTER);
@@ -271,17 +259,74 @@ void AxisHandle::paintEvent(QPaintEvent *event)
 	p.setRenderHint(QPainter::Antialiasing);
 
 	if(barShown()) {
+		if(m_pressed) {
+			QPen solid(m_pen);
+			solid.setStyle(Qt::SolidLine);
+			p.setPen(solid);
+		}
 		p.drawLine(getLine());
 	}
 	updateMask();
 
-	QRect rect = getRect();
-	double rad = 50.;
-	p.setPen(QPen());
-	p.drawRoundedRect(rect, rad, rad, Qt::RelativeSize);
+	paintTab(p);
+}
+
+void AxisHandle::paintTab(QPainter &p)
+{
+	const QRectF rect = QRectF(getTabRect(m_isHovering)).adjusted(0.5, 0.5, -0.5, -0.5);
+	const qreal radius = Style::getDimension(json::global::radius_1);
+
+	QRectF edge = rect;
+	if(m_axisId.isXAxis()) {
+		m_handlePos == HandlePos::NORTH_OR_WEST ? edge.setBottom(rect.center().y())
+							: edge.setTop(rect.center().y());
+	} else {
+		m_handlePos == HandlePos::NORTH_OR_WEST ? edge.setRight(rect.center().x())
+							: edge.setLeft(rect.center().x());
+	}
+	QPainterPath shape;
+	shape.setFillRule(Qt::WindingFill);
+	shape.addRoundedRect(rect, radius, radius);
+	shape.addRect(edge);
+	shape = shape.simplified();
+
+	const QColor bg = Style::getColor(json::theme::background_plot);
+	QColor fill;
+	QColor text = bg;
+	if(m_pressed) {
+		fill = solidFill(QColor::fromHsvF(m_color.hsvHueF(), std::min(1.0, m_color.hsvSaturationF() * 1.3),
+						  m_color.valueF()));
+	} else if(m_isHovering) {
+		fill = solidFill(m_color);
+	} else {
+		fill = mix(bg, m_color, 0.2);
+		text = Style::getContrastRatio(m_color, bg) >= 4.5 ? m_color
+								   : Style::getColor(json::theme::content_default);
+	}
+
+	p.setPen(m_isHovering ? Qt::NoPen : QPen(m_color, 1));
+	p.setBrush(fill);
+	p.drawPath(shape);
+
+	if(!m_name.isEmpty()) {
+		p.setPen(text);
+		p.drawText(rect, Qt::AlignCenter, elidedName(QFontMetrics(font()), m_name));
+		return;
+	}
+
 	updateHandleOrientation();
-	p.drawPixmap(QPoint(rect.center().x() - m_handle.width() / 2, rect.center().y() - m_handle.height() / 2),
-		     m_handle);
+	QPixmap arrow(m_handle.size());
+	arrow.fill(Qt::transparent);
+	QPainter ap(&arrow);
+	ap.drawPixmap(0, 0, m_handle);
+	ap.setCompositionMode(QPainter::CompositionMode_SourceIn);
+	ap.fillRect(arrow.rect(), text);
+	ap.end();
+	const qreal side = rect.height() * 1.2;
+	QRectF target(0, 0, side, side);
+	target.moveCenter(rect.center());
+	p.setRenderHint(QPainter::SmoothPixmapTransform);
+	p.drawPixmap(target, arrow, arrow.rect());
 }
 
 void AxisHandle::onMouseMove(QPointF pos)
@@ -305,7 +350,7 @@ void AxisHandle::onMouseMove(QPointF pos)
 
 bool AxisHandle::onMouseButtonPress(QPointF pos)
 {
-	if(getBigRect().contains(pos.toPoint())) {
+	if(getTabRect(true).contains(pos.toPoint())) {
 		m_isHovering = true;
 		m_pressed = true;
 		const int at = m_axisId.isXAxis() ? pos.x() : pos.y();
@@ -317,6 +362,7 @@ bool AxisHandle::onMouseButtonPress(QPointF pos)
 			setPos(at);
 		}
 		setCursor(Qt::ClosedHandCursor);
+		update();
 		return true;
 	}
 	return false;
@@ -326,13 +372,14 @@ void AxisHandle::onMouseButtonRelease()
 {
 	if(m_isHovering) {
 		m_pressed = false;
+		update();
 	}
 	setCursor(Qt::OpenHandCursor);
 }
 
 bool AxisHandle::onEnter(QPointF pos)
 {
-	if(getBigRect().contains(pos.toPoint())) {
+	if(getTabRect(true).contains(pos.toPoint())) {
 		m_isHovering = true;
 		updateMask();
 		update();
@@ -350,19 +397,11 @@ void AxisHandle::onLeave()
 	setCursor(Qt::ArrowCursor);
 }
 
-void AxisHandle::onResize()
-{
-	setFixedSize(QSize(m_plot->canvas()->size()));
-	if(m_axisId.isXAxis()) {
-		m_pos.setY(m_plot->canvas()->height() - m_handle.height());
-	} else {
-		m_pos.setX(m_plot->canvas()->width() - m_handle.width());
-	}
-}
+void AxisHandle::onResize() { setFixedSize(QSize(m_plot->canvas()->size())); }
 
 void AxisHandle::onDoubleClick(QPointF pos)
 {
-	if(getBigRect().contains(pos.toPoint())) {
+	if(getTabRect(true).contains(pos.toPoint())) {
 		if(m_axisId.isXAxis()) {
 			setPos(m_plot->canvas()->width() / 2);
 		} else {

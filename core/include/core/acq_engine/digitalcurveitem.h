@@ -40,7 +40,7 @@ namespace acq {
 // Draws a single digital 0/1 waveform as a step curve at a fixed canvas-pixel
 // height (24 px by default, matching AnnotationCurve row height). The waveform's vertical
 // position is driven by a PlotAxisHandle whose scale-space position defines
-// the top edge in y-axis scale coordinates; the item then renders the band in
+// the band center in y-axis scale coordinates; the item then renders the band in
 // canvas pixels regardless of y-axis zoom.
 //
 // Sample x-values are treated as sample indices [0..sampleCount). If a
@@ -63,7 +63,6 @@ public:
 	void setXTransform(double offset, double scale);
 
 	void setColor(const QColor &c);
-	void setName(const QString &name);
 	QColor color() const { return m_color; }
 
 	void setHeight(double px);
@@ -80,7 +79,6 @@ private:
 	PlotAxis *m_yAxis;
 	QPointer<PlotAxisHandle> m_handle;
 
-	QString m_title;
 	QVector<quint8> m_samples;
 	quint64 m_sampleCount = 0;
 	double m_xOffset = 0.0;

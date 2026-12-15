@@ -53,7 +53,7 @@ struct SCOPY_GUI_EXPORT AnnotationSpan
 
 // Draws a set of decoder annotations on a QwtPlot as colored rounded-rect
 // blocks stacked into rows. One instance per decoder; the vertical band is
-// supplied externally: its top edge is a Y-axis scale value (so it follows
+// supplied externally: the handle marks the center of a header row above it (so it follows
 // zoom/pan of the main y-axis) and its height is a fixed pixel size.
 //
 // PulseView-style aggregation collapses annotations that would render into
@@ -61,8 +61,6 @@ struct SCOPY_GUI_EXPORT AnnotationSpan
 class SCOPY_GUI_EXPORT AnnotationCurve : public QwtPlotItem
 {
 public:
-	static constexpr double HANDLE_CLEAR_PX = 28.0;
-
 	AnnotationCurve(const QString &title, PlotAxis *xAxis, PlotAxis *yAxis, PlotAxisHandle *handle = nullptr);
 	~AnnotationCurve() override;
 
@@ -70,9 +68,6 @@ public:
 	// row order is preserved across updates (first-seen wins).
 	void setAnnotations(const QVector<AnnotationSpan> &anns);
 	void clear();
-
-	static void drawRowLabel(QPainter *painter, double leftPx, double topPx, double bottomPx, double textW,
-				 double inset, QColor fill, const QString &text);
 
 	// Optional per-class color override. Without an override, a stable
 	// HSL hash of the class string is used.
@@ -133,9 +128,10 @@ private:
 	PlotAxisHandle *m_handle;
 
 	double sampleToX(quint64 sample, const QwtScaleMap &xMap) const;
-	double labelInset() const;
+	static void drawRowLabel(QPainter *painter, double leftPx, double topPx, double bottomPx, double textW,
+				 double inset, QColor fill, const QString &text);
+	double bandTopPx(const QwtScaleMap &yMap) const;
 
-	QString m_title;
 	QVector<AnnotationSpan> m_anns;
 	QList<Row> m_rows;
 	QHash<QString, int> m_rowByClass;

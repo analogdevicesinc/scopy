@@ -70,6 +70,7 @@ void AcqDigitalChannel::attachTo(AcqPlot *plot)
 	m_handle->handle()->setBarVisibility(BarVisibility::ON_HOVER);
 	m_handle->handle()->setColor(color().isValid() ? color() : Style::getColor(json::theme::content_silent));
 	m_handle->handle()->setHandlePos(HandlePos::NORTH_OR_WEST);
+	m_handle->handle()->setName(name());
 	m_plot->addPlotAxisHandle(m_handle);
 
 	// AxisHandle parents itself to the canvas and filters its events: do not reparent, resize or
@@ -229,8 +230,8 @@ void AcqDigitalChannel::onColorChanged(const QColor &c)
 
 void AcqDigitalChannel::onNameChanged(const QString &n)
 {
-	if(m_item && !m_plot.isNull()) {
-		m_item->setName(n);
+	if(!m_handle.isNull() && m_handle->handle()) {
+		m_handle->handle()->setName(n);
 	}
 }
 

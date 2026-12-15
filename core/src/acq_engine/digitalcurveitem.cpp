@@ -21,14 +21,9 @@
 
 #include <core/acq_engine/digitalcurveitem.h>
 
-#include <gui/annotationcurve.h>
 #include <gui/plotaxis.h>
 #include <gui/plotaxishandle.h>
-#include <gui/style.h>
-#include <gui/style_attributes.h>
 
-#include <QApplication>
-#include <QFontMetrics>
 #include <QPainter>
 #include <QPen>
 
@@ -55,7 +50,6 @@ DigitalCurveItem::DigitalCurveItem(const QString &title, PlotAxis *xAxis, PlotAx
 	, m_xAxis(xAxis)
 	, m_yAxis(yAxis)
 	, m_handle(handle)
-	, m_title(title)
 	, m_color(0x4a, 0xb8, 0xff)
 	, m_heightPx(kRowHeightPx)
 {
@@ -100,15 +94,6 @@ void DigitalCurveItem::setXTransform(double offset, double scale)
 	itemChanged();
 }
 
-void DigitalCurveItem::setName(const QString &name)
-{
-	if(m_title == name)
-		return;
-	m_title = name;
-	setTitle(name);
-	itemChanged();
-}
-
 void DigitalCurveItem::setColor(const QColor &c)
 {
 	if(m_color == c)
@@ -139,22 +124,11 @@ void DigitalCurveItem::draw(QPainter *painter, const QwtScaleMap &xMap, const Qw
 	if(!m_handle)
 		return;
 
-	const double bandTopScale = m_handle->getPosition();
-	const double bandTopPx = yMap.transform(bandTopScale);
+	const double bandTopPx = yMap.transform(m_handle->getPosition()) - m_heightPx / 2.0;
 	const double bandBottomPx = bandTopPx + m_heightPx;
 
 	painter->save();
 	painter->setClipRect(canvasRect);
-	painter->setFont(QApplication::font());
-
-	// Label geometry (computed here but drawn LAST so the waveform stays
-	// underneath, matching AnnotationCurve which draws its row label on
-	// top of the annotations). Label is anchored to the LEFT edge of the
-	// canvas, its text past the handle, with a right-pointing ">" chevron.
-	const QFontMetrics fm = painter->fontMetrics();
-	const double labelH = std::min(m_heightPx, kRowHeightPx);
-	const double topPx = bandTopPx + (m_heightPx - labelH) / 2.0;
-	const double bottomPx = topPx + labelH;
 
 	// The 0-level sits near the bottom of the band, the 1-level near the
 	// top, with a small pixel inset so lines don't overlap adjacent rows.
@@ -226,10 +200,6 @@ void DigitalCurveItem::draw(QPainter *painter, const QwtScaleMap &xMap, const Qw
 			painter->setRenderHint(QPainter::Antialiasing, false);
 		}
 	}
-
-	// --- Row label (drawn on top of waveform) --------------------------
-	AnnotationCurve::drawRowLabel(painter, canvasRect.left(), topPx, bottomPx, fm.horizontalAdvance(m_title),
-				      AnnotationCurve::HANDLE_CLEAR_PX, m_color, m_title);
 
 	painter->restore();
 }

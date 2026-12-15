@@ -64,6 +64,9 @@ public:
 	void setColor(const QColor &color);
 	QColor getColor();
 
+	void setName(const QString &name);
+	QString getName() const;
+
 	void setAxis(QwtAxisId axis);
 	QwtAxisId getAxisId();
 
@@ -93,15 +96,14 @@ protected:
 	void paintEvent(QPaintEvent *event) override;
 	bool eventFilter(QObject *object, QEvent *event) override;
 
-	QRect getBigRect();
-	QRect getSmallRect();
-	QRect getRect();
+	QRect getTabRect(bool enlarged);
 	QLine getLine();
 	QRect getRectFromLine(QLine line);
 	void setHandle(HandleOrientation orientation = HandleOrientation::TO_CENTER);
 	void updateHandleOrientation();
 	bool barShown() const;
 	void updateMask();
+	void paintTab(QPainter &p);
 
 	void onMouseMove(QPointF pos);
 	bool onMouseButtonPress(QPointF pos);
@@ -116,11 +118,10 @@ private:
 	QPixmap m_handle;
 	QwtPlot *m_plot;
 	QColor m_color;
+	QString m_name;
 	QPen m_pen;
 	QPoint m_pos;
 	HandlePos m_handlePos;
-	int m_handleMargins;
-	int m_handlePadding;
 	int m_handleSize;
 	bool m_isHovering;
 	bool m_pressed;

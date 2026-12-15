@@ -42,6 +42,13 @@ void PlotCursors::initUI()
 	m_yCursors.second = new PlotAxisHandle(m_plot, m_plot->yAxis());
 	m_xCursors.first = new PlotAxisHandle(m_plot, m_plot->xAxis());
 	m_xCursors.second = new PlotAxisHandle(m_plot, m_plot->xAxis());
+	m_xCursors.first->handle()->setName(QStringLiteral("X1"));
+	m_xCursors.second->handle()->setName(QStringLiteral("X2"));
+	m_yCursors.first->handle()->setName(QStringLiteral("Y1"));
+	m_yCursors.second->handle()->setName(QStringLiteral("Y2"));
+	for(PlotAxisHandle *h : {m_xCursors.first, m_xCursors.second, m_yCursors.first, m_yCursors.second}) {
+		h->handle()->setColor(Style::getColor(json::theme::content_subtle));
+	}
 	m_xCursors.first->setPosition(0);
 	m_xCursors.second->setPosition(0);
 	m_yCursors.first->setPosition(0);

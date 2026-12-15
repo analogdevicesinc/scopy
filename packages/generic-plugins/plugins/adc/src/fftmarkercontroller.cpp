@@ -43,11 +43,12 @@ void FFTMarkerController::init()
 
 void FFTMarkerController::attachMarkersToPlot()
 {
-	for(const auto &m : std::as_const(this->m_markerInfo)) {
+	for(int i = 0; i < m_markerInfo.size(); ++i) {
+		const MarkerInfo &m = m_markerInfo[i];
 		m.marker->setValue(m.peak.x, m.peak.y);
 
 		QwtText lbl;
-		lbl.setText(m.name);
+		lbl.setText(plotLabel(i));
 		lbl.setColor(m_ch->m_fftPlotCh->curve()->pen().color());
 		m.marker->setLabel(lbl);
 		m.marker->setLabelAlignment(Qt::AlignTop);
@@ -153,6 +154,8 @@ void FFTMarkerController::initManualMarkers()
 		this->m_markerInfo.append(mi);
 		PlotAxisHandle *handle =
 			new PlotAxisHandle(m_ch->plotComponent()->plot(0), m_ch->m_plotComponent->plot(0)->xAxis());
+		handle->handle()->setName(mi.name);
+		handle->handle()->setColor(m_ch->m_fftPlotCh->curve()->pen().color());
 		connect(handle, &PlotAxisHandle::scalePosChanged, this, [this, i](double v) {
 			m_markerInfo[i].peak.x = v;
 			computeMarkers();

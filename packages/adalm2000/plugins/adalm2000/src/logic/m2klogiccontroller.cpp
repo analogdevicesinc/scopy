@@ -329,7 +329,8 @@ void M2kLogicController::setupCenter()
 		m_dio[pin]->setKeyPresent(true);
 		m_dio[pin]->setTriggerHeadroom(false);
 		m_dio[pin]->xAxis()->setUnit(QStringLiteral("s"));
-		m_dio[pin]->handle()->setPositionSilent(-(tracksTop + pin * (m_dio[pin]->traceHeight() + kTrackGapPx)));
+		const int h = m_dio[pin]->traceHeight();
+		m_dio[pin]->handle()->setPositionSilent(-(tracksTop + pin * (h + kTrackGapPx) + h / 2.0));
 	}
 
 	PlotAxis *x = m_dio[0]->xAxis()->plotAxis();
@@ -839,9 +840,7 @@ void M2kLogicController::addDecode(const DataKey &key)
 	args.info = m_ui->engine()->streamInfo(key).value_or(scopy::acq::StreamInfo{});
 	args.info.kind = scopy::acq::ReprKind::Annotations;
 	args.uid = m_uid++;
-	QFont title = QApplication::font();
-	title.setBold(true);
-	const int top = contentBottomPx() + QFontMetrics(title).height() + 4;
+	const double center = contentBottomPx() + kDecodeRowPx / 2.0;
 	auto *ch = new scopy::adc::AcqAnnotationChannel(args);
 	ch->setName(args.info.label.isEmpty() ? key.channelId() : args.info.label);
 	m_plot->addChannelRef(ch);
@@ -849,7 +848,7 @@ void M2kLogicController::addDecode(const DataKey &key)
 	ch->reclaimDepth(m_plotWindow);
 	ch->setKeyPresent(true);
 	ch->xAxis()->setUnit(QStringLiteral("s"));
-	ch->handle()->setPositionSilent(-top);
+	ch->handle()->setPositionSilent(-center);
 	for(const scopy::decoder::DecoderInstance &d : decoders()->manager()->decoders()) {
 		if(d.outKeys.contains(key) && m_decoderRows.contains(d.uid)) {
 			ch->setEnabled(m_decoderRows[d.uid]->checkBox()->isChecked());
@@ -952,12 +951,15 @@ int M2kLogicController::contentBottomPx() const
 	int bottom = 0;
 	for(scopy::adc::AcqDigitalChannel *c : m_dio) {
 		if(c->isEnabled()) {
-			bottom = std::max(bottom, qRound(-c->handle()->getPosition()) + c->traceHeight() + kTrackGapPx);
+			bottom = std::max(bottom,
+					  qRound(-c->handle()->getPosition() + c->traceHeight() / 2.0) + kTrackGapPx);
 		}
 	}
 	for(scopy::adc::AcqAnnotationChannel *d : std::as_const(m_decodes)) {
 		const int rows = std::max(1, d->rowCount());
-		bottom = std::max(bottom, qRound(-d->handle()->getPosition()) + rows * kDecodeRowPx + kDecodeGapPx);
+		bottom = std::max(bottom,
+				  qRound(-d->handle()->getPosition() + kDecodeRowPx / 2.0) + rows * kDecodeRowPx +
+					  kDecodeGapPx);
 	}
 	return bottom;
 }
@@ -1025,9 +1027,9 @@ void M2kLogicController::setTraceHeight(int pin, int px)
 	if(delta == 0) {
 		return;
 	}
-	const double top = m_dio[pin]->handle()->getPosition();
-	auto shift = [top, delta](PlotAxisHandle *h) {
-		if(h->getPosition() < top) {
+	const double center = m_dio[pin]->handle()->getPosition();
+	auto shift = [center, delta](PlotAxisHandle *h) {
+		if(h->getPosition() < center) {
 			h->setPositionSilent(h->getPosition() - delta);
 		}
 	};
@@ -1037,6 +1039,7 @@ void M2kLogicController::setTraceHeight(int pin, int px)
 	for(scopy::adc::AcqAnnotationChannel *d : std::as_const(m_decodes)) {
 		shift(d->handle());
 	}
+	m_dio[pin]->handle()->setPositionSilent(center - delta / 2.0);
 	m_dio[pin]->setTraceHeight(px);
 	applyTrackScroll();
 }

@@ -82,9 +82,10 @@ QVector<QPointF> AcqMarkerController::samples() const
 void AcqMarkerController::attachMarkersToPlot()
 {
 	const QColor color = m_curve ? m_curve->color() : Style::getColor(json::theme::content_default);
-	for(const MarkerInfo &m : std::as_const(m_markerInfo)) {
+	for(int i = 0; i < m_markerInfo.size(); ++i) {
+		const MarkerInfo &m = m_markerInfo[i];
 		m.marker->setValue(m.peak.x, m.peak.y);
-		QwtText lbl(m.name);
+		QwtText lbl(plotLabel(i));
 		lbl.setColor(color);
 		m.marker->setLabel(lbl);
 		m.marker->setLabelAlignment(Qt::AlignTop);
@@ -237,6 +238,8 @@ void AcqMarkerController::initManualMarkers()
 			continue;
 		}
 		auto *handle = new PlotAxisHandle(plot, xAxis);
+		handle->handle()->setName(m_markerInfo.last().name);
+		handle->handle()->setColor(m_curve->color());
 		connect(handle, &PlotAxisHandle::scalePosChanged, this, [this, i](double v) {
 			if(i < m_markerInfo.size()) {
 				m_markerInfo[i].peak.x = v;
