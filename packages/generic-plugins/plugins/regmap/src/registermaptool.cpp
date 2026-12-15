@@ -30,18 +30,13 @@
 #include <registermapsettingsmenu.hpp>
 #include <registermaptemplate.hpp>
 #include <registermapvalues.hpp>
-#include <registermapvalues.hpp>
-#include <registermapvalues.hpp>
 #include <regmapstylehelper.hpp>
 #include <searchbarwidget.hpp>
 #include <style.h>
 #include <stylehelper.h>
 #include <toolbuttons.h>
 #include <tutorialbuilder.h>
-#include <xmlfilemanager.hpp>
 
-#include <readwrite/fileregisterreadstrategy.hpp>
-#include <readwrite/fileregisterwritestrategy.hpp>
 #include <style_properties.h>
 
 #include <pluginbase/preferences.h>
@@ -72,7 +67,9 @@ RegisterMapTool::RegisterMapTool(QWidget *parent)
 	connect(infoBtn, &InfoBtn::clicked, this, [this, infoBtn]() {
 		infoBtn->generateInfoPopup(this);
 		connect(infoBtn->getTutorialButton(), &QPushButton::clicked, this, [this]() {
-			if(searchBarWidget->isVisible()) {
+			// the full tutorial for a device with a template, the simple one (read/write only) otherwise
+			DeviceRegisterMap *active = deviceList->value(activeRegisterMap);
+			if(active && active->hasTemplate()) {
 				startTutorial();
 			} else {
 				startSimpleTutorial();
@@ -119,10 +116,16 @@ RegisterMapTool::RegisterMapTool(QWidget *parent)
 		->changeSize(0, 0, QSizePolicy::Fixed, QSizePolicy::Fixed);
 
 	QObject::connect(searchBarWidget, &SearchBarWidget::requestSearch, this, [this](QString searchParam) {
-		deviceList->value(registerDeviceList->currentText())->applyFilters(searchParam);
+		DeviceRegisterMap *regMap = deviceList->value(registerDeviceList->currentText());
+		if(regMap) {
+			regMap->applyFilters(searchParam);
+		}
 	});
 
 	initTutorialProperties();
+
+	// no register map yet: nothing to read or write until the first device is added
+	toggleReadWriteSettings(false);
 }
 
 RegisterMapTool::~RegisterMapTool() { delete deviceList; }
@@ -132,6 +135,13 @@ void RegisterMapTool::addDevice(QString devName, RegisterMapTemplate *registerMa
 {
 
 	DeviceRegisterMap *regMap = new DeviceRegisterMap(registerMapTemplate, registerMapValues, this);
+	// the register map owns its template and its values
+	if(registerMapTemplate) {
+		registerMapTemplate->setParent(regMap);
+	}
+	if(registerMapValues) {
+		registerMapValues->setParent(regMap);
+	}
 	deviceList->insert(devName, regMap);
 	tool->addWidgetToCentralContainerHelper(regMap);
 	deviceList->value(devName)->hide();
@@ -140,12 +150,74 @@ void RegisterMapTool::addDevice(QString devName, RegisterMapTemplate *registerMa
 
 	if(first) {
 		// the first regmap is set active
-		activeRegisterMap = devName;
 		first = false;
-		deviceList->value(devName)->show();
-		toggleSettingsMenu(devName, true);
-		toggleSearchBarEnabled(deviceList->value(devName)->hasTemplate());
+		showRegisterMap(devName);
 	}
+}
+
+bool RegisterMapTool::hasDevice(const QString &devName) const { return deviceList->contains(devName); }
+
+int RegisterMapTool::deviceCount() const { return deviceList->size(); }
+
+bool RegisterMapTool::removeDevice(const QString &devName)
+{
+	if(!deviceList->contains(devName)) {
+		return false;
+	}
+
+	const bool wasActive = (devName == activeRegisterMap);
+	if(wasActive) {
+		toggleSettingsMenu(devName, false);
+		activeRegisterMap = "";
+	}
+
+	DeviceRegisterMap *regMap = deviceList->take(devName);
+	regMap->hide();
+	regMap->deleteLater();
+
+	registerDeviceList->blockSignals(true);
+	registerDeviceList->removeItem(registerDeviceList->findText(devName));
+	registerDeviceList->blockSignals(false);
+
+	if(wasActive) {
+		if(registerDeviceList->count() > 0) {
+			showRegisterMap(registerDeviceList->currentText());
+		} else {
+			first = true;
+			toggleSearchBarEnabled(false);
+			toggleReadWriteSettings(false);
+		}
+	}
+	return true;
+}
+
+void RegisterMapTool::clear()
+{
+	const QStringList names = deviceList->keys();
+	for(const QString &name : names) {
+		removeDevice(name);
+	}
+	activeRegisterMap = "";
+	first = true;
+}
+
+void RegisterMapTool::showRegisterMap(const QString &registerName)
+{
+	activeRegisterMap = registerName;
+	deviceList->value(registerName)->show();
+	toggleSettingsMenu(registerName, true);
+	toggleSearchBarEnabled(deviceList->value(registerName)->hasTemplate());
+	toggleReadWriteSettings(deviceList->value(registerName)->hasReadWrite());
+}
+
+void RegisterMapTool::toggleReadWriteSettings(bool enabled)
+{
+	// every setting of the menu reads or writes: without read/write the gear stays in place, disabled
+	if(!enabled && settingsMenu->isChecked()) {
+		settingsMenu->setChecked(false);
+	}
+	settingsMenu->setEnabled(enabled);
+	settingsMenu->setToolTip(enabled ? QString() : "No read/write strategy is set");
 }
 
 void RegisterMapTool::toggleSettingsMenu(QString registerName, bool toggle)
@@ -153,21 +225,21 @@ void RegisterMapTool::toggleSettingsMenu(QString registerName, bool toggle)
 	if(toggle) {
 		QObject::connect(settings, &RegisterMapSettingsMenu::autoreadToggled, deviceList->value(registerName),
 				 &DeviceRegisterMap::toggleAutoread);
-		QObject::connect(settings, &RegisterMapSettingsMenu::requestRead, deviceList->value(registerName),
-				 &DeviceRegisterMap::requestRead);
+		QObject::connect(settings, &RegisterMapSettingsMenu::requestReadInterval,
+				 deviceList->value(registerName), &DeviceRegisterMap::requestReadInterval);
 		QObject::connect(settings, &RegisterMapSettingsMenu::requestRegisterDump,
 				 deviceList->value(registerName), &DeviceRegisterMap::requestRegisterDump);
-		QObject::connect(settings, &RegisterMapSettingsMenu::requestWrite, deviceList->value(registerName),
-				 &DeviceRegisterMap::requestWrite);
+		QObject::connect(settings, &RegisterMapSettingsMenu::requestWriteFromFile,
+				 deviceList->value(registerName), &DeviceRegisterMap::requestWriteFromFile);
 	} else {
 		QObject::disconnect(settings, &RegisterMapSettingsMenu::autoreadToggled,
 				    deviceList->value(registerName), &DeviceRegisterMap::toggleAutoread);
-		QObject::disconnect(settings, &RegisterMapSettingsMenu::requestRead, deviceList->value(registerName),
-				    &DeviceRegisterMap::requestRead);
+		QObject::disconnect(settings, &RegisterMapSettingsMenu::requestReadInterval,
+				    deviceList->value(registerName), &DeviceRegisterMap::requestReadInterval);
 		QObject::disconnect(settings, &RegisterMapSettingsMenu::requestRegisterDump,
 				    deviceList->value(registerName), &DeviceRegisterMap::requestRegisterDump);
-		QObject::disconnect(settings, &RegisterMapSettingsMenu::requestWrite, deviceList->value(registerName),
-				    &DeviceRegisterMap::requestWrite);
+		QObject::disconnect(settings, &RegisterMapSettingsMenu::requestWriteFromFile,
+				    deviceList->value(registerName), &DeviceRegisterMap::requestWriteFromFile);
 	}
 }
 
@@ -180,18 +252,31 @@ void RegisterMapTool::initTutorialProperties()
 
 void RegisterMapTool::startTutorial()
 {
-	settingsMenu->setChecked(true);
+	if(!deviceList->contains(activeRegisterMap)) {
+		return; // empty tool, nothing to show
+	}
+	// the chapters follow what the device has: no settings chapter without read/write
+	const bool hasReadWrite = deviceList->value(activeRegisterMap)->hasReadWrite();
 
 	QWidget *parent = Util::findContainingWindow(this);
 	gui::TutorialBuilder *registerMapTutorial =
-		new gui::TutorialBuilder(this, ":/registermap/tutorial_chapters.json", "registermap", parent);
+		new gui::TutorialBuilder(this, ":/registermap/tutorial_chapters.json",
+					 hasReadWrite ? "registermap" : "registermap_template_only", parent);
 
-	settingsTutorialFinish = connect(registerMapTutorial, &gui::TutorialBuilder::finished, settings,
-					 &RegisterMapSettingsMenu::startTutorial, Qt::UniqueConnection);
+	if(hasReadWrite) {
+		settingsMenu->setChecked(true);
+		settingsTutorialFinish = connect(registerMapTutorial, &gui::TutorialBuilder::finished, settings,
+						 &RegisterMapSettingsMenu::startTutorial, Qt::UniqueConnection);
 
-	controllerTutorial = connect(
-		settings, &RegisterMapSettingsMenu::tutorialDone, this,
-		[this]() { deviceList->value(activeRegisterMap)->startTutorial(); }, Qt::UniqueConnection);
+		controllerTutorial = connect(
+			settings, &RegisterMapSettingsMenu::tutorialDone, this,
+			[this]() { deviceList->value(activeRegisterMap)->startTutorial(); }, Qt::UniqueConnection);
+	} else {
+		// straight to the device's chapters (the table and the bitfields)
+		controllerTutorial = connect(
+			registerMapTutorial, &gui::TutorialBuilder::finished, this,
+			[this]() { deviceList->value(activeRegisterMap)->startTutorial(); }, Qt::UniqueConnection);
+	}
 
 	connect(deviceList->value(activeRegisterMap), &DeviceRegisterMap::tutorialFinished, this,
 		&RegisterMapTool::tutorialAborted);
@@ -207,6 +292,9 @@ void RegisterMapTool::startTutorial()
 
 void RegisterMapTool::startSimpleTutorial()
 {
+	if(!deviceList->contains(activeRegisterMap)) {
+		return; // empty tool, nothing to show
+	}
 	settingsMenu->setChecked(true);
 
 	QWidget *parent = Util::findContainingWindow(this);
@@ -239,14 +327,13 @@ void RegisterMapTool::tutorialAborted()
 
 void RegisterMapTool::updateActiveRegisterMap(QString registerName)
 {
+	if(!deviceList->contains(registerName)) {
+		return;
+	}
 	if(activeRegisterMap != "" && registerName != activeRegisterMap) {
 		deviceList->value(activeRegisterMap)->hide();
 		toggleSettingsMenu(activeRegisterMap, false);
-		deviceList->value(registerName)->show();
-		toggleSettingsMenu(registerName, true);
-		toggleSearchBarEnabled(deviceList->value(registerName)->hasTemplate());
-
-		activeRegisterMap = registerName;
+		showRegisterMap(registerName);
 	}
 }
 

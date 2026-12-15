@@ -27,6 +27,8 @@
 #include <QFrame>
 #include <smallOnOffSwitch.h>
 
+#include <optional>
+
 class QLabel;
 class QLineEdit;
 class QCheckBox;
@@ -42,15 +44,20 @@ class BitFieldDetailedWidget : public QFrame
 
 	Q_OBJECT
 public:
-	explicit BitFieldDetailedWidget(QString name, QString access, int defaultValue, QString description, int width,
-					QString notes, int regOffset, QVector<BitFieldOption *> *options,
-					QWidget *parent = nullptr);
+	// no default: nothing is selected or filled in until the first read
+	explicit BitFieldDetailedWidget(QString name, QString access, std::optional<uint32_t> defaultValue,
+					QString description, int width, QString notes, int regOffset,
+					QVector<BitFieldOption *> *options, QWidget *parent = nullptr);
 	~BitFieldDetailedWidget();
 
 	QString getToolTip() const;
 	void updateValue(QString newValue);
 	void registerValueUpdated(QString newValue);
+	// the latest read failed: no value read
+	void clearReadValue();
 	QString getValue();
+	// the value can be seen, not edited: the combo box, switch and line edit are disabled
+	void setReadOnly(bool readOnly);
 
 	int getWidth() const;
 

@@ -21,11 +21,11 @@
 
 #include "bitfieldoption.hpp"
 
-BitFieldOption::BitFieldOption(QString value, QString description)
+BitFieldOption::BitFieldOption(uint32_t value, QString description)
 	: value(value)
 	, description(description)
 {}
 
 QString BitFieldOption::getDescription() const { return description; }
 
-QString BitFieldOption::getValue() const { return value; }
+uint32_t BitFieldOption::getValue() const { return value; }

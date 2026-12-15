@@ -24,6 +24,7 @@
 
 #include "device.h"
 #include "pluginbase/plugin.h"
+#include "pluginbase/registermaptoolconfig.h"
 #include "scopy-core_export.h"
 
 #include <QCheckBox>
@@ -73,6 +74,13 @@ public:
 	QList<Plugin *> plugins() const;
 	DeviceImpl::DeviceState_t state() override;
 	Plugin *getPluginByName(const QString &pluginName);
+
+	// Asks every plugin of this device that implements IRegisterMapConfigProvider for the register map
+	// configuration. Each answer is tagged with the name of the plugin that gave it.
+	QList<RegisterMapToolConfig> requestRegisterMapConfiguration(const QVariantMap &query = {});
+	// Asks the register map of this device (the plugin that implements IRegisterMapTool) to pull its
+	// configuration again. False if there is none, or it isn't connected.
+	bool requestRegisterMapReconfigure();
 
 	component::Connection *connection() const;
 	// Compatible backends of the connection; empty for a connection-less device.

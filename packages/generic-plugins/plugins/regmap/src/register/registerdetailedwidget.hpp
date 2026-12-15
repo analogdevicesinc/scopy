@@ -34,9 +34,12 @@ class RegisterDetailedWidget : public QWidget
 {
 	Q_OBJECT
 public:
-	explicit RegisterDetailedWidget(RegisterModel *regModel, QWidget *parent = nullptr);
+	// readOnly: the bitfields are shown, not edited, and never change the register value
+	explicit RegisterDetailedWidget(RegisterModel *regModel, bool readOnly = false, QWidget *parent = nullptr);
 
 	void updateBitFieldsValue(uint32_t value);
+	// the latest read failed: no read value on any bitfield
+	void clearBitFieldsValue();
 	QString getBitFieldsValue();
 
 private:

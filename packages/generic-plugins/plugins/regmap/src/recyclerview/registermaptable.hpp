@@ -26,10 +26,12 @@
 
 #include <QMap>
 #include <QObject>
+#include <QPointer>
 
 namespace scopy::regmap {
 class RegisterModel;
 class RegisterSimpleWidget;
+class RegisterMapValues;
 class RecyclerView;
 
 class RegisterMapTable : public IRecyclerViewAdapter
@@ -42,8 +44,11 @@ public:
 	QWidget *getWidget();
 	void setFilters(QList<uint32_t> filters);
 	void valueUpdated(uint32_t address, uint32_t value);
+	void errorUpdated(uint32_t address, const QString &error);
 	void scrollTo(uint32_t index);
 	void setRegisterSelected(uint32_t address);
+	// rows show the latest stored value when they are created
+	void setValues(const RegisterMapValues *values);
 
 	// IRecyclerViewAdapter interface
 	void generateWidget(int index);
@@ -57,6 +62,7 @@ private:
 	QMap<uint32_t, RegisterModel *> *registerModels;
 	QMap<uint32_t, RegisterSimpleWidget *> *registersMap;
 	uint32_t selectedAddress;
+	QPointer<const RegisterMapValues> m_values;
 };
 } // namespace scopy::regmap
 #endif // REGISTERMAPTABLE_H

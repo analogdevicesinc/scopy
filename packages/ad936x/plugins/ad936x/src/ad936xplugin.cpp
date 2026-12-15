@@ -35,6 +35,8 @@
 #include <component/controller.h>
 #include <component/context.h>
 #include <component/device.h>
+#include <component/registerreader.h>
+#include <pkg-manager/pkgmanager.h>
 
 #include "ad936x/ad936x.h"
 #include "ad936x/ad963xadvanced.h"
@@ -188,6 +190,53 @@ bool Ad936xPlugin::onDisconnect()
 
 	m_context = {};
 	return true;
+}
+
+namespace {
+// the HDL core registers are read and written above this address
+constexpr uint32_t AXI_CORE_ADDRESS_SPACE = 0x80000000;
+
+QString findPackageFile(const QString &dir, const QString &fileName)
+{
+	const QFileInfoList files = scopy::PkgManager::listFilesInfo({dir}, {fileName});
+	if(files.isEmpty()) {
+		qWarning(CAT_AD936XPLUGIN) << "File" << fileName << "not found in" << dir;
+		return "";
+	}
+	return files.first().absoluteFilePath();
+}
+} // namespace
+
+QList<scopy::RegisterMapToolConfig> Ad936xPlugin::registerMapConfiguration(const QVariantMap &query)
+{
+	Q_UNUSED(query)
+	QList<RegisterMapToolConfig> configs;
+	component::ContextHandle ctx = component::Controller::context(m_param);
+	if(!ctx) {
+		return configs;
+	}
+	const QString phyTemplate = findPackageFile("regmap-xml", "ad9361-phy.xml");
+	const QString adcCoreTemplate = findPackageFile("regmap-xml", "adi_regmap_adc_v10_axi.xml");
+	const QString dacCoreTemplate = findPackageFile("regmap-xml", "adi_regmap_dac_v9_axi.xml");
+	for(component::Device *dev : ctx->findChildren<component::Device *>(Qt::FindDirectChildrenOnly)) {
+		if(!dev->findChild<component::RegisterReader *>(QString(), Qt::FindDirectChildrenOnly)) {
+			continue;
+		}
+		RegisterMapToolConfig config;
+		config.target = dev->name();
+		config.access = RegisterMapToolConfig::Component;
+		if(dev->name().startsWith("ad9361-phy")) {
+			config.templatePath = phyTemplate;
+		} else if(dev->name().startsWith("cf-ad9361-")) {
+			const bool isDac = dev->name().startsWith("cf-ad9361-dds-core");
+			config.templatePath = isDac ? dacCoreTemplate : adcCoreTemplate;
+			config.addressSpace = AXI_CORE_ADDRESS_SPACE;
+		} else {
+			continue;
+		}
+		configs.append(config);
+	}
+	return configs;
 }
 
 void Ad936xPlugin::initApi()

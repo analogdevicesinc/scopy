@@ -25,12 +25,13 @@
 #include <QObject>
 #include <pkg-manager/pkgmanager.h>
 
+#include <optional>
+
 class QDir;
 class QPushButton;
 class QLayout;
 
 namespace scopy::regmap {
-class JsonFormatedElement;
 
 class Utils : public QObject
 {
@@ -39,25 +40,19 @@ public:
 	explicit Utils(QObject *parent = nullptr);
 
 	static QString convertToHexa(uint32_t value, int size);
+	// a bitfield default as hex, or "N/A" when the template gives none
+	static QString defaultValueText(std::optional<uint32_t> value, int size);
 	static uint32_t convertQStringToUint32(QString value);
+	// the bits of a bitfield of this width starting at this offset
 	static uint32_t getBitMask(int offset, int width);
 	static void removeLayoutMargins(QLayout *layout);
+	// every template file in the regmap-xml folders, of a format RegisterMapTemplateLoader reads
 	static QFileInfoList setXmlPath();
 
 	static int getBitsPerRowDetailed();
 
-	static JsonFormatedElement *getJsonTemplate(QString xml);
-
-	static void applyJsonConfig();
-	static JsonFormatedElement *getTemplate(QString devName);
-
 private:
 	static const int bitsPerRowDetailed = 3;
-	static QMap<QString, JsonFormatedElement *> *spiJson;
-	static QMap<QString, JsonFormatedElement *> *axiJson;
-	static void getConfigurationFromJson(QString filePath);
-	static void populateJsonTemplateMap(QJsonArray jsonArray, bool isAxi);
-	static void processXmlFiles();
 
 signals:
 };

@@ -72,7 +72,8 @@ private:
 	QGridLayout *bitFieldsWidgetLayout;
 	QHBoxLayout *layout;
 
-	QMap<int, QWidget *> *widgetMap;
+	// created by init(), from the event loop: a view destroyed before that has none to delete
+	QMap<int, QWidget *> *widgetMap = nullptr;
 	QList<int> *widgets;
 	QList<int>::iterator activeWidgetTop;
 	QList<int>::iterator activeWidgetBottom;

@@ -56,10 +56,10 @@ file(
 	src/register/*.hpp
 	src/register/bitfield/*.cpp
 	src/register/bitfield/*.hpp
-	src/readwrite/*.cpp
-	src/readwrite/*.hpp
 	src/recyclerview/*.cpp
 	src/recyclerview/*.hpp
+	src/templates/*.cpp
+	src/templates/*.hpp
 )
 file(GLOB HEADER_LIST include/${SCOPY_MODULE}/*.h include/${SCOPY_MODULE}/*.hpp)
 file(GLOB UI_LIST ui/*.ui)
@@ -84,7 +84,6 @@ endif()
 
 file(GLOB XMLS ${CMAKE_CURRENT_SOURCE_DIR}/resources/regmap-xml/*.xml)
 
-file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/resources/regmap-xml/regmap-config.json DESTINATION ${REGMAP_XML_BUILD_PATH})
 foreach(_xml ${XMLS})
 	file(COPY ${_xml} DESTINATION ${REGMAP_XML_BUILD_PATH})
 endforeach()

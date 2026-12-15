@@ -25,6 +25,9 @@
 #include <QFrame>
 #include <QWidget>
 
+#include <cstdint>
+#include <optional>
+
 class QHBoxLayout;
 
 class QVBoxLayout;
@@ -35,8 +38,8 @@ class BitFieldSimpleWidget : public QFrame
 	friend class RegmapStyleHelper;
 	Q_OBJECT
 public:
-	explicit BitFieldSimpleWidget(QString name, int defaultValue, QString description, int width, QString notes,
-				      int regOffset, int streach, QWidget *parent = nullptr);
+	explicit BitFieldSimpleWidget(QString name, std::optional<uint32_t> defaultValue, QString description,
+				      int width, QString notes, int regOffset, int streach, QWidget *parent = nullptr);
 
 	~BitFieldSimpleWidget();
 	void updateValue(QString newValue);

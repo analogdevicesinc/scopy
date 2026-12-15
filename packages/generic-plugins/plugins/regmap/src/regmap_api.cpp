@@ -21,9 +21,16 @@
 
 #include "regmap_api.h"
 
+#include <pluginbase/statusbarmanager.h>
+
 using namespace scopy::regmap;
 
 Q_LOGGING_CATEGORY(CAT_REGMAP_API, "RegMap_API")
+
+namespace {
+// a template-only device has no read/write on purpose: this is not an error
+QString noReadWrite(const QString &device) { return QString("Device %1: no read/write strategy is set").arg(device); }
+} // namespace
 
 RegMap_API::RegMap_API(RegmapPlugin *regMapPlugin)
 	: ApiObject()
@@ -39,9 +46,22 @@ void RegMap_API::write(const QString &addr, const QString &val)
 		qWarning(CAT_REGMAP_API) << "No active device register map";
 		return;
 	}
+	if(!devRegMap->hasReadWrite()) {
+		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice()) + ", write ignored";
+		return;
+	}
 	uint32_t address = Utils::convertQStringToUint32(addr);
-	uint32_t value = Utils::convertQStringToUint32(val);
-	Q_EMIT devRegMap->registerMapValues->requestWrite(address, value);
+	// "err", "N/R" or a typo would be written as 0
+	bool ok = false;
+	const uint32_t value = val.trimmed().toUInt(&ok, 16);
+	if(!ok) {
+		qWarning(CAT_REGMAP_API) << val << "is not a hex value, write skipped";
+		scopy::StatusBarManager::pushMessage(
+			QString("Register map: \"%1\" is not a hex value, write skipped").arg(val));
+		return;
+	}
+	// a real sync call: waits for a busy register, then writes and reads back
+	QCoro::waitFor(devRegMap->registerMapValues->writeThenReadWhenIdle(address, value));
 }
 
 void RegMap_API::writeBitField(const QString &addr, const QString &val)
@@ -49,6 +69,15 @@ void RegMap_API::writeBitField(const QString &addr, const QString &val)
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
 	if(!devRegMap) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
+		return;
+	}
+	if(!devRegMap->hasReadWrite()) {
+		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice()) + ", writeBitField ignored";
+		return;
+	}
+	// a read/write-only device has no bitfields to change
+	if(!devRegMap->registerDetailedWidget) {
+		qWarning(CAT_REGMAP_API) << "Device" << getDevice() << "has no template, writeBitField ignored";
 		return;
 	}
 	uint32_t address = Utils::convertQStringToUint32(addr);
@@ -88,8 +117,12 @@ QList<QString> RegMap_API::search(QString searchParam)
 {
 	QList<uint32_t> resultIndexes;
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap || !devRegMap->registerMapTemplate) {
+	if(!devRegMap) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
+		return {};
+	}
+	if(!devRegMap->registerMapTemplate) {
+		qWarning(CAT_REGMAP_API) << "Device" << getDevice() << "has no template, nothing to search";
 		return {};
 	}
 	resultIndexes = Search::searchForRegisters(devRegMap->registerMapTemplate->getRegisterList(), searchParam);
@@ -108,11 +141,14 @@ void RegMap_API::readInterval(QString startAddr, QString stopAddr)
 		qWarning(CAT_REGMAP_API) << "No active device register map";
 		return;
 	}
+	if(!devRegMap->hasReadWrite()) {
+		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice()) + ", readInterval ignored";
+		return;
+	}
 	uint32_t start = Utils::convertQStringToUint32(startAddr);
 	uint32_t stop = Utils::convertQStringToUint32(stopAddr);
-	for(int i = start; i <= stop; i++) {
-		Q_EMIT devRegMap->requestRead(i);
-	}
+	// a real sync call: waits for busy registers, then reads the range in one strategy call
+	QCoro::waitFor(devRegMap->registerMapValues->readRange(start, stop, true));
 }
 
 bool RegMap_API::enableAutoread(bool enable)
@@ -120,6 +156,10 @@ bool RegMap_API::enableAutoread(bool enable)
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
 	if(!devRegMap) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
+		return false;
+	}
+	if(enable && !devRegMap->hasReadWrite()) {
+		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice()) + ", autoread not enabled";
 		return false;
 	}
 	devRegMap->toggleAutoread(enable);
@@ -143,11 +183,16 @@ bool RegMap_API::isAutoreadEnabled()
 void RegMap_API::registerDump(const QString &filePath)
 {
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap || !devRegMap->registerMapValues) {
+	if(!devRegMap) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
 		return;
 	}
-	Q_EMIT devRegMap->registerMapValues->registerDump(filePath);
+	if(!devRegMap->hasReadWrite()) {
+		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice()) + ", registerDump ignored";
+		return;
+	}
+	// writes the Ok values read so far
+	QCoro::waitFor(devRegMap->registerMapValues->dump(filePath));
 }
 
 void RegMap_API::setPath(const QString &filePath)
@@ -167,32 +212,62 @@ void RegMap_API::writeFromFile(const QString &filePath)
 		qWarning(CAT_REGMAP_API) << "Register map settings not initialized";
 		return;
 	}
+	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
+	if(!devRegMap) {
+		qWarning(CAT_REGMAP_API) << "No active device register map";
+		return;
+	}
+	if(!devRegMap->hasReadWrite()) {
+		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice()) + ", writeFromFile ignored";
+		return;
+	}
 	setPath(filePath);
-	Q_EMIT m_regMapPlugin->registerMapTool->settings->writeListOfValuesButton->clicked();
+	// a real sync call: every line is written, in file order, in one range and read back
+	QCoro::waitFor(devRegMap->registerMapValues->writeFromFile(filePath, true));
 }
 
 QString RegMap_API::readRegister(const QString &addr)
 {
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap || !devRegMap->registerController || !devRegMap->registerController->regValue) {
+	if(!devRegMap) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
 		return "";
 	}
-	Q_EMIT devRegMap->requestRead(Utils::convertQStringToUint32(addr));
-	return devRegMap->registerController->regValue->text();
+	if(!devRegMap->hasReadWrite()) {
+		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice());
+		return noReadWrite(getDevice());
+	}
+	// a real sync call: returns the value just read, in the value field's format
+	const component::RegisterData r =
+		QCoro::waitFor(devRegMap->registerMapValues->readWhenIdle(Utils::convertQStringToUint32(addr)));
+	if(r.isOk() && r.value) {
+		return Utils::convertToHexa(*r.value, devRegMap->registerWidth());
+	}
+	if(r.error) {
+		return "ERROR: " + RegisterMapValues::errorText(*r.error);
+	}
+	return "";
 }
 
 QString RegMap_API::getValueOfRegister(const QString &addr)
 {
 	DeviceRegisterMap *devRegMap = getActiveDevRegMap();
-	if(!devRegMap || !devRegMap->registerMapValues) {
+	if(!devRegMap) {
 		qWarning(CAT_REGMAP_API) << "No active device register map";
 		return "";
 	}
+	if(!devRegMap->hasReadWrite()) {
+		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice());
+		return noReadWrite(getDevice());
+	}
 	uint32_t address = Utils::convertQStringToUint32(addr);
-	QMap<uint32_t, uint32_t> *values = devRegMap->registerMapValues->getRegisterReadValues();
-	if(values->keys().contains(address)) {
-		return Utils::convertToHexa(values->value(address), 16);
+	const component::RegisterData *entry = devRegMap->registerMapValues->get(address);
+	if(entry && entry->value) {
+		return Utils::convertToHexa(*entry->value, 16);
+	}
+	// the latest read failed
+	if(entry && entry->error) {
+		return "ERROR: " + RegisterMapValues::errorText(*entry->error);
 	}
 	qWarning(CAT_REGMAP_API) << "Value not read";
 	return "";
@@ -248,7 +323,7 @@ QStringList RegMap_API::getRegisterBitFieldsInfo(const QString &addr)
 		bitFieldsDetails.append("Name:" + bf->getName());
 		bitFieldsDetails.append("Description:" + bf->getDescription());
 		bitFieldsDetails.append("Notes:" + bf->getNotes());
-		bitFieldsDetails.append("Default value:" + Utils::convertToHexa(bf->getDefaultValue(), 16));
+		bitFieldsDetails.append("Default value:" + Utils::defaultValueText(bf->getDefaultValue(), 16));
 		bitFieldsDetails.append(";");
 	}
 	return bitFieldsDetails;
@@ -278,7 +353,7 @@ QStringList RegMap_API::getBitFieldInfo(const QString &addr, const QString &bitN
 			bitDetails.append("Name:" + bf->getName());
 			bitDetails.append("Description:" + bf->getDescription());
 			bitDetails.append("Notes:" + bf->getNotes());
-			bitDetails.append("Default value:" + Utils::convertToHexa(bf->getDefaultValue(), 16));
+			bitDetails.append("Default value:" + Utils::defaultValueText(bf->getDefaultValue(), 16));
 			break;
 		}
 	}

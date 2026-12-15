@@ -24,6 +24,7 @@
 
 // Load test framework
 evaluateFile("js/testAutomations/common/testFramework.js");
+evaluateFile("js/testAutomations/common/regmapEmulator.js");
 
 // Global wait time configuration
 // Set to 1000 for normal testing, can be increased for external observation
@@ -46,6 +47,16 @@ function fileExistsAndHasData(path) {
     }
 }
 
+// Device only: tests that check a write are skipped on iio-emu (libiio v0), where a write can never be read
+// back. They run on hardware and on iiod-emu (libiio v1), which keeps writes (see regmapEmulator.js).
+function deviceOnly() {
+    if (!RegmapEmulator.keepsWrites()) {
+        printToConsole("  Device only: iio-emu (libiio v0) doesn't keep register writes, skipped");
+        return true;
+    }
+    return false;
+}
+
 // Test Suite: Register Map
 TestFramework.init("Register Map Tests (1:1 Documentation Mapping)");
 
@@ -60,6 +71,7 @@ if (!switchToTool("Register map")) {
     printToConsole("ERROR: Cannot access Register Map");
     exit(1);
 }
+RegmapEmulator.detect();
 
 // ===========================================================================
 // Test 1: Read
@@ -92,12 +104,15 @@ TestFramework.runTest("TST.REGMAP.READ", function() {
 });
 
 // ===========================================================================
-// Test 2: Write
+// Test 2: Write (device only)
 // ===========================================================================
 TestFramework.runTest("TST.REGMAP.WRITE", function() {
     try {
         let devices = regmap.getAvailableDevicesName();
         if (!devices || devices.length === 0) {
+            return "SKIP";
+        }
+        if (deviceOnly()) {
             return "SKIP";
         }
 
@@ -137,7 +152,7 @@ TestFramework.runTest("TST.REGMAP.WRITE", function() {
 });
 
 // ===========================================================================
-// Test 3: Write Wrong Value
+// Test 3: Write Wrong Value (device only)
 // ===========================================================================
 TestFramework.runTest("TST.REGMAP.WRITE_WRONG_VALUE", function() {
     try {
@@ -145,33 +160,42 @@ TestFramework.runTest("TST.REGMAP.WRITE_WRONG_VALUE", function() {
         if (!devices || devices.length === 0) {
             return "SKIP";
         }
+        if (deviceOnly()) {
+            return "SKIP";
+        }
+        if (devices.indexOf("ad9361-phy") !== -1) {
+            regmap.setDevice("ad9361-phy");
+        }
 
         let testAddr = "0x02";
         let invalidValue = "0xtest"; // Invalid hex value
 
-        printToConsole("  Attempting to write invalid value: " + invalidValue);
-
-        try {
-            regmap.write(testAddr, invalidValue);
-            msleep(waitTime);
-
-            // Check what value was actually written
-            let readback = regmap.readRegister(testAddr);
-            printToConsole("  Value after invalid write: " + readback);
-
-            // Should either reject the write or write 0x00
-            if (readback === "0x00" || readback === "0x0") {
-                printToConsole("  ✓ Invalid value resulted in 0x00");
-                return true;
-            } else {
-                printToConsole("  ⚠ Invalid value handled differently: " + readback);
-                return true; // Still pass as error was handled
-            }
-
-        } catch (writeError) {
-            printToConsole("  ✓ Invalid value properly rejected with error");
-            return true;
+        let before = regmap.readRegister(testAddr);
+        printToConsole("  Value before: " + before);
+        if (before.indexOf("0x") !== 0) {
+            printToConsole("  ✗ Can't read " + testAddr + ": " + before);
+            return false;
         }
+        // writing 0 by mistake would leave a 0 register unchanged
+        if (parseInt(before, 16) === 0) {
+            printToConsole("  " + testAddr + " reads 0: a wrong write of 0 can't be seen");
+            return "SKIP";
+        }
+
+        printToConsole("  Attempting to write invalid value: " + invalidValue);
+        regmap.write(testAddr, invalidValue);
+        msleep(waitTime);
+
+        // a non-hex value is refused: the register keeps its value
+        let after = regmap.readRegister(testAddr);
+        printToConsole("  Value after invalid write: " + after);
+        if (after !== before) {
+            printToConsole("  ✗ Register changed from " + before + " to " + after);
+            regmap.write(testAddr, before);
+            return false;
+        }
+        printToConsole("  ✓ Invalid value refused, register unchanged");
+        return true;
 
     } catch (e) {
         printToConsole("  Error: " + e);
@@ -544,12 +568,15 @@ TestFramework.runTest("TST.REGMAP.CHANGE_BITFIELD_VALUE", function() {
 });
 
 // ===========================================================================
-// Test 19: Settings Write Values
+// Test 19: Settings Write Values (device only)
 // ===========================================================================
 TestFramework.runTest("TST.REGMAP.SETTINGS_WRITE_VALUES", function() {
     try {
         let devices = regmap.getAvailableDevicesName();
         if (!devices || devices.length === 0) {
+            return "SKIP";
+        }
+        if (deviceOnly()) {
             return "SKIP";
         }
 
@@ -670,38 +697,62 @@ TestFramework.runTest("TST.REGMAP.GET_REGISTER_INFO", function() {
     }
 });
 
-// Test: Bitfield Operations
+// Test: Bitfield Operations (device only)
 TestFramework.runTest("TST.REGMAP.BITFIELD_OPERATIONS", function() {
     try {
         let devices = regmap.getAvailableDevicesName();
         if (!devices || devices.length === 0) {
             return "SKIP";
         }
-
-        let testAddr = "0x00";
-        printToConsole("  Testing bitfield operations on " + testAddr);
-
-        try {
-            // Try to write a bitfield value
-            regmap.writeBitField(testAddr, "0x0F");
-            msleep(waitTime);
-
-            printToConsole("  ✓ Bitfield write completed");
-
-            // Try to get bitfield info
-            let bitfieldInfo = regmap.getRegisterBitFieldsInfo(testAddr);
-            if (bitfieldInfo && bitfieldInfo.length > 0) {
-                printToConsole("  ✓ Bitfield info available");
-            } else {
-                printToConsole("  ⚠ No bitfield info (register may not have bitfields)");
-            }
-
-            return true;
-
-        } catch (e) {
-            printToConsole("  ⚠ Bitfield operations not supported: " + e);
-            return true; // Don't fail as not all registers have bitfields
+        if (deviceOnly()) {
+            return "SKIP";
         }
+        if (devices.indexOf("ad9361-phy") !== -1) {
+            regmap.setDevice("ad9361-phy");
+        }
+
+        // 0x01: Multi-Chip Sync and Tx Mon Control. Never 0x00: on ad9361-phy it is the SPI
+        // configuration, and writing it leaves the chip unreadable until a reboot.
+        let testAddr = "0x01";
+        let original = regmap.readRegister(testAddr);
+        printToConsole("  Original value at " + testAddr + ": " + original);
+        if (original.indexOf("0x") !== 0) {
+            printToConsole("  ✗ Can't read " + testAddr + ": " + original);
+            return false;
+        }
+        // 0x20 is Tx1 Monitor Enable only; use 0x00 if the register already holds it
+        let testValue = parseInt(original, 16) === 0x20 ? "0x00" : "0x20";
+
+        let bitfieldInfo = regmap.getRegisterBitFieldsInfo(testAddr);
+        if (!bitfieldInfo || bitfieldInfo.length === 0) {
+            printToConsole("  ✗ No bitfield info for " + testAddr);
+            return false;
+        }
+        printToConsole("  ✓ Bitfield info available");
+
+        printToConsole("  Writing bitfields " + testValue + " to " + testAddr);
+        regmap.writeBitField(testAddr, testValue);
+        msleep(waitTime);
+        let readback = regmap.readRegister(testAddr);
+        printToConsole("  Readback value: " + readback);
+        let result = true;
+        if (parseInt(readback, 16) !== parseInt(testValue, 16)) {
+            printToConsole("  ✗ Readback " + readback + ", expected " + testValue);
+            result = false;
+        } else {
+            printToConsole("  ✓ Bitfield write read back");
+        }
+
+        // restore, then check it
+        regmap.write(testAddr, original);
+        msleep(waitTime);
+        let restored = regmap.readRegister(testAddr);
+        printToConsole("  Restored value: " + restored);
+        if (restored !== original) {
+            printToConsole("  ✗ Restore read back " + restored + ", expected " + original);
+            result = false;
+        }
+        return result;
 
     } catch (e) {
         printToConsole("  Error: " + e);

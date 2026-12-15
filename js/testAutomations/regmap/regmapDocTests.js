@@ -40,6 +40,7 @@
 
 // Load test framework
 evaluateFile("../js/testAutomations/common/testFramework.js");
+evaluateFile("../js/testAutomations/common/regmapEmulator.js");
 
 // Test Suite
 TestFramework.init("Regmap Documentation Tests");
@@ -51,10 +52,11 @@ if (!TestFramework.connectToDevice("ip:127.0.0.0")) {
 }
 
 // Switch to Regmap tool
-if (!switchToTool("Register Map")) {
+if (!switchToTool("Register map")) {
     printToConsole("ERROR: Cannot switch to Register Map tool");
     scopy.exit();
 }
+RegmapEmulator.detect();
 
 // ============================================
 // Test: Device List
@@ -132,33 +134,49 @@ TestFramework.runTest("TST.REGMAP.WRITE_REGISTER", function() {
         return "No devices available";
     }
 
-    regmap.setDevice(devices[0]);
+    // register 0x001 of the AD9361 ("Multi-Chip Sync and Tx Mon Control"): 0x20 sets only Tx1 Monitor Enable,
+    // no multi-chip sync bit. Register 0x000 (SPI configuration) must not be written: a wrong value there
+    // leaves the SPI stuck until the board is rebooted.
+    if (devices.indexOf("ad9361-phy") < 0) {
+        printToConsole("  No ad9361-phy device, write test skipped");
+        return true;
+    }
+    regmap.setDevice("ad9361-phy");
     msleep(500);
 
-    // Save original value
-    var originalValue = regmap.readRegister("0x0");
-    printToConsole("  Original value at 0x0: " + originalValue);
+    var address = "0x1";
+    var testValue = "0x20";
+    // iio-emu (libiio v0) doesn't keep register writes: a read returns the address (see regmapEmulator.js)
+    var keepsWrites = RegmapEmulator.keepsWrites();
 
-    try {
-        // Write a test value
-        regmap.write("0x0", "0xFF");
-        msleep(500);
-
-        // Read back
-        var readback = regmap.readRegister("0x0");
-        printToConsole("  Readback value at 0x0: " + readback);
-
-        // Restore original value
-        regmap.write("0x0", originalValue);
-        msleep(500);
-
-        return true;
-    } catch (e) {
-        // Restore original value on error
-        regmap.write("0x0", originalValue);
-        msleep(500);
-        return "Error during write test: " + e;
+    var originalValue = regmap.readRegister(address);
+    printToConsole("  Original value at " + address + ": " + originalValue);
+    if (originalValue.indexOf("0x") !== 0) {
+        return "Can't read " + address + ": " + originalValue;
     }
+
+    var result = true;
+    try {
+        regmap.write(address, testValue);
+        var readback = regmap.readRegister(address);
+        printToConsole("  Readback value at " + address + ": " + readback);
+        if (keepsWrites && readback !== testValue) {
+            result = "Readback " + readback + ", expected " + testValue;
+        } else if (!keepsWrites) {
+            printToConsole("  iio-emu (libiio v0): writes are not kept, readback not compared");
+        }
+    } catch (e) {
+        result = "Error during write test: " + e;
+    }
+
+    // restore, then check it
+    regmap.write(address, originalValue);
+    var restored = regmap.readRegister(address);
+    printToConsole("  Restored value at " + address + ": " + restored);
+    if (result === true && keepsWrites && restored !== originalValue) {
+        result = "Restore read back " + restored + ", expected " + originalValue;
+    }
+    return result;
 });
 
 // ============================================

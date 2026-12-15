@@ -137,17 +137,15 @@ RegisterSimpleWidget::~RegisterSimpleWidget()
 
 void RegisterSimpleWidget::valueUpdated(uint32_t value)
 {
-	int regOffset = 0;
 	int j = 0;
 	for(int i = 0; i < registerModel->getBitFields()->length(); ++i) {
+		// each bitfield takes its own bits; the widgets follow the list, one or more per bitfield
+		const BitFieldModel *bitField = registerModel->getBitFields()->at(i);
+		const int width = bitField->getWidth();
+		const int regOffset = bitField->getRegOffset();
+		const uint32_t bfVal = (value & Utils::getBitMask(regOffset, width)) >> regOffset;
 
-		int width = registerModel->getBitFields()->at(i)->getWidth();
-		uint32_t bfMask = Utils::getBitMask(regOffset, width);
-		uint32_t bfVal = (bfMask & value) >> regOffset;
-
-		QString bitFieldValue = Utils::convertToHexa(bfVal, bitFields->at(i)->getWidth());
-
-		regOffset += width;
+		QString bitFieldValue = Utils::convertToHexa(bfVal, width);
 
 		// some bitfileds will be on multiple rows
 		while(bitFields->length() > j &&
@@ -161,15 +159,31 @@ void RegisterSimpleWidget::valueUpdated(uint32_t value)
 		}
 	}
 	this->value->setText(Utils::convertToHexa(value, registerModel->getWidth()));
+	this->value->setToolTip("");
 	RegmapStyleHelper::applyRegisterValueColorPreferences(this);
+}
+
+void RegisterSimpleWidget::errorUpdated(const QString &error)
+{
+	for(BitFieldSimpleWidget *bitField : *bitFields) {
+		bitField->blockSignals(true);
+		bitField->updateValue("N/R");
+		bitField->blockSignals(false);
+	}
+	value->setText(REGISTER_ERROR_TEXT);
+	value->setToolTip(error);
+	// no value to color: back to the plain style, keeping the selection
+	value->setStyleSheet("");
+	RegmapStyleHelper::toggleSelectedRegister(regBaseInfoWidget, selected);
 }
 
 void RegisterSimpleWidget::setRegisterSelected(bool selected)
 {
+	this->selected = selected;
 
 	RegmapStyleHelper::toggleSelectedRegister(regBaseInfoWidget, selected);
 
-	if(value->text() != "N/R" && !selected) {
+	if(RegmapStyleHelper::showsValue(value->text()) && !selected) {
 		RegmapStyleHelper::applyRegisterValueColorPreferences(this);
 	}
 

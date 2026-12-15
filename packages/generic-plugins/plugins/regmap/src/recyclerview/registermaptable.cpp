@@ -22,6 +22,7 @@
 #include "registermaptable.hpp"
 
 #include "../logging_categories.h"
+#include "../registermapvalues.hpp"
 #include "recyclerview.hpp"
 
 #include <QLabel>
@@ -84,6 +85,13 @@ void RegisterMapTable::valueUpdated(uint32_t address, uint32_t value)
 	}
 }
 
+void RegisterMapTable::errorUpdated(uint32_t address, const QString &error)
+{
+	if(registersMap->contains(address)) {
+		registersMap->value(address)->errorUpdated(error);
+	}
+}
+
 void RegisterMapTable::scrollTo(uint32_t index)
 {
 	if(registerModels->keys().contains(index)) {
@@ -113,6 +121,8 @@ void RegisterMapTable::setRegisterSelected(uint32_t address)
 	}
 }
 
+void RegisterMapTable::setValues(const RegisterMapValues *values) { m_values = values; }
+
 void RegisterMapTable::generateWidget(int index)
 {
 	qDebug(CAT_REGISTER_MAP_TABLE) << "Generate new widget";
@@ -124,5 +134,12 @@ void RegisterMapTable::generateWidget(int index)
 			 &RegisterMapTable::registerSelected);
 
 	registersMap->insert(index, registerSimpleWidget);
+	// a new row shows what is stored; no entry, nothing changes (N/R)
+	const component::RegisterData *entry = m_values ? m_values->get(index) : nullptr;
+	if(entry && entry->value) {
+		registerSimpleWidget->valueUpdated(*entry->value);
+	} else if(entry && entry->error) {
+		registerSimpleWidget->errorUpdated(RegisterMapValues::errorText(*entry->error));
+	}
 	Q_EMIT widgetGenerated(index, registerSimpleWidget);
 }

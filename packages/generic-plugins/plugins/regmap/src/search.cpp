@@ -36,6 +36,8 @@ QList<uint32_t> Search::searchForRegisters(QMap<uint32_t, RegisterModel *> *regi
 	if(searchParam.isEmpty()) {
 		return registers->keys();
 	}
+	// the names, descriptions and hex addresses are compared in lower case
+	searchParam = searchParam.toLower();
 
 	QList<uint32_t> result;
 	QMap<uint32_t, RegisterModel *>::iterator mapIterator;

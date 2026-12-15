@@ -36,8 +36,8 @@
 using namespace scopy;
 using namespace regmap;
 
-BitFieldSimpleWidget::BitFieldSimpleWidget(QString name, int defaultValue, QString description, int width,
-					   QString notes, int regOffset, int streach, QWidget *parent)
+BitFieldSimpleWidget::BitFieldSimpleWidget(QString name, std::optional<uint32_t> defaultValue, QString description,
+					   int width, QString notes, int regOffset, int streach, QWidget *parent)
 	: width(width)
 	, name(name)
 	, description(description)
@@ -74,7 +74,7 @@ BitFieldSimpleWidget::BitFieldSimpleWidget(QString name, int defaultValue, QStri
 
 	QString toolTip = "Name : " + name + "\n" + QString::number(regOffset + width - 1) + ":" +
 		QString::number(regOffset) + "\n" + "Description : " + description + "\n" + "Notes : " + notes + "\n" +
-		"Default Value : " + Utils::convertToHexa(defaultValue, width);
+		"Default Value : " + Utils::defaultValueText(defaultValue, width);
 
 	setToolTip(toolTip);
 

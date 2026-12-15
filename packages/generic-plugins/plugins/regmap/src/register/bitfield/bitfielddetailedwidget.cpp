@@ -41,8 +41,8 @@
 using namespace scopy;
 using namespace regmap;
 
-BitFieldDetailedWidget::BitFieldDetailedWidget(QString name, QString access, int defaultValue, QString description,
-					       int width, QString notes, int regOffset,
+BitFieldDetailedWidget::BitFieldDetailedWidget(QString name, QString access, std::optional<uint32_t> defaultValue,
+					       QString description, int width, QString notes, int regOffset,
 					       QVector<BitFieldOption *> *options, QWidget *parent)
 	: options(options)
 	, width(width)
@@ -73,12 +73,11 @@ BitFieldDetailedWidget::BitFieldDetailedWidget(QString name, QString access, int
 	lastReadValue = new QLabel("Current : N/R");
 	secondLayout->addWidget(lastReadValue);
 
-	defaultValueLabel = new QLabel("Default : " + Utils::convertToHexa(defaultValue, width));
+	const QString defaultValueString = Utils::defaultValueText(defaultValue, width);
+	defaultValueLabel = new QLabel("Default : " + defaultValueString);
 	secondLayout->addWidget(defaultValueLabel, Qt::AlignRight, Qt::AlignRight);
 
 	layout->addLayout(secondLayout);
-
-	QString defaultValueString = Utils::convertToHexa(defaultValue, width);
 
 	toolTip = "Name : " + name + "\n" + QString::number(regOffset + width - 1) + ":" + QString::number(regOffset) +
 		"\n" + "Description : " + description + "\n" + "Notes : " + notes + "\n" +
@@ -100,7 +99,13 @@ BitFieldDetailedWidget::BitFieldDetailedWidget(QString name, QString access, int
 		reserved = false;
 	}
 
-	updateValue(defaultValueString);
+	if(defaultValue) {
+		updateValue(defaultValueString);
+	} else {
+		// the editors are still built, empty
+		firstRead();
+		isFirstRead = false;
+	}
 }
 
 BitFieldDetailedWidget::~BitFieldDetailedWidget()
@@ -142,11 +147,13 @@ void BitFieldDetailedWidget::firstRead()
 		for(int i = 0; i < options->length(); i++) {
 			valueComboBox->insertItem(i, options->at(i)->getDescription());
 		}
+		// the first option stays selected only if a value selects it
+		valueComboBox->setCurrentIndex(-1);
 
 		QObject::connect(valueComboBox, &QComboBox::currentTextChanged, this, [this](QString val) {
 			for(int i = 0; i < options->length(); i++) {
 				if(options->at(i)->getDescription() == val) {
-					Q_EMIT valueUpdated(options->at(i)->getValue());
+					Q_EMIT valueUpdated(Utils::convertToHexa(options->at(i)->getValue(), width));
 					break;
 				}
 			}
@@ -202,11 +209,23 @@ void BitFieldDetailedWidget::updateValue(QString newValue)
 			}
 
 		} else if(valueComboBox) {
-
-			for(int i = 0; i < options->length(); i++) {
-				if(options->at(i)->getValue() == newValue) {
+			// newValue is hex ("0x0a"), the options hold numbers
+			bool ok = false;
+			const uint32_t number = newValue.trimmed().toUInt(&ok, 16);
+			bool selected = false;
+			for(int i = 0; ok && i < options->length(); i++) {
+				if(options->at(i)->getValue() == number) {
 					valueComboBox->setCurrentText(options->at(i)->getDescription());
+					selected = true;
 					break;
+				}
+			}
+			// a value no option names: shown as it is, never as the option selected before
+			if(!selected) {
+				if(valueComboBox->isEditable()) {
+					valueComboBox->setEditText(newValue);
+				} else {
+					valueComboBox->setCurrentIndex(-1);
 				}
 			}
 
@@ -217,6 +236,8 @@ void BitFieldDetailedWidget::updateValue(QString newValue)
 		Q_EMIT valueUpdated(newValue);
 	}
 }
+
+void BitFieldDetailedWidget::clearReadValue() { lastReadValue->setText("N/R"); }
 
 void BitFieldDetailedWidget::registerValueUpdated(QString newValue)
 {
@@ -237,15 +258,31 @@ QString BitFieldDetailedWidget::getValue()
 		}
 	}
 	if(valueComboBox) {
+		// hex, like the line edit and the label, so the register value is built the same way for all
 		for(int i = 0; i < options->length(); i++) {
 			if(options->at(i)->getDescription() == valueComboBox->currentText()) {
-				return options->at(i)->getValue();
+				return Utils::convertToHexa(options->at(i)->getValue(), width);
 			}
 		}
-		return "0";
+		// a value typed in, or a read value no option names
+		return valueComboBox->currentText();
 	}
 
 	return value->text();
+}
+
+void BitFieldDetailedWidget::setReadOnly(bool readOnly)
+{
+	// Reserved stays disabled, a read-only (R) bitfield is a label: neither can be edited anyway
+	if(valueComboBox) {
+		valueComboBox->setEnabled(!readOnly);
+	}
+	if(valueSwitch) {
+		valueSwitch->setEnabled(!readOnly);
+	}
+	if(valueLineEdit && !reserved) {
+		valueLineEdit->setEnabled(!readOnly);
+	}
 }
 
 int BitFieldDetailedWidget::getWidth() const { return width; }

@@ -33,8 +33,6 @@
 #include <qlineedit.h>
 #include <qpushbutton.h>
 
-#include <src/readwrite/fileregisterreadstrategy.hpp>
-
 #include <menusectionwidget.h>
 #include <style.h>
 #include <tutorialbuilder.h>
@@ -91,11 +89,8 @@ RegisterMapSettingsMenu::RegisterMapSettingsMenu(QWidget *parent)
 	readInterval->setEnabled(false);
 
 	QObject::connect(readInterval, &QPushButton::clicked, this, [this]() {
-		int startInterval = Utils::convertQStringToUint32(startReadInterval->text());
-		int endInterval = Utils::convertQStringToUint32(endReadInterval->text());
-		for(int i = startInterval; i <= endInterval; i++) {
-			Q_EMIT requestRead(i);
-		}
+		Q_EMIT requestReadInterval(Utils::convertQStringToUint32(startReadInterval->text()),
+					   Utils::convertQStringToUint32(endReadInterval->text()));
 	});
 
 	QObject::connect(startReadInterval, &QLineEdit::textChanged, this, [this]() {
@@ -135,14 +130,8 @@ RegisterMapSettingsMenu::RegisterMapSettingsMenu(QWidget *parent)
 	writeListOfValuesButton = new QPushButton("Write values");
 	writeListOfValuesButton->setEnabled(false);
 
-	QObject::connect(writeListOfValuesButton, &QPushButton::clicked, this, [this, fileBrowserEdit]() {
-		FileRegisterReadStrategy *fileRead = new FileRegisterReadStrategy(fileBrowserEdit->text());
-
-		QObject::connect(fileRead, &FileRegisterReadStrategy::readDone, this,
-				 &RegisterMapSettingsMenu::requestWrite);
-
-		fileRead->readAll();
-	});
+	QObject::connect(writeListOfValuesButton, &QPushButton::clicked, this,
+			 [this, fileBrowserEdit]() { Q_EMIT requestWriteFromFile(fileBrowserEdit->text()); });
 
 	menuSection->contentLayout()->addWidget(writeListOfValuesButton);
 
@@ -150,12 +139,11 @@ RegisterMapSettingsMenu::RegisterMapSettingsMenu(QWidget *parent)
 	registerDump->setEnabled(false);
 
 	QObject::connect(registerDump, &QPushButton::clicked, this, [this, fileBrowserEdit]() {
-		if(autoread->isChecked()) {
-			readInterval->click();
-		}
-		QString filePath = fileBrowserEdit->text();
-		QFile::remove(filePath);
-		Q_EMIT requestRegisterDump(filePath);
+		// with autoread, the interval is read first, as the Read interval button does (only when it is enabled)
+		const bool readFirst = autoread->isChecked() && readInterval->isEnabled();
+		Q_EMIT requestRegisterDump(fileBrowserEdit->text(), readFirst,
+					   Utils::convertQStringToUint32(startReadInterval->text()),
+					   Utils::convertQStringToUint32(endReadInterval->text()));
 	});
 
 	menuSection->contentLayout()->addWidget(registerDump);
