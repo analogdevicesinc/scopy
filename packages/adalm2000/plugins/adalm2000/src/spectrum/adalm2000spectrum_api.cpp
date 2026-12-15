@@ -20,7 +20,6 @@
 
 #include "adalm2000spectrum_api.h"
 
-#include "m2kanaloginsource.h"
 #include "m2kspectrumcontroller.h"
 
 #include <core/acq_engine/acquisitionengine.h>
@@ -109,7 +108,7 @@ bool Adalm2000Spectrum_API::samplingMode() const { return m_tool->m_sampling; }
 
 void Adalm2000Spectrum_API::setSamplingMode(bool on) { m_tool->m_freqTabs->setCurrentIndex(on ? 1 : 0); }
 
-double Adalm2000Spectrum_API::sampleRate() const { return m_tool->m_source->sampleRate(); }
+double Adalm2000Spectrum_API::sampleRate() const { return m_tool->sampleRate(); }
 
 void Adalm2000Spectrum_API::setSampleRate(double hz) { m_tool->m_rateSpin->setValue(hz); }
 

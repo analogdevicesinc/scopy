@@ -48,6 +48,8 @@ public:
 
 	void updateSession();
 
+	void setXOnly(bool xOnly);
+
 Q_SIGNALS:
 	void sessionUpdated();
 

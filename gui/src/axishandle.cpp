@@ -41,6 +41,7 @@ AxisHandle::AxisHandle(QwtAxisId axisId, HandlePos handlePos, QwtPlot *plot)
 	, m_isHovering(false)
 	, m_pressed(false)
 	, m_bounded(true)
+	, m_grabOffset(0)
 	, m_barVisibility(BarVisibility::ALWAYS)
 {
 	init();
@@ -272,16 +273,18 @@ void AxisHandle::paintEvent(QPaintEvent *event)
 void AxisHandle::onMouseMove(QPointF pos)
 {
 	if(m_axisId.isXAxis()) {
+		const double x = pos.x() + m_grabOffset;
 		if(m_bounded) {
-			setPos(std::min(m_plot->canvas()->width() - 1., std::max(pos.x(), 0.)));
+			setPos(std::min(m_plot->canvas()->width() - 1., std::max(x, 0.)));
 		} else {
-			setPos(pos.x());
+			setPos(x);
 		}
 	} else {
+		const double y = pos.y() + m_grabOffset;
 		if(m_bounded) {
-			setPos(std::min(m_plot->canvas()->height() - 1., std::max(pos.y(), 0.)));
+			setPos(std::min(m_plot->canvas()->height() - 1., std::max(y, 0.)));
 		} else {
-			setPos(pos.y());
+			setPos(y);
 		}
 	}
 }
@@ -291,6 +294,7 @@ bool AxisHandle::onMouseButtonPress(QPointF pos)
 	if(getBigRect().contains(pos.toPoint())) {
 		m_isHovering = true;
 		m_pressed = true;
+		m_grabOffset = getPos() - (m_axisId.isXAxis() ? pos.x() : pos.y());
 		setCursor(Qt::ClosedHandCursor);
 		return true;
 	}

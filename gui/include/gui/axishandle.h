@@ -123,6 +123,7 @@ private:
 	bool m_isHovering;
 	bool m_pressed;
 	bool m_bounded;
+	int m_grabOffset;
 	BarVisibility m_barVisibility;
 };
 } // namespace scopy

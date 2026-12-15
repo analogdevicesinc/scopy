@@ -27,10 +27,15 @@
 #include <core/decoder/decoderlogger.h>
 #include <core/decoder/idecoderbackendfactory.h>
 
+#include <QTimer>
+
+#include <utility>
+
 namespace scopy {
 namespace decoder {
 
 static constexpr const char *kMgrId = "decoder-manager";
+static constexpr int kRedecodeDelayMs = 250;
 
 DecoderManager::DecoderManager(scopy::acq::AcquisitionEngine *engine, scopy::acq::DataStore *store,
 			       IDecoderBackendFactory *backendFactory, QObject *parent)
@@ -38,7 +43,12 @@ DecoderManager::DecoderManager(scopy::acq::AcquisitionEngine *engine, scopy::acq
 	, m_engine(engine)
 	, m_store(store)
 	, m_backendFactory(backendFactory)
-{}
+{
+	m_redecodeTimer = new QTimer(this);
+	m_redecodeTimer->setSingleShot(true);
+	m_redecodeTimer->setInterval(kRedecodeDelayMs);
+	connect(m_redecodeTimer, &QTimer::timeout, this, &DecoderManager::redecodePending);
+}
 
 DecoderManager::~DecoderManager()
 {
@@ -52,6 +62,14 @@ DecoderManager::~DecoderManager()
 }
 
 bool DecoderManager::isEngineRunning() const { return m_engine && m_engine->isRunning(); }
+
+void DecoderManager::restartEngine(int remainingCycles)
+{
+	if(remainingCycles > 0)
+		m_engine->single(static_cast<unsigned int>(remainingCycles));
+	else
+		m_engine->run();
+}
 
 DecoderInstance *DecoderManager::find(const QString &uid)
 {
@@ -235,13 +253,13 @@ int DecoderManager::pushStage(const QString &uid, const QString &decoderId)
 			m_logger->warning(kMgrId, QStringLiteral("pushStage: unknown uid ") + uid);
 		return -1;
 	}
-	if(isEngineRunning()) {
-		if(m_logger)
-			m_logger->warning(kMgrId, QStringLiteral("pushStage: refusing mid-run mutation for ") + uid);
-		return -1;
-	}
 	if(decoderId.isEmpty())
 		return -1;
+
+	const bool running = isEngineRunning();
+	const int remaining = running ? m_engine->remainingCycles() : 0;
+	if(running)
+		m_engine->stop();
 
 	const int stageIndex = d->stageIds.size();
 
@@ -256,6 +274,8 @@ int DecoderManager::pushStage(const QString &uid, const QString &decoderId)
 
 	d->proc->setConfig(d->cfg);
 	d->proc->setOutputKeys(d->outKeys);
+	if(running)
+		restartEngine(remaining);
 
 	if(m_logger)
 		m_logger->info(kMgrId,
@@ -272,16 +292,15 @@ void DecoderManager::popStagesFrom(const QString &uid, int fromIndex)
 	DecoderInstance *d = find(uid);
 	if(!d || !d->proc)
 		return;
-	if(isEngineRunning()) {
-		if(m_logger)
-			m_logger->warning(kMgrId,
-					  QStringLiteral("popStagesFrom: refusing mid-run mutation for ") + uid);
-		return;
-	}
 	if(fromIndex < 1)
 		fromIndex = 1; // never drop root
 	if(fromIndex >= d->stageIds.size())
 		return;
+
+	const bool running = isEngineRunning();
+	const int remaining = running ? m_engine->remainingCycles() : 0;
+	if(running)
+		m_engine->stop();
 
 	// Tear down popped stages: store key, cfg entry.
 	QList<scopy::acq::DataKey> dropped;
@@ -298,6 +317,8 @@ void DecoderManager::popStagesFrom(const QString &uid, int fromIndex)
 
 	d->proc->setConfig(d->cfg);
 	d->proc->setOutputKeys(d->outKeys);
+	if(running)
+		restartEngine(remaining);
 
 	if(!dropped.isEmpty())
 		Q_EMIT stagesRemoved(uid, dropped);
@@ -313,7 +334,7 @@ void DecoderManager::applyConfig(const QString &uid, const DecoderConfig &cfg,
 		return;
 	}
 	// No running-engine check: the processor's inputs are mutex-guarded and snapshotted per
-	// cycle, so an edit lands on the next cycle. Stack changes stay stopped-only — they
+	// cycle, so an edit lands on the next cycle. Stack changes pause the engine — they
 	// create and remove store keys — and the size check below keeps this from being one.
 	if(static_cast<int>(cfg.stack.size()) != d->stageIds.size()) {
 		if(m_logger)
@@ -359,6 +380,31 @@ void DecoderManager::applyConfig(const QString &uid, const DecoderConfig &cfg,
 				       .arg(uid)
 				       .arg(orderedRawKeys.size())
 				       .arg(cfg.sampleRate));
+
+	if(!isEngineRunning()) {
+		m_pendingRedecode.insert(uid);
+		m_redecodeTimer->start();
+	}
+}
+
+void DecoderManager::redecodePending()
+{
+	const QSet<QString> pending = std::exchange(m_pendingRedecode, {});
+	if(isEngineRunning() || !m_store)
+		return;
+	for(const QString &uid : pending) {
+		DecoderInstance *d = find(uid);
+		if(!d || !d->proc || !d->proc->isEnabled())
+			continue;
+		try {
+			d->proc->process(m_store);
+		} catch(const std::exception &e) {
+			if(m_logger)
+				m_logger->warning(kMgrId, QStringLiteral("redecode failed: ") + e.what());
+			continue;
+		}
+		Q_EMIT redecoded(uid);
+	}
 }
 
 // Claim enough history on each raw input for one full decoder window. Claims
