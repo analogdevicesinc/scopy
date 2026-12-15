@@ -107,8 +107,8 @@ IRegisterMapTemplateParser *RegisterMapTemplateLoader::parserFor(const QString &
 	return match;
 }
 
-// Adds a "Reserved" bitfield for every gap between the described bitfields and for the unused top bits. Bits
-// below the first bitfield are not filled, and the list is only sorted when bits are missing.
+// Sorts the bitfields by RegOffset and adds a "Reserved" bitfield for every bit no bitfield describes: below
+// the first, between two and above the last. The widgets lay the bitfields out in this order.
 void RegisterMapTemplateLoader::fillReservedBitFields(RegisterModel *reg)
 {
 	QVector<BitFieldModel *> *bitFieldsList = reg->getBitFields();
@@ -116,37 +116,31 @@ void RegisterMapTemplateLoader::fillReservedBitFields(RegisterModel *reg)
 		return;
 	}
 
-	const int regWidth = reg->getWidth();
-	int numberOfBits = 0;
-	for(const BitFieldModel *bf : std::as_const(*bitFieldsList)) {
-		numberOfBits += bf->getWidth();
-	}
-	if(regWidth <= numberOfBits) {
-		return;
-	}
+	std::stable_sort(bitFieldsList->begin(), bitFieldsList->end(),
+			 [](const BitFieldModel *bf1, const BitFieldModel *bf2) {
+				 return bf1->getRegOffset() < bf2->getRegOffset();
+			 });
 
-	std::sort(bitFieldsList->begin(), bitFieldsList->end(), [](const BitFieldModel *bf1, const BitFieldModel *bf2) {
-		return bf1->getRegOffset() < bf2->getRegOffset();
-	});
+	auto reserved = [](int from, int to) {
+		return new BitFieldModel("Bit " + QString::number(to - 1) + ":" + QString::number(from), to - from,
+					 from, "Reserved", nullptr);
+	};
 
 	QVector<BitFieldModel *> *bitFieldsListWithReserved = new QVector<BitFieldModel *>();
-	bitFieldsListWithReserved->push_back(bitFieldsList->at(0));
-	for(int i = 1; i < bitFieldsList->length(); i++) {
-		int bf1 = bitFieldsList->at(i - 1)->getRegOffset() + bitFieldsList->at(i - 1)->getWidth();
-		int bf2 = bitFieldsList->at(i)->getRegOffset();
-		if(bf1 != bf2) {
-			bitFieldsListWithReserved->push_back(
-				new BitFieldModel("Bit " + QString::number(bf2 - 1) + ":" + QString::number(bf1),
-						  bf2 - bf1, bf1, "Reserved", nullptr));
-			numberOfBits += bf2 - bf1;
+	// the first bit not described yet
+	int nextBit = 0;
+	for(BitFieldModel *bf : std::as_const(*bitFieldsList)) {
+		if(bf->getRegOffset() > nextBit) {
+			bitFieldsListWithReserved->push_back(reserved(nextBit, bf->getRegOffset()));
+		} else if(bf->getRegOffset() < nextBit) {
+			qWarning(CAT_REGMAP) << "Register" << reg->getName() << ": bitfield" << bf->getName()
+					     << "overlaps the bitfield before it";
 		}
-		bitFieldsListWithReserved->push_back(bitFieldsList->at(i));
+		bitFieldsListWithReserved->push_back(bf);
+		nextBit = std::max(nextBit, bf->getRegOffset() + bf->getWidth());
 	}
-
-	if(regWidth > numberOfBits) {
-		bitFieldsListWithReserved->push_back(
-			new BitFieldModel("Bit " + QString::number(regWidth - 1) + ":" + QString::number(numberOfBits),
-					  regWidth - numberOfBits, numberOfBits, "Reserved", nullptr));
+	if(reg->getWidth() > nextBit) {
+		bitFieldsListWithReserved->push_back(reserved(nextBit, reg->getWidth()));
 	}
 
 	reg->setBitFields(bitFieldsListWithReserved);

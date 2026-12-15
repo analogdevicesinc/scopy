@@ -131,34 +131,27 @@ void RegisterDetailedWidget::clearBitFieldsValue()
 
 void RegisterDetailedWidget::updateBitFieldsValue(uint32_t value)
 {
-	int regOffset = 0;
-	for(int i = bitFieldList->length() - 1; i >= 0; --i) {
-		bitFieldList->at(i)->blockSignals(true);
+	// each bitfield takes its own bits, wherever it is in the list
+	for(BitFieldDetailedWidget *bitField : std::as_const(*bitFieldList)) {
+		bitField->blockSignals(true);
 
-		int width = bitFieldList->at(i)->getWidth();
-		uint32_t bfVal = 0;
-		if(width == regWidth) {
-			bfVal = value;
-		} else {
-			bfVal = (((1 << (regOffset + width)) - 1) & value) >> regOffset;
-		}
-		QString bitFieldValue = Utils::convertToHexa(bfVal, width);
-		bitFieldList->at(i)->registerValueUpdated(bitFieldValue);
-		regOffset += width;
+		const int width = bitField->getWidth();
+		const int regOffset = bitField->getRegOffset();
+		const uint32_t bfVal = (value & Utils::getBitMask(regOffset, width)) >> regOffset;
+		bitField->registerValueUpdated(Utils::convertToHexa(bfVal, width));
 
-		bitFieldList->at(i)->blockSignals(false);
+		bitField->blockSignals(false);
 	}
 }
 
 QString RegisterDetailedWidget::getBitFieldsValue()
 {
 	uint32_t result = 0;
-	for(int i = 0; i < bitFieldList->length(); ++i) {
-		uint32_t aux = Utils::convertQStringToUint32(bitFieldList->at(i)->getValue());
-		int regOffset = bitFieldList->at(i)->getRegOffset();
-		result += qPow(2, regOffset) * aux;
-		qDebug() << "aux = " << aux << " result = " << result;
+	for(BitFieldDetailedWidget *bitField : std::as_const(*bitFieldList)) {
+		const int regOffset = bitField->getRegOffset();
+		// a value wider than its bitfield must not reach the bits of the next one
+		const uint32_t aux = Utils::convertQStringToUint32(bitField->getValue()) << regOffset;
+		result |= aux & Utils::getBitMask(regOffset, bitField->getWidth());
 	}
 	return Utils::convertToHexa(result, regWidth);
-	;
 }
