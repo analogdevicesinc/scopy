@@ -75,7 +75,8 @@ def create_file_from_template(template_path, output_path, **kwargs):
         print(f"{output_path} already exists!")
 
 def run_command(command):
-    result = subprocess.run(command, shell=True, capture_output=True, text=True)
+    # A list runs without a shell, so arguments need no quoting on any platform.
+    result = subprocess.run(command, shell=isinstance(command, str), capture_output=True, text=True)
     if result.returncode != 0:
         print(f"Error: {result.stderr}")
         return False
@@ -664,14 +665,19 @@ def add_existing_git_submodule(packages_path, repo_url):
         print(f"Submodule path {submodule_path} already exists.")
         return
 
-    # Run Git commands
+    # Run the Git commands from the Scopy root with a repository-relative path: given an absolute
+    # path, git records it verbatim in .gitmodules and the update then fails to find it.
+    scopy_root = os.path.dirname(os.path.abspath(packages_path))
+    rel_path = os.path.relpath(submodule_path, scopy_root).replace(os.sep, "/")
+    git = ["git", "-C", scopy_root]
+
     print("Add submodule...")
-    if not run_command(f"git submodule add -b main {repo_url} {submodule_path}"):
+    if not run_command(git + ["submodule", "add", "-b", "main", repo_url, rel_path]):
         print("Failed to add submodule.")
         return
 
     print("Update submodule...")
-    if not run_command(f"git submodule update --init --recursive {submodule_path}"):
+    if not run_command(git + ["submodule", "update", "--init", "--recursive", rel_path]):
         print("Failed to update submodule.")
         return
 
