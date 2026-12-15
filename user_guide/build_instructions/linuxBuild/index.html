@@ -8,9 +8,9 @@
 
     <title>Linux Build Instructions &#8212; Scopy  documentation</title>
     <link rel="stylesheet" type="text/css" href="../../../_static/pygments.css?v=8e8a900e" />
-    <link rel="stylesheet" type="text/css" href="../../../_static/app.min.css?v=ee5f9556" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/app.min.css?v=081d7bdb" />
     <link rel="stylesheet" type="text/css" href="../../../_static/custom.css?v=7ca9c54f" />
-    <script async="async" src="../../../_static/app.umd.js?v=caf7608a"></script>
+    <script async="async" src="../../../_static/app.umd.js?v=6d6e615b"></script>
     <link rel="icon" href="../../../_static/scopy.png"/>
     <link rel="index" title="Index" href="../../../genindex/" />
     <link rel="search" title="Search" href="../../../search/" />
@@ -380,7 +380,7 @@ Content on this topic
 One key prerequisite is installing the Qt Framework (LTS version 5.15), which can be done using either the online or offline installer available on the official <a class="icon link reference external" href="https://www.qt.io/download-dev" target="_blank">Qt Downloads page</a>.</p>
 <p>If you want to continue the development of the Scopy application, we recommend using the Qt Creator.
 This can be installed with the official installer from <a class="icon link reference external" href="https://www.qt.io/download-dev" target="_blank">Qt Downloads page</a>, just make sure to also select the Qt Creator, alongside the Qt libraries, in the Qt Maintenance tool.</p>
-<p>Another way to install the Qt Framework is to use the unofficial Qt CLI Installer <a class="icon link reference external" href="https://github.com/miurahr/aqtinstall" target="_blank">aqtinstall</a>.
+<p>Another way to install the Qt Framework is to use the unofficial Qt CLI Installer <a class="icon git reference external" href="https://github.com/miurahr/aqtinstall" target="_blank">aqtinstall</a>.
 Note that this method is not recommended if you want to continue developing the Scopy application or any other application that uses the Qt Framework. For a more secure method use the official installer.</p>
 <p>To use aqtinstall, first clone the Scopy repository. With Python3 installed, execute the following command:</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>$<span class="w"> </span>scopy/ci/ubuntu/ubuntu_build_process.sh<span class="w"> </span>install_qt
@@ -496,7 +496,7 @@ $<span class="w"> </span>sudo<span class="w"> </span>flatpak<span class="w"> </s
 The tutorial for building an installer for <cite>x86_64</cite> was presented above.</p>
 <p>The Scopy installer for other architectures can be done locally on the host operating system, but it is out of the scope of this tutorial.
 A shortcut that can be taken here is to download the Docker Image that is already configured to build and package the Scopy application.
-All Docker Images are hosted on <a class="icon link reference external" href="https://hub.docker.com/u/cristianbindea" target="_blank">Dockerhub</a>, and can be freely downloaded. The recipe for each image can be found inside the <a class="icon link reference external" href="https://github.com/analogdevicesinc/scopy/tree/main/ci" target="_blank">Scopy</a> repository.</p>
+All Docker Images are hosted on <a class="icon link reference external" href="https://hub.docker.com/u/cristianbindea" target="_blank">Dockerhub</a>, and can be freely downloaded. The recipe for each image can be found inside the <a class="icon git reference external" href="https://github.com/analogdevicesinc/scopy/tree/main/ci" target="_blank">Scopy</a> repository.</p>
 <p>Next, a temporary Docker volume is created to link the local environment with the Docker container.
 The compilation process takes place inside the container using the pre-configured filesystem.
 This Docker volume will include the previously cloned Scopy repository.</p>

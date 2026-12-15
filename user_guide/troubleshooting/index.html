@@ -8,9 +8,9 @@
 
     <title>Scopy troubleshooting guide &#8212; Scopy  documentation</title>
     <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=8e8a900e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/app.min.css?v=ee5f9556" />
+    <link rel="stylesheet" type="text/css" href="../../_static/app.min.css?v=081d7bdb" />
     <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=7ca9c54f" />
-    <script async="async" src="../../_static/app.umd.js?v=caf7608a"></script>
+    <script async="async" src="../../_static/app.umd.js?v=6d6e615b"></script>
     <link rel="icon" href="../../_static/scopy.png"/>
     <link rel="index" title="Index" href="../../genindex/" />
     <link rel="search" title="Search" href="../../search/" />
@@ -429,7 +429,7 @@ siggen<span class="se">\b</span>uffer_file_path<span class="se">\s</span>ize<spa
 siggen<span class="se">\b</span>uffer_offset<span class="se">\1\i</span>dx<span class="o">=</span><span class="m">0</span>
 </pre></div>
 </div>
-<p>As you can see the format of the Scopy v2.0 is different, the main key is the plugin it is part of (in this case M2kPlugin) and the rest of the format is flattened. We created a small tool to help you switch from one format to another. This is a python script found <a class="icon link reference external" href="https://github.com/analogdevicesinc/scopy/blob/main/tools/scopy_ini_converter.py" target="_blank">here</a>. You can run it like this.</p>
+<p>As you can see the format of the Scopy v2.0 is different, the main key is the plugin it is part of (in this case M2kPlugin) and the rest of the format is flattened. We created a small tool to help you switch from one format to another. This is a python script found <a class="icon git reference external" href="https://github.com/analogdevicesinc/scopy/blob/main/tools/scopy_ini_converter.py" target="_blank">here</a>. You can run it like this.</p>
 <div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>python3<span class="w"> </span>./scopy_ini_converter.py<span class="w"> </span>--outmode<span class="w"> </span>v2<span class="w"> </span>--input<span class="w"> </span>scopy_v1_config.ini<span class="w"> </span>--output<span class="w"> </span>scopy_v2_config.ini
 </pre></div>
 </div>
@@ -841,11 +841,11 @@ when trying to open the application, you can run Scopy with XCB.</p>
 <p>Make sure you install the latest driver :</p>
 <blockquote>
 <div><ul class="simple">
-<li><p><a class="icon link reference external" href="https://wiki.analog.com/university/tools/pluto/drivers/windows" target="_blank">Windows
+<li><p><a class="icon dokuwiki reference external" href="https://wiki.analog.com/university/tools/pluto/drivers/windows" target="_blank">Windows
 Drivers</a></p></li>
-<li><p><a class="icon link reference external" href="https://wiki.analog.com/university/tools/pluto/drivers/linux" target="_blank">Linux
+<li><p><a class="icon dokuwiki reference external" href="https://wiki.analog.com/university/tools/pluto/drivers/linux" target="_blank">Linux
 Drivers</a></p></li>
-<li><p><a class="icon link reference external" href="https://wiki.analog.com/university/tools/pluto/drivers/osx" target="_blank">macOS
+<li><p><a class="icon dokuwiki reference external" href="https://wiki.analog.com/university/tools/pluto/drivers/osx" target="_blank">macOS
 Drivers</a></p></li>
 </ul>
 </div></blockquote>
@@ -897,9 +897,9 @@ interface follow
 <section id="make-sure-you-have-the-latest-firmware">
 <h2>Make sure you have the latest firmware<a class="headerlink" href="#make-sure-you-have-the-latest-firmware" title="Link to this heading"></a></h2>
 <p>For ADALM2000 visit the firmware page
-<a class="icon link reference external" href="https://github.com/analogdevicesinc/m2k-fw/releases" target="_blank">https://github.com/analogdevicesinc/m2k-fw/releases</a>.</p>
+<a class="icon git reference external" href="https://github.com/analogdevicesinc/m2k-fw/releases" target="_blank">https://github.com/analogdevicesinc/m2k-fw/releases</a>.</p>
 <p>Compare the latest firmware version on this page with the one you have
-installed. Follow <a class="icon link reference external" href="https://wiki.analog.com/university/tools/m2k/common/firmware" target="_blank">these
+installed. Follow <a class="icon dokuwiki reference external" href="https://wiki.analog.com/university/tools/m2k/common/firmware" target="_blank">these
 steps</a> to
 update the firmware.</p>
 </section>
@@ -933,7 +933,7 @@ the Power management tab</p></li>
 </section>
 <section id="run-iio-info-a-for-board-diagnostics">
 <h2>Run iio_info -a for board diagnostics<a class="headerlink" href="#run-iio-info-a-for-board-diagnostics" title="Link to this heading"></a></h2>
-<p>Download latest version of <a class="icon link reference external" href="https://github.com/analogdevicesinc/libiio/releases" target="_blank">https://github.com/analogdevicesinc/libiio/releases</a> .</p>
+<p>Download latest version of <a class="icon git reference external" href="https://github.com/analogdevicesinc/libiio/releases" target="_blank">https://github.com/analogdevicesinc/libiio/releases</a> .</p>
 <p>Open a command prompt and run</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
