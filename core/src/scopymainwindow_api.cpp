@@ -251,6 +251,16 @@ bool ScopyMainWindow_API::switchTool(QString devID, QString toolName)
 bool ScopyMainWindow_API::switchTool(QString toolName)
 {
 	Q_ASSERT(m_w->dm != nullptr);
+	// Global tools belong to no device, so they are found with or without one connected.
+	const QList<Plugin *> globalPlugins = m_w->globalPlugins();
+	for(Plugin *p : globalPlugins) {
+		ToolMenuEntry *tool = ToolMenuEntry::findToolMenuEntryByName(p->globalToolList(), toolName);
+		if(tool) {
+			Q_EMIT m_w->dm->requestTool(tool->uuid());
+			return true;
+		}
+	}
+
 	QString devID = "";
 	bool toolSwitched = false;
 	if(!m_w->dm->connectedDev.isEmpty()) {
@@ -550,12 +560,13 @@ bool ScopyMainWindow_API::saveSetup(QString filename, QString path)
 {
 	Q_ASSERT(m_w->dm != nullptr);
 	bool setupSaved = false;
-	if(!m_w->dm->connectedDev.isEmpty()) {
+	// Global tools hold state of their own, with or without a connected device.
+	if(!m_w->dm->connectedDev.isEmpty() || !m_w->globalPlugins().isEmpty()) {
 		m_w->save(path + "/" + filename);
 		qInfo(CAT_SCOPY_API) << "Setup saved at: " << path;
 		setupSaved = true;
 	} else {
-		qWarning(CAT_SCOPY_API) << "Unable to save setup: No device connected";
+		qWarning(CAT_SCOPY_API) << "Unable to save setup: No device connected and no global tool";
 	}
 	return setupSaved;
 }
