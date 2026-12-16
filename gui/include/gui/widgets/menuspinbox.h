@@ -200,6 +200,8 @@ public Q_SLOTS:
 	void setScalingEnabled(bool en);
 	void setScaleList(QList<UnitPrefix> scales);
 	void setCircleEnabled(bool en);
+	// Keeps the circle's space while it is hidden, so rows with and without it line up.
+	void setCircleSpaceReserved(bool reserved);
 	void setCircleLogFloor(double floor);
 
 Q_SIGNALS:

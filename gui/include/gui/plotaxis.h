@@ -79,6 +79,9 @@ public:
 	void setLabelsInside(bool inside);
 	bool labelsInside() const;
 
+	// The label colour, for an axis that belongs to one channel. Invalid restores the default.
+	void setColor(const QColor &color);
+
 public Q_SLOTS:
 	void setMax(double newMax);
 	void setMin(double newMin);
@@ -106,6 +109,8 @@ private:
 
 	bool m_labelsInside;
 	bool m_visible;
+	QColor m_color;
+	QColor m_defaultColor;
 
 	int m_id;
 	double m_divs;

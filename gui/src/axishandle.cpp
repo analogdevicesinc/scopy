@@ -62,7 +62,24 @@ int AxisHandle::getPos() { return m_axisId.isXAxis() ? m_pos.x() : m_pos.y(); }
 void AxisHandle::setPosSilent(int pos)
 {
 	m_axisId.isXAxis() ? m_pos.setX(pos) : m_pos.setY(pos);
+	// Before update(): the repaint is clipped to the mask, and a handle that jumped would
+	// otherwise only be redrawn where it was.
+	updateMask();
 	update();
+}
+
+bool AxisHandle::barShown() const
+{
+	return m_barVisibility == BarVisibility::ALWAYS || (m_barVisibility == BarVisibility::ON_HOVER && m_isHovering);
+}
+
+void AxisHandle::updateMask()
+{
+	QRegion region(getBigRect());
+	if(barShown()) {
+		region += QRegion(getRectFromLine(getLine()));
+	}
+	setMask(region);
 }
 
 void AxisHandle::setBarVisibility(BarVisibility bar) { m_barVisibility = bar; }
@@ -253,13 +270,10 @@ void AxisHandle::paintEvent(QPaintEvent *event)
 	p.setPen(m_pen);
 	p.setRenderHint(QPainter::Antialiasing);
 
-	QLine line = getLine();
-	if(m_barVisibility == BarVisibility::ALWAYS || (m_barVisibility == BarVisibility::ON_HOVER && m_isHovering)) {
-		p.drawLine(line);
-		setMask(QRegion(getRectFromLine(line)) + QRegion(getBigRect()));
-	} else {
-		setMask(QRegion(getBigRect()));
+	if(barShown()) {
+		p.drawLine(getLine());
 	}
+	updateMask();
 
 	QRect rect = getRect();
 	double rad = 50.;
@@ -294,7 +308,14 @@ bool AxisHandle::onMouseButtonPress(QPointF pos)
 	if(getBigRect().contains(pos.toPoint())) {
 		m_isHovering = true;
 		m_pressed = true;
-		m_grabOffset = getPos() - (m_axisId.isXAxis() ? pos.x() : pos.y());
+		const int at = m_axisId.isXAxis() ? pos.x() : pos.y();
+		const int extent = m_axisId.isXAxis() ? width() : height();
+		// A handle pinned to the edge from off the canvas jumps to the cursor, so one drag brings it back.
+		const bool offCanvas = getPos() < 0 || getPos() >= extent;
+		m_grabOffset = offCanvas ? 0 : getPos() - at;
+		if(offCanvas) {
+			setPos(at);
+		}
 		setCursor(Qt::ClosedHandCursor);
 		return true;
 	}
@@ -313,6 +334,7 @@ bool AxisHandle::onEnter(QPointF pos)
 {
 	if(getBigRect().contains(pos.toPoint())) {
 		m_isHovering = true;
+		updateMask();
 		update();
 		setCursor(Qt::OpenHandCursor);
 		return true;
@@ -323,6 +345,7 @@ bool AxisHandle::onEnter(QPointF pos)
 void AxisHandle::onLeave()
 {
 	m_isHovering = false;
+	updateMask();
 	update();
 	setCursor(Qt::ArrowCursor);
 }

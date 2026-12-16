@@ -270,12 +270,9 @@ void M2kSpectrumController::setupPlots()
 	MenuSectionCollapseWidget *refs = it->addChannelGroup(kReferencesGroup);
 	MenuControlButton *import = it->addChannelRow(refs, tr("Import file"), QColor(), QStringLiteral("import"));
 	import->checkBox()->setVisible(false);
-	auto *importPage = new QWidget();
-	auto *importLay = new QVBoxLayout(importPage);
-	importLay->setContentsMargins(0, 0, 0, 0);
-	importLay->addWidget(m_file->settingsWidget());
-	importLay->addStretch();
-	it->addMenuPage(QStringLiteral("import"), importPage);
+	MenuSectionCollapseWidget *importSection = it->createMenuSection(tr("IMPORT FILE"), SO_CH);
+	importSection->add(m_file->settingsWidget());
+	it->addMenuPage(QStringLiteral("import"), page(importSection));
 	connect(m_file, &scopy::adc::FileSourceBlock::slotsChanged, this,
 		&M2kSpectrumController::syncImportedReferences);
 	connect(m_file, &scopy::adc::FileSourceBlock::published, this, &M2kSpectrumController::syncImportedReferences);
@@ -295,6 +292,8 @@ void M2kSpectrumController::setupPlots()
 		}
 	});
 
+	it->setSideWidths(Style::getDimension(json::global::unit_6) + Style::getDimension(json::global::unit_4),
+			  Style::getDimension(json::global::unit_6) * 3 + Style::getDimension(json::global::unit_4));
 	setupCalibrationGate();
 	setSpan(m_span);
 	onUnitsChanged(0);
@@ -697,10 +696,10 @@ QWidget *M2kSpectrumController::buildGeneralPage()
 	lay->addWidget(measureSection);
 	connect(m_measureSwitch->onOffswitch(), &QAbstractButton::toggled, this,
 		&M2kSpectrumController::setMeasurementsEnabled);
-	// Buffers mean nothing on a spectrum, and the Cursors button drives both plots' cursors
+	// Buffers mean nothing on a spectrum
 	using scopy::adc::AcqPlot;
 	lay->addWidget(m_specPlot->createViewSection(
-		it, AcqPlot::ViewAll & ~(AcqPlot::ViewBuffers | AcqPlot::ViewCursors), w));
+		it, AcqPlot::ViewLabels | AcqPlot::ViewLegend | AcqPlot::ViewGrid | AcqPlot::ViewGraticule, w));
 	lay->addStretch();
 
 	connect(m_wfSwitch->onOffswitch(), &QAbstractButton::toggled, this,

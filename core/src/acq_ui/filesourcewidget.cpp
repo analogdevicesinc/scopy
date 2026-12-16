@@ -23,10 +23,11 @@
 
 #include <gui/style.h>
 #include <gui/widgets/filebrowserwidget.h>
+#include <gui/widgets/menucombo.h>
+#include <gui/widgets/menuonoffswitch.h>
 #include <gui/widgets/menusectionwidget.h>
 #include <gui/widgets/menuspinbox.h>
 
-#include <QCheckBox>
 #include <QComboBox>
 #include <QFileInfo>
 #include <QFrame>
@@ -36,7 +37,6 @@
 #include <QLocale>
 #include <QPushButton>
 #include <QSignalBlocker>
-#include <QSpacerItem>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -44,22 +44,6 @@ using namespace scopy;
 using namespace scopy::adc;
 
 namespace {
-
-// Matches the other block panels' layout so they line up.
-QWidget *labelledRow(const QString &text, QWidget *field, QWidget *parent)
-{
-	auto *w = new QWidget(parent);
-	auto *lay = new QHBoxLayout(w);
-	lay->setContentsMargins(0, 0, 0, 0);
-
-	auto *label = new QLabel(text, w);
-	Style::setStyle(label, style::properties::label::subtle);
-
-	lay->addWidget(label);
-	lay->addSpacerItem(new QSpacerItem(0, 0, QSizePolicy::Expanding, QSizePolicy::Fixed));
-	lay->addWidget(field);
-	return w;
-}
 
 // The same 10 Hz SnapshotSourceWidget polls at, for the same reason: the playhead advances once
 // per acquisition cycle, far faster than a label is worth redrawing, and a skipped position is
@@ -96,7 +80,6 @@ void FileSourceWidget::setupUI()
 	mainLayout->setContentsMargins(0, 0, 0, 0);
 
 	auto *section = new MenuSectionWidget(this);
-	Style::setStyle(section, style::properties::widget::border);
 	section->contentLayout()->setSpacing(8);
 
 	m_emptyHint = new QLabel(tr("No files. Add one, then pick a file to read."), section);
@@ -161,7 +144,7 @@ void FileSourceWidget::rebuildRows()
 QWidget *FileSourceWidget::buildRow(int index, const FileSourceBlock::SlotInfo &info)
 {
 	auto *frame = new QFrame(this);
-	frame->setFrameShape(QFrame::StyledPanel);
+	Style::setStyle(frame, style::properties::widget::border);
 	auto *lay = new QVBoxLayout(frame);
 	lay->setContentsMargins(6, 6, 6, 6);
 	lay->setSpacing(4);
@@ -184,18 +167,20 @@ QWidget *FileSourceWidget::buildRow(int index, const FileSourceBlock::SlotInfo &
 	headerLay->addWidget(removeBtn);
 	lay->addWidget(header);
 
-	row.firstColumn = new QComboBox(frame);
+	auto *firstColumn = new MenuCombo(tr("First column"), frame);
+	row.firstColumn = firstColumn->combo();
 	row.firstColumn->addItem(tr("Auto"), int(CsvFileReader::FirstColumnMode::Auto));
 	row.firstColumn->addItem(tr("Time / X"), int(CsvFileReader::FirstColumnMode::Time));
 	row.firstColumn->addItem(tr("Data"), int(CsvFileReader::FirstColumnMode::Data));
-	row.firstColumnRow = labelledRow(tr("First column:"), row.firstColumn, frame);
+	row.firstColumnRow = firstColumn;
 	lay->addWidget(row.firstColumnRow);
 
 	row.rate = new gui::MenuSpinbox(tr("Sample rate"), 0, QStringLiteral("Hz"), 0, 1e12, true, false, true, frame);
 	lay->addWidget(row.rate);
 
-	row.cyclic = new QCheckBox(tr("Cyclic playback"), frame);
-	lay->addWidget(row.cyclic);
+	auto *cyclic = new MenuOnOffSwitch(tr("Cyclic playback"), frame, false);
+	row.cyclic = cyclic->onOffswitch();
+	lay->addWidget(cyclic);
 
 	row.readback = new QLabel(frame);
 	row.readback->setWordWrap(true);
@@ -229,7 +214,7 @@ QWidget *FileSourceWidget::buildRow(int index, const FileSourceBlock::SlotInfo &
 			m_src->setSlotSampleRate(index, v);
 		}
 	});
-	connect(row.cyclic, &QCheckBox::toggled, this, [this, index](bool on) {
+	connect(row.cyclic, &QAbstractButton::toggled, this, [this, index](bool on) {
 		if(!m_building && m_src) {
 			m_src->setSlotCyclic(index, on);
 		}

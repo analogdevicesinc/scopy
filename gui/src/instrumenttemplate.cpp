@@ -232,7 +232,14 @@ void InstrumentTemplate::setupSlots()
 	m_splitter->setStretchFactor(2, 0);
 	// The center figure only has to be larger than the slack a first show() has to
 	// distribute; stretch settles the real widths on the first resize.
-	m_splitter->setSizes({channelRailWidth(), 10 * menuWidth(), menuWidth()});
+	m_menuWidth = menuWidth();
+	m_splitter->setSizes({channelRailWidth(), 10 * m_menuWidth, m_menuWidth});
+}
+
+void InstrumentTemplate::setSideWidths(int rail, int menu)
+{
+	m_menuWidth = menu;
+	m_splitter->setSizes({rail, 10 * menu, menu});
 }
 
 void InstrumentTemplate::setupTopRail()
@@ -690,8 +697,8 @@ void InstrumentTemplate::showMenuPage(const QString &id)
 	// Any other width is the user's, and is left alone.
 	if(m_splitter->sizes().at(2) == 0) {
 		QList<int> sizes = m_splitter->sizes();
-		sizes[1] -= menuWidth();
-		sizes[2] = menuWidth();
+		sizes[1] -= m_menuWidth;
+		sizes[2] = m_menuWidth;
 		m_splitter->setSizes(sizes);
 	}
 }

@@ -132,7 +132,6 @@ private:
 	void applyTrackScroll();
 
 	bool isStreaming() const { return m_plotWindow > m_bufferSize; }
-	unsigned kernelBuffers() const;
 	void applyAutoTrigger();
 	int delayMin() const;
 	double timeOffset() const;

@@ -41,6 +41,7 @@ macro(add_adalm2000_unit_test name)
 			${CMAKE_CURRENT_SOURCE_DIR}/../include/${SCOPY_MODULE}/digitalio
 			${CMAKE_CURRENT_SOURCE_DIR}/../include/${SCOPY_MODULE}/spectrum
 			${CMAKE_CURRENT_SOURCE_DIR}/../include/${SCOPY_MODULE}/logic
+			${CMAKE_CURRENT_SOURCE_DIR}/../include/${SCOPY_MODULE}/oscilloscope
 	)
 	target_link_libraries(
 		${_t}
@@ -73,6 +74,10 @@ add_adalm2000_unit_test(m2kstreamformat ../include/adalm2000/m2kBackend/m2kstrea
 add_adalm2000_unit_test(m2ktriggermath ../include/adalm2000/m2kBackend/m2ktriggermath.h)
 
 add_adalm2000_unit_test(spectrumsweep)
+
+add_adalm2000_unit_test(sweepmath ../include/adalm2000/sweepmath.h)
+
+add_adalm2000_unit_test(oscmath ../include/adalm2000/oscilloscope/oscmath.h)
 
 setup_scopy_tests(pluginloader)
 
@@ -113,6 +118,33 @@ add_adalm2000_unit_test(logichw ${LOGIC_HW_SRC} ${LOGIC_HW_HDR})
 target_compile_definitions(${PROJECT_NAME}_test_logichw PRIVATE SCOPY_ADALM2000_STATIC_DEFINE)
 target_link_libraries(
 	${PROJECT_NAME}_test_logichw
+	PRIVATE Qt${QT_VERSION_MAJOR}::Widgets
+		scopy-core
+		scopy-gui
+		scopy-pluginbase
+		libm2k::libm2k
+)
+
+file(
+	GLOB
+	OSC_HW_SRC
+	../src/m2kBackend/*.cpp
+	../src/oscilloscope/*.cpp
+	../src/m2kinstrumentcontroller.cpp
+	../src/m2ksource.cpp
+	../src/horizontalsettings.cpp
+)
+file(
+	GLOB
+	OSC_HW_HDR
+	../include/${SCOPY_MODULE}/m2kBackend/*.h
+	../include/${SCOPY_MODULE}/oscilloscope/*.h
+	../include/${SCOPY_MODULE}/horizontalsettings.h
+)
+add_adalm2000_unit_test(oschw ${OSC_HW_SRC} ${OSC_HW_HDR})
+target_compile_definitions(${PROJECT_NAME}_test_oschw PRIVATE SCOPY_ADALM2000_STATIC_DEFINE)
+target_link_libraries(
+	${PROJECT_NAME}_test_oschw
 	PRIVATE Qt${QT_VERSION_MAJOR}::Widgets
 		scopy-core
 		scopy-gui

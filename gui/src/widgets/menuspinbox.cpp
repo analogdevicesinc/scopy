@@ -152,9 +152,9 @@ MenuSpinbox::MenuSpinbox(QString name, double val, QString unit, double min, dou
 	m_max = max;
 	m_scaleMin = min;
 	m_scaleMax = max;
-	setScaleRange(m_scaleMin, m_scaleMax);
-	setValue(val);
 	m_scalingEnabled = true;
+	setScaleRange(m_scaleMin, m_scaleMax);
+	setValueForce(val, true);
 	m_incrementStrategy->setScale(stepScale());
 	m_mouseWheelGuard->installEventRecursively(this);
 }
@@ -391,6 +391,13 @@ void MenuSpinbox::setCircleEnabled(bool en)
 	if(!en) {
 		m_circle->setChecked(false);
 	}
+}
+
+void MenuSpinbox::setCircleSpaceReserved(bool reserved)
+{
+	QSizePolicy policy = m_circle->sizePolicy();
+	policy.setRetainSizeWhenHidden(reserved);
+	m_circle->setSizePolicy(policy);
 }
 
 void MenuSpinbox::setCircleLogFloor(double floor)

@@ -49,6 +49,36 @@ static constexpr short PROBE_RAW_HIGH = 1000;
 static constexpr short PROBE_RAW_VERIFY = -2000;
 static constexpr double AFFINE_TOLERANCE_V = 1e-6;
 
+// Solve raw -> volts as an affine map, then prove it on a third point.
+// StreamFormat can only express scale + offset; if the real conversion is
+// not affine this is where we find out. Range and vertical offset feed the
+// conversion, so it is redone on every acquisition restart.
+static QVector<stream::ChannelScale> probeScales(M2kAnalogIn *ain, const QList<int> &channels)
+{
+	QVector<stream::ChannelScale> scales;
+	for(int channel : channels) {
+		const unsigned ch = static_cast<unsigned>(channel);
+		const double low = ain->convertRawToVolts(ch, PROBE_RAW_LOW);
+		const double high = ain->convertRawToVolts(ch, PROBE_RAW_HIGH);
+
+		stream::ChannelScale cs;
+		cs.scale = (high - low) / static_cast<double>(PROBE_RAW_HIGH - PROBE_RAW_LOW);
+		cs.offset = low - cs.scale * static_cast<double>(PROBE_RAW_LOW);
+
+		const double actual = ain->convertRawToVolts(ch, PROBE_RAW_VERIFY);
+		const double predicted = cs.scale * static_cast<double>(PROBE_RAW_VERIFY) + cs.offset;
+		const double deviation = std::fabs(predicted - actual);
+		if(deviation > AFFINE_TOLERANCE_V) {
+			qWarning(CAT_M2K_INPUT_STREAM)
+				<< "convertRawToVolts is NOT affine on channel" << channel << "- deviation" << deviation
+				<< "V at raw" << PROBE_RAW_VERIFY
+				<< "; StreamView doubles will be wrong, read raw<int16_t>() instead";
+		}
+		scales.append(cs);
+	}
+	return scales;
+}
+
 M2kInputStream::M2kInputStream(void *resource, M2kAnalogIn *ain, ICmdExecutor *executor, QObject *parent)
 	: component::InputStream(parent)
 	, m_resource(resource)
@@ -128,29 +158,7 @@ QCoro::Task<CommandResponse<void>> M2kInputStream::openAsync(const component::St
 		M2K_CALL(ain, "M2kAnalogIn::setKernelBuffersCount", ain->setKernelBuffersCount(kernelBuffers),
 			 M2K_ARGN("count", kernelBuffers));
 
-		// Solve raw -> volts as an affine map, then prove it on a third point.
-		// StreamFormat can only express scale + offset; if the real conversion is
-		// not affine this is where we find out.
-		for(int channel : channels) {
-			const unsigned ch = static_cast<unsigned>(channel);
-			const double low = ain->convertRawToVolts(ch, PROBE_RAW_LOW);
-			const double high = ain->convertRawToVolts(ch, PROBE_RAW_HIGH);
-
-			stream::ChannelScale cs;
-			cs.scale = (high - low) / static_cast<double>(PROBE_RAW_HIGH - PROBE_RAW_LOW);
-			cs.offset = low - cs.scale * static_cast<double>(PROBE_RAW_LOW);
-
-			const double actual = ain->convertRawToVolts(ch, PROBE_RAW_VERIFY);
-			const double predicted = cs.scale * static_cast<double>(PROBE_RAW_VERIFY) + cs.offset;
-			const double deviation = std::fabs(predicted - actual);
-			if(deviation > AFFINE_TOLERANCE_V) {
-				qWarning(CAT_M2K_INPUT_STREAM)
-					<< "convertRawToVolts is NOT affine on channel" << channel << "- deviation"
-					<< deviation << "V at raw" << PROBE_RAW_VERIFY
-					<< "; StreamView doubles will be wrong, read raw<int16_t>() instead";
-			}
-			scales->append(cs);
-		}
+		*scales = probeScales(ain, channels);
 
 		M2K_CALL(ain, "M2kAnalogIn::startAcquisition", ain->startAcquisition(samples),
 			 M2K_ARGN("nb_samples", samples));
@@ -218,20 +226,24 @@ QCoro::Task<CommandResponse<void>> M2kInputStream::refillAsync()
 	const unsigned samples = static_cast<unsigned>(m_config.samplesCount);
 	const unsigned kernelBuffers = m_kernelBuffers;
 	const bool restart = m_stale.exchange(false);
+	const QList<int> channels = m_config.enabledChannels;
 	auto samplePtr = std::make_shared<const short *>(nullptr);
+	auto scales = std::make_shared<QVector<stream::ChannelScale>>();
 
-	auto *cmd = new M2kCallCommand<void>(m_resource, [ain, samples, kernelBuffers, restart, samplePtr]() {
-		if(restart) {
-			M2K_CALL(ain, "M2kAnalogIn::stopAcquisition", ain->stopAcquisition());
-			M2K_CALL(ain, "M2kAnalogIn::setKernelBuffersCount", ain->setKernelBuffersCount(kernelBuffers),
-				 M2K_ARGN("count", kernelBuffers));
-			M2K_CALL(ain, "M2kAnalogIn::startAcquisition", ain->startAcquisition(samples),
-				 M2K_ARGN("nb_samples", samples));
-		}
-		*samplePtr =
-			M2K_CALL(ain, "M2kAnalogIn::getSamplesRawInterleaved", ain->getSamplesRawInterleaved(samples),
-				 M2K_ARGN("nb_samples_per_channel", samples));
-	});
+	auto *cmd = new M2kCallCommand<void>(
+		m_resource, [ain, samples, kernelBuffers, restart, channels, samplePtr, scales]() {
+			if(restart) {
+				*scales = probeScales(ain, channels);
+				M2K_CALL(ain, "M2kAnalogIn::stopAcquisition", ain->stopAcquisition());
+				M2K_CALL(ain, "M2kAnalogIn::setKernelBuffersCount",
+					 ain->setKernelBuffersCount(kernelBuffers), M2K_ARGN("count", kernelBuffers));
+				M2K_CALL(ain, "M2kAnalogIn::startAcquisition", ain->startAcquisition(samples),
+					 M2K_ARGN("nb_samples", samples));
+			}
+			*samplePtr = M2K_CALL(ain, "M2kAnalogIn::getSamplesRawInterleaved",
+					      ain->getSamplesRawInterleaved(samples),
+					      M2K_ARGN("nb_samples_per_channel", samples));
+		});
 	component::CommandMonitor::tag(cmd, this);
 
 	auto result = co_await component::runCommand(
@@ -253,6 +265,9 @@ QCoro::Task<CommandResponse<void>> M2kInputStream::refillAsync()
 		co_return result;
 	}
 
+	if(restart) {
+		m_scales = *scales;
+	}
 	// Zero-copy: libm2k owns the buffer and keeps it valid until the next
 	// acquisition call, so the descriptor only views it.
 	m_format = stream::interleavedInt16Format(const_cast<short *>(*samplePtr), m_config.samplesCount, HW_CHANNELS,

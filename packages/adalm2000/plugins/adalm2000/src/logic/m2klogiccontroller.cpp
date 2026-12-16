@@ -24,6 +24,7 @@
 #include "m2kattributeio.h"
 #include "m2ksource.h"
 #include "m2ktriggermath.h"
+#include "sweepmath.h"
 
 #include <core/acq_engine/acquisitionengine.h>
 #include <core/acq_engine/datastore.h>
@@ -80,7 +81,6 @@
 #include <QTextStream>
 #include <QTimer>
 #include <QUrl>
-#include <QVBoxLayout>
 
 #include <qwt_plot.h>
 #include <qwt_scale_widget.h>
@@ -108,9 +108,6 @@ constexpr int kTrigWaitMs = 250;
 constexpr int kAutoTriggerMs = 1000;
 constexpr double kMaxContinuousRate = 5e6;
 constexpr double kMaxSampleRate = 100e6;
-constexpr int kMinKernelBuffers = 4;
-constexpr int kMaxKernelBuffers = 64;
-constexpr qint64 kMaxKernelSamples = qint64(kMaxKernelBuffers) * (1 << 21);
 
 constexpr int kTopPx = 8;
 constexpr int kInfoSpacingPx = 6;
@@ -232,24 +229,7 @@ void M2kLogicController::setupPlots()
 	MenuControlButton *trig = it->addChannelRow(group, tr("Trigger"), QColor(), QStringLiteral("trigger"));
 	m_trigEnable = trig->checkBox();
 	m_trigEnable->setChecked(true);
-	m_trigStatus = new QLabel(trig);
-	m_trigStatus->setAttribute(Qt::WA_TransparentForMouseEvents);
-	Style::setStyle(m_trigStatus, style::properties::label::subtle);
-	connect(trig, &QAbstractButton::toggled, m_trigStatus, [this](bool selected) {
-		Style::setStyle(m_trigStatus, style::properties::label::subtle,
-				selected ? QVariant(QStringLiteral("selected")) : QVariant(true));
-	});
-	auto *nameCol = new QVBoxLayout();
-	nameCol->setSpacing(0);
-	const int at = trig->layout()->indexOf(trig->label());
-	trig->layout()->removeWidget(trig->label());
-	trig->layout()->insertLayout(at, nameCol);
-	nameCol->addWidget(trig->label());
-	nameCol->addWidget(m_trigStatus);
-	QMargins m = trig->layout()->contentsMargins();
-	m.setTop(m.top() / 2);
-	m.setBottom(m.bottom() / 2);
-	trig->layout()->setContentsMargins(m);
+	m_trigStatus = addRowStatus(trig);
 	m_trigWaitTimer = new QTimer(this);
 	m_trigWaitTimer->setSingleShot(true);
 	connect(m_trigWaitTimer, &QTimer::timeout, this, [this]() { setTriggerStatus(tr("Waiting")); });
@@ -486,9 +466,7 @@ QWidget *M2kLogicController::buildGeneralPage()
 		confirmExternalClock();
 	});
 
-	using scopy::adc::AcqPlot;
-	MenuSectionCollapseWidget *view =
-		m_plot->createViewSection(m_ui->shell(), AcqPlot::ViewGrid | AcqPlot::ViewBuffers);
+	MenuSectionCollapseWidget *view = m_plot->createViewSection(m_ui->shell());
 	m_samplesSwitch = new MenuOnOffSwitch(tr("Show sample points"), view, false);
 	view->add(m_samplesSwitch);
 	gui::MenuSpinbox *heights = traceHeightSpin(m_dio[0]->traceHeight(), view);
@@ -500,26 +478,13 @@ QWidget *M2kLogicController::buildGeneralPage()
 	});
 	connect(m_samplesSwitch->onOffswitch(), &QAbstractButton::toggled, this, &M2kLogicController::setShowSamples);
 
-	auto *w = new QWidget();
-	auto *lay = new QVBoxLayout(w);
-	lay->setContentsMargins(0, 0, 0, 0);
-	lay->setSpacing(10);
-
-	lay->addWidget(section);
-	lay->addWidget(view);
-	lay->addStretch();
-	return w;
+	return page({section, view});
 }
 
 QWidget *M2kLogicController::buildTriggerPage()
 {
 	InstrumentTemplate *it = m_ui->shell();
-	auto *w = new QWidget();
-	auto *lay = new QVBoxLayout(w);
-	lay->setContentsMargins(0, 0, 0, 0);
-	lay->setSpacing(10);
-
-	MenuSectionCollapseWidget *logic = it->createMenuSection(tr("TRIGGER"), SO_DEV, w);
+	MenuSectionCollapseWidget *logic = it->createMenuSection(tr("TRIGGER"), SO_DEV);
 	m_autoCombo = new MenuCombo(tr("Mode"), logic);
 	m_autoCombo->combo()->addItems({tr("Normal"), tr("Auto")});
 	logic->add(m_autoCombo);
@@ -539,13 +504,12 @@ QWidget *M2kLogicController::buildTriggerPage()
 		gridLay->addWidget(m_trigger[pin], pin % rows, pin / rows);
 	}
 	logic->add(grid);
-	lay->addWidget(logic);
 	connect(m_modeCombo->combo(), &QComboBox::currentIndexChanged, this, [this](int mode) {
 		m_source->set(digital(), "trigger_mode", trigger::toName(trigger::DIGITAL_MODE_OPTIONS, mode),
 			      M2kSource::Restart);
 	});
 
-	MenuSectionCollapseWidget *ext = it->createMenuSection(tr("EXTERNAL TRIGGER"), SO_DEV, w);
+	MenuSectionCollapseWidget *ext = it->createMenuSection(tr("EXTERNAL TRIGGER"), SO_DEV);
 	m_extSwitch = new MenuOnOffSwitch(tr("Enable"), ext, false);
 	m_extSourceCombo = new MenuCombo(tr("Source"), ext);
 	m_extSourceCombo->combo()->addItem(tr("External Trigger In"), kSourceTriggerIn);
@@ -561,8 +525,6 @@ QWidget *M2kLogicController::buildTriggerPage()
 		ext->add(warning);
 		m_extSwitch->setEnabled(false);
 	}
-	lay->addWidget(ext);
-	lay->addStretch();
 
 	auto applyExternal = [this]() {
 		if(!hasExternalTrigger()) {
@@ -597,7 +559,7 @@ QWidget *M2kLogicController::buildTriggerPage()
 	m_extSourceCombo->setEnabled(false);
 	m_extConditionCombo->setEnabled(false);
 	applyAutoTrigger();
-	return w;
+	return page({logic, ext});
 }
 
 void M2kLogicController::applyAutoTrigger()
@@ -812,16 +774,6 @@ void M2kLogicController::confirmExternalClock()
 	connect(popup->getExitBtn(), &QPushButton::clicked, popup, &QObject::deleteLater);
 }
 
-unsigned M2kLogicController::kernelBuffers() const
-{
-	if(!isStreaming()) {
-		return 1;
-	}
-	const qint64 needed = (qint64(m_plotWindow) + m_bufferSize - 1) / m_bufferSize;
-	const qint64 fit = std::min<qint64>(kMaxKernelBuffers, kMaxKernelSamples / m_bufferSize);
-	return static_cast<unsigned>(std::clamp<qint64>(needed, kMinKernelBuffers, fit));
-}
-
 int M2kLogicController::delayMin() const { return std::max(kDelayMin, -m_bufferSize); }
 
 double M2kLogicController::timeOffset() const { return isStreaming() ? 0.0 : m_shownDelay / m_sampleRate; }
@@ -834,7 +786,7 @@ void M2kLogicController::applySweep()
 	const bool streaming = isStreaming();
 	m_source->set(digital(), "trigger_streaming_flag", streaming ? QStringLiteral("1") : QStringLiteral("0"),
 		      M2kSource::Reopen);
-	m_source->setKernelBuffers(M2kSource::Digital, kernelBuffers());
+	m_source->setKernelBuffers(M2kSource::Digital, sweep::kernelBuffers(m_plotWindow, m_bufferSize));
 	m_bufferSpin->setValueSilent(m_bufferSize);
 	m_windowSpin->setValueSilent(m_plotWindow);
 	m_delaySpin->setEnabled(!streaming);

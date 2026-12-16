@@ -206,6 +206,20 @@ void PlotAxis::setLabelsInside(bool inside)
 	updateScaleItem();
 }
 
+void PlotAxis::setColor(const QColor &color)
+{
+	if(!m_defaultColor.isValid()) {
+		m_defaultColor = m_scaleDraw->getColor();
+	}
+	m_color = color;
+	m_scaleDraw->setColor(color.isValid() ? color : m_defaultColor);
+	updateScaleItem();
+	if(QwtScaleWidget *w = m_plot->axisWidget(m_axisId)) {
+		w->update();
+	}
+	m_plot->replot();
+}
+
 void PlotAxis::updateScaleItem()
 {
 	const bool inside = m_labelsInside;
@@ -256,7 +270,9 @@ void PlotAxis::updateScaleItem()
 	// Inside labels sit over the traces, so they get the high-contrast content colour
 	// rather than the muted one the external scales use. A few pixels of border keep the
 	// vertical labels off the canvas frame.
-	QColor labelColor = inside ? QColor(Style::getAttribute(json::theme::content_default)) : QColor(0x6E6E6F);
+	QColor labelColor = m_color.isValid() ? m_color
+		: inside		      ? QColor(Style::getAttribute(json::theme::content_default))
+					      : QColor(0x6E6E6F);
 	QPalette palette = m_scaleItem->palette();
 	palette.setBrush(QPalette::WindowText, labelColor);
 	palette.setBrush(QPalette::Text, labelColor);
