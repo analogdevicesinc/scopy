@@ -698,7 +698,7 @@ void PlotNavigator::syncPlotNavigators(PlotNavigator *pNav1, PlotNavigator *pNav
 	syncPlotNavigatorAxes(pNav1, pNav2, axes);
 
 	// sync future axes
-	connect(pNav1, &PlotNavigator::addedNavigator, pNav1, [=](Navigator *nav1) {
+	connect(pNav1, &PlotNavigator::addedNavigator, pNav2, [=](Navigator *nav1) {
 		for(Navigator *nav2 : *pNav2->navigators()) {
 			if((nav1->magnifier->isXAxisEn() && nav2->magnifier->isXAxisEn() &&
 			    nav1->magnifier->getXAxis() == nav2->magnifier->getXAxis()) ||
@@ -708,7 +708,7 @@ void PlotNavigator::syncPlotNavigators(PlotNavigator *pNav1, PlotNavigator *pNav
 			}
 		}
 	});
-	connect(pNav2, &PlotNavigator::addedNavigator, pNav2, [=](Navigator *nav2) {
+	connect(pNav2, &PlotNavigator::addedNavigator, pNav1, [=](Navigator *nav2) {
 		for(Navigator *nav1 : *pNav1->navigators()) {
 			if((nav2->magnifier->isXAxisEn() && nav1->magnifier->isXAxisEn() &&
 			    nav2->magnifier->getXAxis() == nav1->magnifier->getXAxis()) ||
@@ -741,7 +741,7 @@ void PlotNavigator::syncXNavigators(PlotNavigator *pNav1, PlotNavigator *pNav2)
 
 	// Sync navigators added to pNav1 in the future against all current and
 	// future X-axis navigators on pNav2.
-	connect(pNav1, &PlotNavigator::addedNavigator, pNav1, [=](Navigator *nav1) {
+	connect(pNav1, &PlotNavigator::addedNavigator, pNav2, [=](Navigator *nav1) {
 		if(!nav1->magnifier->isXAxisEn())
 			return;
 		for(Navigator *nav2 : *pNav2->navigators()) {
@@ -750,7 +750,7 @@ void PlotNavigator::syncXNavigators(PlotNavigator *pNav1, PlotNavigator *pNav2)
 		}
 	});
 
-	connect(pNav2, &PlotNavigator::addedNavigator, pNav2, [=](Navigator *nav2) {
+	connect(pNav2, &PlotNavigator::addedNavigator, pNav1, [=](Navigator *nav2) {
 		if(!nav2->magnifier->isXAxisEn())
 			return;
 		for(Navigator *nav1 : *pNav1->navigators()) {
