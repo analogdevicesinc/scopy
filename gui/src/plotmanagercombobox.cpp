@@ -74,6 +74,9 @@ void PlotManagerCombobox::addPlot(PlotComponent *p)
 void PlotManagerCombobox::removePlot(PlotComponent *p)
 {
 	int idx = findIndexFromUuid(p->uuid());
+	if(idx == m_combo->currentIndex()) {
+		m_combo->setCurrentIndex(0);
+	}
 	m_combo->removeItem(idx);
 	disconnect(p, &PlotComponent ::nameChanged, this, &PlotManagerCombobox::renamePlotSlot);
 }
@@ -82,6 +85,16 @@ void PlotManagerCombobox::renamePlot(PlotComponent *p)
 {
 	int idx = findIndexFromUuid(p->uuid());
 	m_combo->setItemText(idx, p->name());
+}
+
+bool PlotManagerCombobox::setCurrentPlot(uint32_t uuid)
+{
+	int idx = findIndexFromUuid(uuid);
+	if(idx < 0) {
+		return false;
+	}
+	m_combo->setCurrentIndex(idx);
+	return true;
 }
 
 int PlotManagerCombobox::findIndexFromUuid(uint32_t uuid)
