@@ -31,6 +31,8 @@ PlotMarkerController::PlotMarkerController(PlotComponentChannel *ch, QObject *pa
 	, m_plot(nullptr)
 	, m_xAxis(QwtAxis::XBottom)
 	, m_yAxis(QwtAxis::YLeft)
+	, m_nrOfMarkers(0)
+	, m_markerType(MC_NONE)
 {
 	init();
 }
@@ -40,6 +42,8 @@ PlotMarkerController::PlotMarkerController(QObject *parent)
 	, m_plot(nullptr)
 	, m_xAxis(QwtAxis::XBottom)
 	, m_yAxis(QwtAxis::YLeft)
+	, m_nrOfMarkers(0)
+	, m_markerType(MC_NONE)
 {
 	init();
 }
@@ -238,6 +242,10 @@ PlotComponentChannel *PlotMarkerController::ch() const { return m_ch; }
 void PlotMarkerController::setCh(PlotComponentChannel *newCh) { m_ch = newCh; }
 
 bool PlotMarkerController::enabled() const { return m_enabled; }
+
+int PlotMarkerController::nrOfMarkers() const { return m_nrOfMarkers; }
+
+PlotMarkerController::MarkerTypes PlotMarkerController::markerType() const { return m_markerType; }
 
 void PlotMarkerController::setEnabled(bool newEnabled)
 {
