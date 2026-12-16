@@ -22,7 +22,6 @@
 
 #include "swiot_logging_categories.h"
 
-#include <QDesktopServices>
 #include <QTimer>
 #include <tutorialbuilder.h>
 #include <gui/stylehelper.h>
@@ -58,12 +57,9 @@ Faults::Faults(QString uri, ToolMenuEntry *tme, QWidget *parent)
 	m_tool->addWidgetToTopContainerHelper(infoBtn, TTA_LEFT);
 
 	connect(infoBtn, &InfoBtn::clicked, this, [this, infoBtn]() {
-		infoBtn->generateInfoPopup(this);
+		infoBtn->generateInfoPopup(
+			this, "https://analogdevicesinc.github.io/scopy/plugins/swiot1l/faults/index.html");
 		connect(infoBtn->getTutorialButton(), &QPushButton::clicked, this, &Faults::startTutorial);
-		connect(infoBtn->getDocumentationButton(), &QAbstractButton::clicked, this, [=, this]() {
-			QDesktopServices::openUrl(
-				QUrl("https://analogdevicesinc.github.io/scopy/plugins/swiot1l/faults/index.html"));
-		});
 	});
 	m_configBtn = createConfigBtn(this);
 	m_runBtn = new RunBtn(this);

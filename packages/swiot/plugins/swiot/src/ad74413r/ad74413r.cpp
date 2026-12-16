@@ -23,7 +23,6 @@
 #include "ad74413r/buffermenuview.h"
 #include "swiot_logging_categories.h"
 
-#include <QDesktopServices>
 #include <measurementlabel.h>
 #include <plotinfo.h>
 #include <plotinfowidgets.h>
@@ -606,13 +605,10 @@ void Ad74413r::setupToolTemplate()
 	m_configBtn = createConfigBtn();
 
 	connect(m_infoBtn, &InfoBtn::clicked, this, [this]() {
-		m_infoBtn->generateInfoPopup(this);
+		m_infoBtn->generateInfoPopup(
+			this, "https://analogdevicesinc.github.io/scopy/plugins/swiot1l/ad74413r/index.html");
 
 		connect(m_infoBtn->getTutorialButton(), &QPushButton::clicked, this, &Ad74413r::startTutorial);
-		connect(m_infoBtn->getDocumentationButton(), &QAbstractButton::clicked, this, [=, this]() {
-			QDesktopServices::openUrl(
-				QUrl("https://analogdevicesinc.github.io/scopy/plugins/swiot1l/ad74413r/index.html"));
-		});
 	});
 
 	m_measureBtn = new MenuControlButton(m_tool->bottomContainer());

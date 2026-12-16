@@ -24,7 +24,6 @@
 #include "dacutils.h"
 #include "dac_logging_categories.h"
 
-#include <QDesktopServices>
 #include <QHBoxLayout>
 #include <stylehelper.h>
 
@@ -75,13 +74,9 @@ DacInstrument::DacInstrument(component::Context *ctx, QWidget *parent)
 	rightMenuBtnGrp->addButton(settingsBtn);
 	rightMenuBtnGrp->addButton(devicesBtn->button());
 	connect(infoBtn, &InfoBtn::clicked, this, [this]() {
-		infoBtn->generateInfoPopup(this);
+		infoBtn->generateInfoPopup(this, "https://analogdevicesinc.github.io/scopy/plugins/dac/dac/index.html");
 
 		connect(infoBtn->getTutorialButton(), &QPushButton::clicked, this, &DacInstrument::startTutorial);
-		connect(infoBtn->getDocumentationButton(), &QAbstractButton::clicked, this, [=, this]() {
-			QDesktopServices::openUrl(
-				QUrl("https://analogdevicesinc.github.io/scopy/plugins/dac/dac/index.html"));
-		});
 	});
 
 	connect(devicesBtn, &QPushButton::toggled, dynamic_cast<MenuHAnim *>(tool->leftContainer()),

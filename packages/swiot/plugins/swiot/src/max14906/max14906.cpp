@@ -26,7 +26,6 @@
 #include <component/device.h>
 #include <component/channel.h>
 
-#include <QDesktopServices>
 #include <QHBoxLayout>
 #include <tutorialbuilder.h>
 #include <gui/widgets/menucollapsesection.h>
@@ -63,13 +62,9 @@ Max14906::Max14906(QString uri, ToolMenuEntry *tme, QWidget *parent)
 	InfoBtn *infoBtn = new InfoBtn(this, true);
 	m_tool->addWidgetToTopContainerHelper(infoBtn, TTA_LEFT);
 	connect(infoBtn, &InfoBtn::clicked, this, [this, infoBtn]() {
-		infoBtn->generateInfoPopup(this);
+		infoBtn->generateInfoPopup(
+			this, "https://analogdevicesinc.github.io/scopy/plugins/swiot1l/max14906/index.html");
 		connect(infoBtn->getTutorialButton(), &QPushButton::clicked, this, &Max14906::startTutorial);
-
-		connect(infoBtn->getDocumentationButton(), &QAbstractButton::clicked, this, [=, this]() {
-			QDesktopServices::openUrl(
-				QUrl("https://analogdevicesinc.github.io/scopy/plugins/swiot1l/max14906/index.html"));
-		});
 	});
 	m_configBtn = createConfigBtn(this);
 	m_runBtn = new RunBtn(this);

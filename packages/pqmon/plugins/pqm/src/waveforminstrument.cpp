@@ -26,7 +26,6 @@
 #include <QDate>
 #include <QFileDialog>
 #include <menulineedit.h>
-#include <QDesktopServices>
 #include <plotnavigator.hpp>
 #include <qwt_legend.h>
 #include <rollingstrategy.h>
@@ -70,9 +69,9 @@ WaveformInstrument::WaveformInstrument(ToolMenuEntry *tme, QString uri, QWidget 
 
 	InfoBtn *infoBtn = new InfoBtn(this);
 	tool->addWidgetToTopContainerHelper(infoBtn, TTA_LEFT);
-	connect(infoBtn, &QAbstractButton::clicked, this, [=, this]() {
-		QDesktopServices::openUrl(
-			QUrl("https://analogdevicesinc.github.io/scopy/plugins/pqm/waveform/index.html"));
+	connect(infoBtn, &QAbstractButton::clicked, this, [this, infoBtn]() {
+		infoBtn->generateInfoPopup(this,
+					   "https://analogdevicesinc.github.io/scopy/plugins/pqm/waveform/index.html");
 	});
 
 	QWidget *dockableAreaWidget = m_dockableArea->asWidget();

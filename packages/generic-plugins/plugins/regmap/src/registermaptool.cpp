@@ -24,7 +24,6 @@
 
 #include <QBoxLayout>
 #include <QComboBox>
-#include <QDesktopServices>
 #include <deviceregistermap.hpp>
 #include <deviceregistermap.hpp>
 #include <registermapsettingsmenu.hpp>
@@ -70,18 +69,14 @@ RegisterMapTool::RegisterMapTool(QWidget *parent)
 	tool->addWidgetToTopContainerHelper(infoBtn, TTA_LEFT);
 
 	connect(infoBtn, &InfoBtn::clicked, this, [this, infoBtn]() {
-		infoBtn->generateInfoPopup(this);
+		infoBtn->generateInfoPopup(
+			this, "https://analogdevicesinc.github.io/scopy/plugins/registermap/registermap/index.html");
 		connect(infoBtn->getTutorialButton(), &QPushButton::clicked, this, [this]() {
 			if(searchBarWidget->isVisible()) {
 				startTutorial();
 			} else {
 				startSimpleTutorial();
 			}
-		});
-
-		connect(infoBtn->getDocumentationButton(), &QAbstractButton::clicked, this, []() {
-			QDesktopServices::openUrl(QUrl(
-				"https://analogdevicesinc.github.io/scopy/plugins/registermap/registermap/index.html"));
 		});
 	});
 

@@ -27,7 +27,6 @@
 
 #include <component/context.h>
 
-#include <QDesktopServices>
 #include <QLoggingCategory>
 #include <QPointer>
 #include <QSignalBlocker>
@@ -113,9 +112,8 @@ void Adalm2000DigitalIoTool::setupUi()
 	mainLayout->addWidget(m_tool);
 
 	InfoBtn *infoBtn = new InfoBtn(this);
-	connect(infoBtn, &QAbstractButton::clicked, this, []() {
-		QDesktopServices::openUrl(
-			QUrl(QStringLiteral("https://analogdevicesinc.github.io/scopy/plugins/m2k/digitalio.html")));
+	connect(infoBtn, &QAbstractButton::clicked, this, [this, infoBtn]() {
+		infoBtn->generateInfoPopup(this, "https://analogdevicesinc.github.io/scopy/plugins/m2k/digitalio.html");
 	});
 	m_tool->addWidgetToTopContainerHelper(infoBtn, TTA_LEFT);
 

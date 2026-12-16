@@ -31,7 +31,6 @@
 #include <gui/widgets/menusectionwidget.h>
 #include <gui/widgets/verticalchannelmanager.h>
 #include <gui/tooltemplate.h>
-#include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
 #include <QLoggingCategory>
@@ -66,8 +65,8 @@ RmsInstrument::RmsInstrument(ToolMenuEntry *tme, QString uri, QWidget *parent)
 
 	InfoBtn *infoBtn = new InfoBtn(this);
 	tool->addWidgetToTopContainerHelper(infoBtn, TTA_LEFT);
-	connect(infoBtn, &QAbstractButton::clicked, this, [=, this]() {
-		QDesktopServices::openUrl(QUrl("https://analogdevicesinc.github.io/scopy/plugins/pqm/rms/index.html"));
+	connect(infoBtn, &QAbstractButton::clicked, this, [this, infoBtn]() {
+		infoBtn->generateInfoPopup(this, "https://analogdevicesinc.github.io/scopy/plugins/pqm/rms/index.html");
 	});
 
 	QWidget *dockableAreaWidget = m_dockableArea->asWidget();

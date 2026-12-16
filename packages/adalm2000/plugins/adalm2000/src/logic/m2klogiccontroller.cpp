@@ -67,7 +67,6 @@
 #include <QApplication>
 #include <QColorDialog>
 #include <QDateTime>
-#include <QDesktopServices>
 #include <QFile>
 #include <QFileDialog>
 #include <QFontMetrics>
@@ -399,9 +398,9 @@ void M2kLogicController::setupChannels()
 void M2kLogicController::setupTopRail()
 {
 	InstrumentTemplate *it = m_ui->shell();
-	connect(it->infoBtn(), &QAbstractButton::clicked, this, []() {
-		QDesktopServices::openUrl(QUrl(
-			QStringLiteral("https://analogdevicesinc.github.io/scopy/plugins/m2k/logic_analyzer.html")));
+	connect(it->infoBtn(), &QAbstractButton::clicked, this, [it]() {
+		it->infoBtn()->generateInfoPopup(
+			it, "https://analogdevicesinc.github.io/scopy/plugins/m2k/logic_analyzer.html");
 	});
 	auto *printManager = new PrintPlotManager(this);
 	connect(it->printBtn(), &QAbstractButton::clicked, this, [this, printManager]() {

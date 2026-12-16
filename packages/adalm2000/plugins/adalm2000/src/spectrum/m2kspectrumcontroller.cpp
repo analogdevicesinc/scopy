@@ -65,7 +65,6 @@
 #include <component/device.h>
 
 #include <QAbstractButton>
-#include <QDesktopServices>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLoggingCategory>
@@ -497,9 +496,9 @@ void M2kSpectrumController::setupTopRail()
 	m_progressTimer->setInterval(100);
 	connect(m_progressTimer, &QTimer::timeout, this, &M2kSpectrumController::updateProgress);
 
-	connect(it->infoBtn(), &QAbstractButton::clicked, this, []() {
-		QDesktopServices::openUrl(QUrl(
-			QStringLiteral("https://analogdevicesinc.github.io/scopy/plugins/m2k/spectrum_analyzer.html")));
+	connect(it->infoBtn(), &QAbstractButton::clicked, this, [it]() {
+		it->infoBtn()->generateInfoPopup(
+			it, "https://analogdevicesinc.github.io/scopy/plugins/m2k/spectrum_analyzer.html");
 	});
 	auto *printManager = new PrintPlotManager(this);
 	connect(it->printBtn(), &QAbstractButton::clicked, this, [this, printManager]() {

@@ -30,7 +30,6 @@
 #include <menus/logdatatofile.hpp>
 #include <menucontrolbutton.h>
 #include <datamonitor/sevensegmentdisplay.hpp>
-#include <QDesktopServices>
 #include <style.h>
 #include <timemanager.hpp>
 #include <tutorialbuilder.h>
@@ -73,13 +72,10 @@ DatamonitorTool::DatamonitorTool(DataAcquisitionManager *dataAcquisitionManager,
 	infoBtn = new InfoBtn(this, true);
 
 	connect(infoBtn, &InfoBtn::clicked, this, [this]() {
-		infoBtn->generateInfoPopup(this);
+		infoBtn->generateInfoPopup(
+			this, "https://analogdevicesinc.github.io/scopy/plugins/datalogger/datalogger/index.html");
 
 		connect(infoBtn->getTutorialButton(), &QPushButton::clicked, this, &DatamonitorTool::startTutorial);
-		connect(infoBtn->getDocumentationButton(), &QPushButton::clicked, this, []() {
-			QDesktopServices::openUrl(QUrl(
-				"https://analogdevicesinc.github.io/scopy/plugins/datalogger/datalogger/index.html"));
-		});
 	});
 
 	//// add monitors

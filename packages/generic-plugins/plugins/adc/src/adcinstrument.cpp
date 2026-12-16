@@ -23,7 +23,6 @@
 #include <pluginbase/resourcemanager.h>
 #include <gui/smallOnOffSwitch.h>
 #include <gui/style_properties.h>
-#include <QDesktopServices>
 #include <QLoggingCategory>
 #include <style.h>
 
@@ -126,8 +125,8 @@ void ADCInstrument::setupToolLayout()
 	addBtn = new AddBtn(this);
 	removeBtn = new RemoveBtn(this);
 
-	connect(infoBtn, &QAbstractButton::clicked, this, []() {
-		QDesktopServices::openUrl(QUrl("https://analogdevicesinc.github.io/scopy/plugins/adc/adc/index.html"));
+	connect(infoBtn, &QAbstractButton::clicked, this, [this, infoBtn]() {
+		infoBtn->generateInfoPopup(this, "https://analogdevicesinc.github.io/scopy/plugins/adc/adc/index.html");
 	});
 
 	m_sync = new QPushButton("Sync");

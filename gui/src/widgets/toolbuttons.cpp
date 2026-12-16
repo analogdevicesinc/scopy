@@ -133,21 +133,21 @@ bool InfoBtn::eventFilter(QObject *watched, QEvent *event)
 
 bool InfoBtn::hasTutorial() { return m_hasTutorial; }
 
-void InfoBtn::generateInfoPopup(QWidget *parent)
+void InfoBtn::generateInfoPopup(QWidget *parent, const QString &url)
 {
 	m_popupWidget = new PopupWidget(parent);
 	m_popupWidget->enableCenterOnParent(true);
 	m_popupWidget->setTitle("Plugin Information");
 	m_popupWidget->setDescription(
-		"To learn more about this plugin, check out the tutorial or read the online documentation.");
+		QString("To learn more about this plugin, %1read the online documentation:\n\n[%2](%2)")
+			.arg(m_hasTutorial ? "check out the tutorial or " : "", url));
+	m_popupWidget->setEnableExternalLinks(true);
 	m_popupWidget->getExitBtn()->setText("Tutorial");
-	m_popupWidget->getContinueBtn()->setText("Documentation");
+	m_popupWidget->getExitBtn()->setVisible(m_hasTutorial);
+	m_popupWidget->getContinueBtn()->hide();
 	m_popupWidget->enableCloseButton(true);
 
 	connect(m_popupWidget->getExitBtn(), &QPushButton::clicked, this, [this]() { m_popupWidget->deleteLater(); });
-
-	connect(m_popupWidget->getContinueBtn(), &QPushButton::clicked, this,
-		[this]() { m_popupWidget->deleteLater(); });
 
 	m_popupWidget->enableTintedOverlay(true);
 	m_popupWidget->show();
@@ -160,14 +160,6 @@ QPushButton *InfoBtn::getTutorialButton()
 		return m_popupWidget->getExitBtn();
 	}
 
-	return nullptr;
-}
-
-QPushButton *InfoBtn::getDocumentationButton()
-{
-	if(m_hasTutorial) {
-		return m_popupWidget->getContinueBtn();
-	}
 	return nullptr;
 }
 

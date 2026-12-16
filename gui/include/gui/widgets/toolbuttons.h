@@ -78,8 +78,7 @@ public:
 
 	bool hasTutorial();
 	QPushButton *getTutorialButton();
-	QPushButton *getDocumentationButton();
-	void generateInfoPopup(QWidget *parent);
+	void generateInfoPopup(QWidget *parent, const QString &url);
 
 	virtual bool eventFilter(QObject *watched, QEvent *event);
 
