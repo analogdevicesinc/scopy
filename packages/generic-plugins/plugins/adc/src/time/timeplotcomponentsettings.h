@@ -22,6 +22,7 @@
 #ifndef TIMEPLOTCOMPONENTSETTINGS_H
 #define TIMEPLOTCOMPONENTSETTINGS_H
 #include <QWidget>
+#include <QLineEdit>
 #include <timeplotcomponent.h>
 #include <gui/toolcomponent.h>
 #include "scopy-adc_export.h"
@@ -33,6 +34,7 @@ namespace adc {
 
 class SCOPY_ADC_EXPORT TimePlotComponentSettings : public QWidget, public ToolComponent
 {
+	friend class ADC_API;
 	Q_OBJECT
 public:
 	TimePlotComponentSettings(TimePlotComponent *plt, QWidget *parent = nullptr);
@@ -40,6 +42,13 @@ public:
 
 	void showDeleteButtons(bool b);
 	void showPlotButtons(bool b);
+
+	YMode yMode() const;
+	/// Applies mode to every channel on this plot and rescales the Y axis. Unlike driving
+	/// the combo directly, this also works when the combo already sits on mode - which is
+	/// the case on init, where the combo starts on index 0 and so emits nothing.
+	/// Returns false if mode is not one of the combo's current entries.
+	bool setYMode(YMode mode);
 
 public Q_SLOTS:
 	void addChannel(ChannelComponent *c);
@@ -62,6 +71,9 @@ private:
 	MenuPlotAxisRangeControl *m_yCtrl;
 	MenuOnOffSwitch *m_xAxisShow;
 	MenuOnOffSwitch *m_autoscaleBtn;
+	MenuOnOffSwitch *m_labelsSwitch;
+	MenuOnOffSwitch *m_legendSwitch;
+	QLineEdit *m_plotTitle;
 	QList<ChannelComponent *> m_channels;
 	QList<ScaleProvider *> m_scaleProviders;
 	QPushButton *m_deletePlot;
@@ -75,6 +87,9 @@ private:
 private:
 	void toggleAutoScale();
 	void updateYModeCombo();
+	/// Cascades mode to the channels and rescales the axis. Shared by the combo's
+	/// currentIndexChanged handler and by setYMode().
+	void applyYMode(YMode mode);
 };
 
 } // namespace adc
