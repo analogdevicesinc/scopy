@@ -34,14 +34,23 @@ class RegisterMapTemplate;
 class RegisterModel;
 
 // The only way a template file is read. Picks the parser by file name ending, then adds the "Reserved"
-// bitfields, so every format ends up with the same model. The XML parser is built in.
+// bitfields, so every format ends up with the same model. The XML and .space parsers are built in.
 class SCOPY_REGMAP_EXPORT RegisterMapTemplateLoader
 {
 public:
+	// where one parser's files are: the package resource folder and the file patterns, e.g. "*.xml"
+	struct TemplateLocation
+	{
+		QString resourceDir;
+		QStringList patterns;
+	};
+
 	// takes ownership of the parser
 	static void registerParser(IRegisterMapTemplateParser *parser);
 	// every file name ending a parser handles, e.g. ".xml"
 	static QStringList fileSuffixes();
+	// one entry per parser: the folder its files are in and the patterns of the files it handles
+	static QList<TemplateLocation> templateLocations();
 	// false if no parser handles the file, it can't be read or it has no registers; error says which
 	static bool load(const QString &path, RegisterMapTemplate *registerMapTemplate, QString *error = nullptr);
 

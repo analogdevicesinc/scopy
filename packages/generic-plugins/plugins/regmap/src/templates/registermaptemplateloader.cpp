@@ -59,6 +59,19 @@ QStringList RegisterMapTemplateLoader::fileSuffixes()
 	return suffixes;
 }
 
+QList<RegisterMapTemplateLoader::TemplateLocation> RegisterMapTemplateLoader::templateLocations()
+{
+	QList<TemplateLocation> locations;
+	for(IRegisterMapTemplateParser *parser : std::as_const(parsers())) {
+		TemplateLocation location{parser->resourceDir(), {}};
+		for(const QString &suffix : parser->fileSuffixes()) {
+			location.patterns.append("*" + suffix);
+		}
+		locations.append(location);
+	}
+	return locations;
+}
+
 bool RegisterMapTemplateLoader::load(const QString &path, RegisterMapTemplate *registerMapTemplate, QString *error)
 {
 	auto fail = [error](const QString &message) {

@@ -50,6 +50,7 @@ class SpaceTemplateParser : public IRegisterMapTemplateParser
 public:
 	QString id() const override;
 	QStringList fileSuffixes() const override;
+	QString resourceDir() const override;
 	bool parse(const QString &path, RegisterMapTemplate *registerMapTemplate) override;
 	// the literals parseLiteral accepts; nullopt if not a number or wider than 32 bits
 	std::optional<uint32_t> toNumber(const QString &text) const override;

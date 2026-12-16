@@ -348,7 +348,7 @@ QList<RegisterMapToolConfig> RegmapPlugin::genericConfiguration(const QSet<QStri
 		return entries;
 	}
 
-	const QFileInfoList xmlFiles = Utils::setXmlPath();
+	const QFileInfoList templateFiles = Utils::setTemplatePath();
 	const QList<component::Device *> devices = ctx->findChildren<component::Device *>(Qt::FindDirectChildrenOnly);
 	for(component::Device *dev : devices) {
 		// a device a plugin configures gets nothing from the generic map
@@ -357,7 +357,7 @@ QList<RegisterMapToolConfig> RegmapPlugin::genericConfiguration(const QSet<QStri
 		}
 		RegisterMapToolConfig entry;
 		entry.target = dev->name();
-		entry.templatePath = genericTemplatePath(dev->name(), xmlFiles);
+		entry.templatePath = genericTemplatePath(dev->name(), templateFiles);
 		entry.access = RegisterMapToolConfig::Component;
 		entry.provider = name();
 		entries.append(entry);
