@@ -374,6 +374,9 @@ build_qcoro() {
 build_kddock() {
 	echo "### Building KDDockWidgets - $KDDOCK_BRANCH"
 	pushd $STAGING_AREA_SRC/KDDockWidgets
+	# KDDock treats Android as Linux and includes an X11-only private header the Android Qt kit lacks.
+	sed -i '/Q_OS_ANDROID/! s/defined(Q_OS_LINUX)/defined(Q_OS_LINUX) \&\& !defined(Q_OS_ANDROID)/' \
+		src/qtwidgets/views/ClassicIndicatorsWindow.cpp
 	CURRENT_BUILD_CMAKE_OPTS="\
 		-DKDDockWidgets_QT6=ON \
 		-DKDDockWidgets_FRONTENDS=qtwidgets \

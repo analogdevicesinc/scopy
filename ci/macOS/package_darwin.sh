@@ -74,19 +74,16 @@ if ls ${m2kpath} 1>/dev/null 2>&1; then
 fi
 
 if ls "$STAGING_AREA_DEPS/lib/libsigrokdecode"* 1>/dev/null 2>&1; then
-	echo "### Get python version"
-	brewprefix=$(brew --prefix python3)
-	pyversion=${brewprefix##*@} # extract the text after the last '@'
-	pythonpath=$brewprefix/Frameworks/Python.framework/Versions/$pyversion/Python
-	pythonidrpath="$(otool -D $pythonpath | head -2 |  tail -1)"
-
-	if [ -z $pyversion ] ; then
-		echo "No Python paths found"
+	# Bundle the Python framework libsigrokdecode links, brew's python3 may be another version.
+	echo "### Get python framework"
+	pythonpath="$(otool -L $STAGING_AREA_DEPS/lib/libsigrokdecode.dylib | grep Python.framework | cut -d " " -f 1 | awk '{$1=$1};1')"
+	if [ ! -f "$pythonpath" ] ; then
+		echo "No Python framework found for libsigrokdecode: '$pythonpath'"
 		exit 1
 	fi
-	echo " - Found python$version at $pythonpath"
-	pythonid=${pythonidrpath#"$(brew --prefix python3)/Frameworks/"}
-	cp -R $(brew --prefix python3)/Frameworks/Python.framework Scopy.app/Contents/Frameworks/
+	echo " - Found python at $pythonpath"
+	pythonid=${pythonpath#*/Frameworks/}
+	cp -R ${pythonpath%%/Versions/*} Scopy.app/Contents/Frameworks/
 fi
 
 echo "=== Copying libsigrokdecode protocol decoders"

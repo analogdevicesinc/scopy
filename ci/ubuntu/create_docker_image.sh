@@ -14,6 +14,11 @@ SRC_SCRIPT=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 TAG=${TAG:-testing}
 IMAGE_BASE=docker.cloudsmith.io/adi/scopy-dockers
 
+# The build context is this folder, so bring in the shared versions for the image build.
+# The copy is git-ignored and removed on exit, also when the build fails.
+cp $SRC_SCRIPT/../versions.sh $SRC_SCRIPT/versions.sh
+trap 'rm -f "$SRC_SCRIPT/versions.sh"' EXIT
+
 ubuntu22(){
 	pushd $SRC_SCRIPT
 	docker build \

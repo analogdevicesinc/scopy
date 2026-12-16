@@ -1,40 +1,33 @@
-Stage 1 — Create sysroot tarball from Kuiper image (in Docker)
-  
-  This extracts the Kuiper armhf rootfs, chroots into it with QEMU, installs all -dev packages, and produces sysroot-armhf.tar.gz.
-  Everything runs inside a privileged Docker container — no sudo needed on the host.
+Stage 1 — Create sysroot tarball from Kuiper image (natively on an armhf Pi)
 
-  # 1a. Ensure QEMU binfmt is registered (one-time, already done on your machine)
-  docker run --rm --privileged multiarch/qemu-user-static --reset -p yes
+  This extracts the Kuiper armhf rootfs, chroots into it, installs all -dev packages, and produces sysroot-armhf.tar.gz.
+  On an armhf host (e.g. a Raspberry Pi 4 running ADI Kuiper 32-bit) the chroot is native, so no qemu or binfmt is needed.
+  The Pi needs ~15GB free (image + sysroot + tarball); the image copy can be deleted after extract_sysroot.
 
-  # 1b. Start a privileged container with ci/arm mounted (needs --privileged for loop mount + chroot)
-  cd ~/claude/scopy
+  # 1a. On the host — copy the scripts and the Kuiper image to the Pi
+  cd ~/claude/scopy/ci/arm
+  rsync -av create_sysroot_armhf.sh inside_chroot_armhf_qt6.sh image_ADI-Kuiper-Linux-armhf.img analog@<pi-ip>:~/arm/
 
-  docker run -it --rm --privileged \
-      -v $(pwd)/ci/arm:/work \
-      -w /work \
-      ubuntu:24.04 \
-      bash
-
-  # 1c. Inside the container, install host tools and run sysroot creation:
-
-  apt-get update && apt-get -y install sudo qemu-user-static wget python3 util-linux mount
-
-  ./create_sysroot_armhf.sh extract_sysroot
-  ./create_sysroot_armhf.sh configure_sysroot
-  ./create_sysroot_armhf.sh fix_relativelinks
+  # 1b. On the Pi — create the sysroot
+  cd ~/arm
+  sudo ./create_sysroot_armhf.sh extract_sysroot
+  sudo ./create_sysroot_armhf.sh configure_sysroot
+  sudo ./create_sysroot_armhf.sh fix_relativelinks
 
   # Package it
   cd staging
-  tar -czf ../docker/tarballs/sysroot-armhf.tar.gz --transform='s|^sysroot|sysroot|' sysroot
+  sudo tar -czf ../sysroot-armhf.tar.gz sysroot
 
-  # Exit the container
-  exit
+  # 1c. On the host — copy the tarball back and verify it
+  cd ~/claude/scopy/ci/arm
+  rsync -av analog@<pi-ip>:~/arm/sysroot-armhf.tar.gz docker/tarballs/
+  ./verify_sysroot.sh
 
   This produces: ci/arm/docker/tarballs/sysroot-armhf.tar.gz (~1.7GB)
 
-  # 1d. Back on host — verify the result
-  cd ~/claude/scopy/ci/arm
-  ./verify_sysroot.sh
+  Last resort (no armhf hardware): run the same three create_sysroot_armhf.sh steps on x86_64 inside a
+  privileged ubuntu:24.04 container with qemu-user-static installed, after registering binfmt with
+  `docker run --rm --privileged multiarch/qemu-user-static --reset -p yes`. The emulated chroot is much slower.
 
 
   ---
@@ -43,9 +36,11 @@ Stage 1 — Create sysroot tarball from Kuiper image (in Docker)
   This builds Qt6 twice: once for x86_64 (host tools: moc, rcc, uic), once cross-compiled for armhf.
   Runs inside a Docker container to guarantee all host dependencies are captured.
   Uses Dockerfile.qt6-build which has: ubuntu:24.04 + host build tools + sysroot from Stage 1.
+  The Qt version comes from ci/versions.sh.
 
-  # 2a. Build the Qt6 build image
+  # 2a. Build the Qt6 build image (versions.sh must be in the build context)
   cd ~/claude/scopy/ci/arm
+  cp ../versions.sh .
 
   docker build \
       --progress plain \
@@ -53,7 +48,7 @@ Stage 1 — Create sysroot tarball from Kuiper image (in Docker)
       -f docker/Dockerfile.qt6-build \
       .
 
-  # 2b. Clean any leftover staging from previous host runs (ownership conflicts)
+  # 2b. Clean any leftover staging from previous host runs (ownership conflicts, or an older Qt source)
   sudo rm -rf ci/arm/staging/qt-everywhere-src ci/arm/staging/build-qt6-host ci/arm/staging/build-qt6-armhf
 
   # 2c. Start an interactive container with the full scopy repo mounted
@@ -81,7 +76,7 @@ Stage 1 — Create sysroot tarball from Kuiper image (in Docker)
   # Build cross (armhf)
   ./build_qt6_armhf_cross.sh build
 
-  # Install to /opt/Qt/6.8.3/armhf
+  # Install to /opt/Qt/<QT_VERSION>/armhf
   ./build_qt6_armhf_cross.sh install
 
   # Package tarballs (written to ci/arm/ via the mount)
@@ -101,19 +96,15 @@ Stage 1 — Create sysroot tarball from Kuiper image (in Docker)
 
   ---
   Stage 3 — Build the Docker image
-  
-  This takes the 3 tarballs and builds all Scopy third-party deps (libiio, gnuradio, qwt, etc.) inside the container.
+
+  This takes the 3 tarballs and builds all Scopy third-party deps (libiio, qwt, etc.) inside the container.
+  create_docker_image_qt6.sh copies versions.sh into the build context and uses local tarballs when present.
 
   cd ~/claude/scopy/ci/arm
+  ./create_docker_image_qt6.sh armhf_cross
 
-  docker build \
-      --progress plain \
-      --tag scopy-armhf-cross:latest \
-      -f docker/Dockerfile.armhf-cross \
-      .
-
-  The Dockerfile copies arm_cross_build_process.sh, cmake_toolchain_armhf.cmake, and copy-deps.sh into the image, then runs clone and build_deps which cross-compiles all 17 third-party
-  libraries.
+  The Dockerfile copies arm_cross_build_process.sh, versions.sh, cmake_toolchain_armhf.cmake, and copy-deps.sh into the image,
+  then runs clone and build_deps which cross-compiles the third-party libraries.
 
   ---
   Stage 4 — Build Scopy + AppImage using the Docker image
@@ -123,7 +114,7 @@ Stage 1 — Create sysroot tarball from Kuiper image (in Docker)
   docker run --rm \
       -v $(pwd):/home/runner/scopy \
       -w /home/runner/scopy \
-      scopy-armhf-cross:latest \
-      bash -c "./ci/arm/arm_cross_build_process.sh build_scopy generate_appimage"
+      docker.cloudsmith.io/adi/scopy-dockers/scopy2-armhf-cross-qt6:testing \
+      bash -c "./ci/arm/arm_cross_build_process.sh download_cmake generate_appimage"
 
   This produces: Scopy-armhf.AppImage in the repo root.

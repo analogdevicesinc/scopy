@@ -3,12 +3,13 @@
 STAGING_AREA=$PWD/staging
 STAGING_AREA_DEPS=$STAGING_AREA/dependencies
 REPO_SRC=$(git rev-parse --show-toplevel)
+source $REPO_SRC/ci/versions.sh
 BUILDDIR=$REPO_SRC/build
 JOBS=-j8
 
 # Qt6 via aqtinstall (clang_64 universal binary)
 QT_INSTALL_LOCATION=$HOME/Qt
-QT=$QT_INSTALL_LOCATION/6.8.3/macos
+QT=$QT_INSTALL_LOCATION/$QT_VERSION/macos
 QT_PATH=$QT/bin
 QMAKE_BIN=$QT_PATH/qmake6
 
@@ -28,11 +29,7 @@ LIBM2K_BRANCH=libiio-v1
 LIBM2K_V0_BRANCH=main
 QWT_BRANCH=qwt-multiaxes-updated
 LIBTINYIIOD_BRANCH=master
-KDDOCK_BRANCH=2.2
-ECM_BRANCH=v6.8.0
-KARCHIVE_BRANCH=v6.8.0
 GENALYZER_BRANCH=main
-QCORO_BRANCH=v0.13.0
 LIBSIGROKDECODE_BRANCH=master
 LIBSIGROK_BRANCH=master
 SIGROKCLI_BRANCH=master

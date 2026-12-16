@@ -14,6 +14,8 @@ SRC_DIR=$(git rev-parse --show-toplevel 2>/dev/null) || \
 SRC_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && cd ../../ && pwd)
 
 CI_ARM_DIR="$SRC_DIR/ci/arm"
+# Shared Qt version
+source "$SRC_DIR/ci/versions.sh"
 
 fix_clock() {
 	echo "=== Fixing system clock ==="
@@ -80,7 +82,7 @@ build_scopy_deps() {
 
 create_qt6_tarball() {
 	echo "=== Creating Qt6 tarball for Docker ==="
-	tar -czf "$CI_ARM_DIR/qt6-arm64-installed.tar.gz" -C / opt/Qt/6.8.3/gcc_arm64
+	tar -czf "$CI_ARM_DIR/qt6-arm64-installed.tar.gz" -C / opt/Qt/$QT_VERSION/gcc_arm64
 	echo "Created: $CI_ARM_DIR/qt6-arm64-installed.tar.gz ($(du -h "$CI_ARM_DIR/qt6-arm64-installed.tar.gz" | cut -f1))"
 }
 
