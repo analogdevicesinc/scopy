@@ -36,10 +36,11 @@ COPY versions.sh C:/msys64/home/docker/scripts/versions.sh
 
 # A failed dependency build or tools download fails the image build: without "|| exit 1" the
 # cleanup commands below still run and the last one sets the exit code.
+# The packaging tools go straight to C:/msys64/home/docker/staging, where move_tools() in
+# build_and_create_installer.sh picks them up, so CI does not download them on every job. The
+# dependency sources stay in scripts/staging and are removed with scripts/ to keep the image small.
 RUN C:\msys64\usr\bin\bash.exe -lc "C:/msys64/home/docker/scripts/windows_build_process.sh" && \
-    C:\msys64\usr\bin\bash.exe -lc "C:/msys64/home/docker/scripts/build_and_create_installer.sh download_tools" || exit 1 & \
-    C:\msys64\usr\bin\bash.exe -lc "mv C:/msys64/home/docker/scripts/staging C:/msys64/home/docker/staging" & \
+    C:\msys64\usr\bin\bash.exe -lc "STAGING_AREA=/home/docker/staging C:/msys64/home/docker/scripts/build_and_create_installer.sh download_tools" || exit 1 & \
     C:\msys64\usr\bin\bash.exe -lc "mv C:/msys64/home/docker/scripts/build-status C:/msys64/home/docker/build-status" & \
     C:\msys64\usr\bin\bash.exe -lc "pacman --noconfirm -Scc " & \
-    rmdir /s /q C:\msys64\home\docker\scripts & \
-    rmdir /s /q C:\msys64\home\docker\staging
+    rmdir /s /q C:\msys64\home\docker\scripts
