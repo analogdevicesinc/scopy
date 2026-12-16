@@ -172,6 +172,7 @@ private:
 		scopy::acq::DataKey key;
 		scopy::adc::AcqCurveChannel *curve{nullptr};
 		MenuControlButton *row{nullptr};
+		PlotAxisHandle *groundHandle{nullptr};
 		bool enabled{true};
 		double voltsPerDiv{1.0};
 		double position{0.0};
@@ -220,6 +221,8 @@ private:
 	void setDelay(int samples);
 	void applyVertical(Trace *t);
 	void applyViews();
+	void applyAxes();
+	void scaleHistogram();
 	void setupViews();
 	void rebuildXY();
 	void refreshXYSources();
@@ -230,7 +233,7 @@ private:
 	static std::pair<double, double> yRange(const Trace *t);
 	void applyHardware();
 	void applyXRange();
-	void rollXRange();
+	void applyXTransform(Trace *t);
 	void applyTriggerUi();
 	void applyTriggerLimits();
 	void pushTrigger();
@@ -300,6 +303,7 @@ private:
 	int m_shownDelay{0};
 	int m_dragDelay{0};
 	QPointer<HorizontalSettings> m_horizontal;
+	MenuOnOffSwitch *m_allYAxes{nullptr};
 
 	osc::Trigger m_trigger;
 	double m_trigDc{0.0};
@@ -307,6 +311,8 @@ private:
 	PlotAxisHandle *m_timeHandle{nullptr};
 	PlotAxisHandle *m_levelHandle{nullptr};
 	QTimer *m_delayTimer{nullptr};
+	QTimer *m_levelTimer{nullptr};
+	double m_dragLevel{0.0};
 	QTimer *m_hwTimer{nullptr};
 	QTimer *m_trigWaitTimer{nullptr};
 	QTimer *m_frameTimer{nullptr};

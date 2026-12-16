@@ -336,6 +336,7 @@ protected:
 
 	double xOffset() const { return m_xOffset; }
 	double xScale() const { return m_xScale; }
+	bool isXTransformed() const { return m_xTransformed; }
 	void requestWindowX(int plotSize);
 
 	// Say that depthNeeded() would now answer differently.

@@ -100,6 +100,8 @@ protected:
 	QRect getRectFromLine(QLine line);
 	void setHandle(HandleOrientation orientation = HandleOrientation::TO_CENTER);
 	void updateHandleOrientation();
+	bool barShown() const;
+	void updateMask();
 
 	void onMouseMove(QPointF pos);
 	bool onMouseButtonPress(QPointF pos);

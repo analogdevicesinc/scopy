@@ -393,6 +393,13 @@ void MenuSpinbox::setCircleEnabled(bool en)
 	}
 }
 
+void MenuSpinbox::setCircleSpaceReserved(bool reserved)
+{
+	QSizePolicy policy = m_circle->sizePolicy();
+	policy.setRetainSizeWhenHidden(reserved);
+	m_circle->setSizePolicy(policy);
+}
+
 void MenuSpinbox::setCircleLogFloor(double floor)
 {
 	m_circleLogFloor = floor;

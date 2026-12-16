@@ -59,6 +59,19 @@ struct Limits
 };
 
 inline constexpr int STREAM_BUFFERS_PER_WINDOW = 10;
+inline constexpr int MIN_KERNEL_BUFFERS = 4;
+inline constexpr int MAX_KERNEL_BUFFERS = 64;
+inline constexpr long long MAX_KERNEL_SAMPLES = MAX_KERNEL_BUFFERS * (1LL << 21);
+
+inline unsigned kernelBuffers(long long window, int buffer)
+{
+	if(window <= buffer) {
+		return 1;
+	}
+	const long long needed = (window + buffer - 1) / buffer;
+	const long long fit = std::min<long long>(MAX_KERNEL_BUFFERS, MAX_KERNEL_SAMPLES / buffer);
+	return static_cast<unsigned>(std::clamp<long long>(needed, MIN_KERNEL_BUFFERS, fit));
+}
 
 inline QList<double> series125(double min, double max)
 {

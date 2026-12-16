@@ -147,6 +147,18 @@ private Q_SLOTS:
 		QCOMPARE(read(analogIn(), "trigger_streaming_flag"), QStringLiteral("0"));
 	}
 
+	void defaultSweepStartsAtItsDelay()
+	{
+		M2kOscController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		tool.setTrigger(freeRun());
+		capture(tool);
+		const QVector<float> time = latest(tool, DataKey::raw(QStringLiteral("osc"), QStringLiteral("time")));
+		QVERIFY(!time.isEmpty());
+		QVERIFY(tool.sweep().delay != 0);
+		QVERIFY(qAbs(time.first() - tool.sweep().delay / tool.sweep().sampleRate) < 1e-9);
+	}
+
 	void disabledChannelIsNotWritten()
 	{
 		M2kOscController tool(nullptr, m_ctx, m_uri);
@@ -168,6 +180,44 @@ private Q_SLOTS:
 		tool.setTrigger(t);
 		capture(tool);
 		QVERIFY(!latest(tool, probeKey(0)).isEmpty());
+	}
+
+	void normalTriggerWaits()
+	{
+		M2kOscController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		osc::Trigger t;
+		t.autoMode = false;
+		t.level = 20.0;
+		tool.setTrigger(t);
+		tool.single();
+		QTRY_VERIFY_WITH_TIMEOUT(tool.ui()->engine()->isRunning(), 5000);
+		QTest::qWait(3000);
+		QVERIFY(tool.ui()->engine()->isRunning());
+		QVERIFY(latest(tool, probeKey(0)).isEmpty());
+		tool.ui()->stop();
+		QVERIFY(!tool.ui()->engine()->isRunning());
+	}
+
+	void singleStaysSingleAcrossASweepChange()
+	{
+		M2kOscController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		tool.setTrigger(freeRun());
+		sweep::Sweep s = tool.sweep();
+		s.sampleRate = 1e3;
+		s.bufferSize = 2000;
+		s.plotWindow = 2000;
+		s.delay = 0;
+		tool.setSweep(s);
+		tool.single();
+		QTRY_VERIFY_WITH_TIMEOUT(tool.ui()->engine()->isRunning(), 5000);
+		s.bufferSize = 1000;
+		s.plotWindow = 1000;
+		tool.setSweep(s);
+		QVERIFY(tool.ui()->engine()->isRunning());
+		QTRY_VERIFY_WITH_TIMEOUT(!tool.ui()->engine()->isRunning(), 10000);
+		QCOMPARE(latest(tool, probeKey(0)).size(), 1000);
 	}
 
 	void triggerSettingsReachTheHardware()
@@ -242,6 +292,49 @@ private Q_SLOTS:
 		QTest::qWait(400);
 		capture(tool);
 		QCOMPARE(read(channel(0), "range"), QStringLiteral("+/-25V"));
+	}
+
+	void rangeAndOffsetChangesKeepTheVoltsWhileRunning()
+	{
+		M2kOscController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		tool.setTrigger(freeRun());
+		auto extent = [&tool](int ch) -> std::pair<double, double> {
+			const QVector<float> v = latest(tool, probeKey(ch));
+			if(v.isEmpty()) {
+				return {NAN, NAN};
+			}
+			const auto [lo, hi] = std::minmax_element(v.begin(), v.end());
+			return {*lo, *hi};
+		};
+		tool.ui()->run();
+		QTRY_VERIFY_WITH_TIMEOUT(tool.ui()->engine()->isRunning(), 5000);
+		QTest::qWait(1000);
+		// The low range clips at 2.5 V, so the check needs a signal that fits inside it.
+		int ch = -1;
+		for(int c = 0; c < 2 && ch < 0; ++c) {
+			const auto [lo, hi] = extent(c);
+			if(std::max(qAbs(lo), qAbs(hi)) < 2.0 && hi - lo > 0.2) {
+				ch = c;
+			}
+		}
+		if(ch < 0) {
+			tool.ui()->stop();
+			QSKIP("needs a signal between 0.2 Vpp and +/-2 V on one channel");
+		}
+		const std::pair<double, double> base = extent(ch);
+		auto same = [&]() {
+			QTest::qWait(1000);
+			const auto [lo, hi] = extent(ch);
+			return qAbs(lo - base.first) < 0.1 && qAbs(hi - base.second) < 0.1;
+		};
+		tool.setVoltsPerDiv(ch, 0.5);
+		QVERIFY2(same(), "low range");
+		tool.setPosition(ch, 1.0);
+		QVERIFY2(same(), "high range with an offset");
+		tool.setPosition(ch, -0.5);
+		QVERIFY2(same(), "high range with a negative offset");
+		tool.ui()->stop();
 	}
 
 	void measurementsComeBackFromTheWorker()

@@ -54,6 +54,39 @@
 
 using namespace scopy;
 
+namespace {
+// Aligned to the canvas, QwtPlotLayout ends every vertical axis of a side at the canvas
+// edge, so a second visible axis draws over the first. This puts each one back beside the
+// previous, keeping the outer edges Qwt stacked them to.
+class StackedAxesLayout : public QwtPlotLayout
+{
+public:
+	void activate(const QwtPlot *plot, const QRectF &rect, Options options) override
+	{
+		QwtPlotLayout::activate(plot, rect, options);
+		const QRectF canvas = canvasRect();
+		for(int pos : {QwtAxis::YLeft, QwtAxis::YRight}) {
+			double offset = 0;
+			for(int i = 0; i < plot->axesCount(pos); ++i) {
+				const QwtAxisId id(pos, i);
+				QRectF r = scaleRect(id);
+				if(!plot->isAxisVisible(id) || !r.isValid()) {
+					continue;
+				}
+				if(pos == QwtAxis::YLeft) {
+					r.setRight(canvas.left() - offset);
+					offset = canvas.left() - r.left();
+				} else {
+					r.setLeft(canvas.right() + offset);
+					offset = r.right() - canvas.right();
+				}
+				setScaleRect(id, r);
+			}
+		}
+	}
+};
+} // namespace
+
 PlotWidget::PlotWidget(QWidget *parent)
 	: QWidget(parent)
 {
@@ -71,6 +104,7 @@ PlotWidget::PlotWidget(QWidget *parent)
 	m_layout->setContentsMargins(0, 0, 0, 0);
 	setLayout(m_layout);
 
+	m_plot->setPlotLayout(new StackedAxesLayout);
 	m_plot->plotLayout()->setAlignCanvasToScales(true);
 	m_plot->plotLayout()->setCanvasMargin(0);
 	m_plot->plotLayout()->setSpacing(0);

@@ -136,6 +136,7 @@ private:
 	float m_derivedFirst{0.0f};
 	int m_derivedSize{0};
 	double m_derivedRate{0.0};
+	double m_derivedOffset{0.0};
 };
 
 } // namespace adc

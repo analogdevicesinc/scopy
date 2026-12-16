@@ -163,12 +163,18 @@ void AcqCurveChannel::readData(scopy::acq::DataStore *store, int plotSize)
 	// scale: one factor, one place it is decided.
 	const AcqAxis::Source::Mode mode = xAxis() ? xAxis()->mode() : AcqAxis::Source::Mode::Stream;
 	const double rate = sampleRate() > 0.0 ? sampleRate() : 1.0;
-	const float scale = mode == AcqAxis::Source::Mode::Time ? static_cast<float>(1.0 / rate) : 1.0f;
+	// A transform set by the owner places the sample index on its own X, as on a digital
+	// channel: slot * scale + offset.
+	const bool transformed = isXTransformed() && mode == AcqAxis::Source::Mode::SampleIndex;
+	const float scale = transformed		      ? static_cast<float>(xScale())
+		: mode == AcqAxis::Source::Mode::Time ? static_cast<float>(1.0 / rate)
+						      : 1.0f;
+	const double offset = transformed ? xOffset() : 0.0;
 
 	// The two index-based modes are affine transforms of that window, cached so the pass
 	// runs on a width/rate change rather than per frame.
 	if(mode != AcqAxis::Source::Mode::Stream &&
-	   !(mode == AcqAxis::Source::Mode::SampleIndex && windowFirst == 0.0f)) {
+	   !(mode == AcqAxis::Source::Mode::SampleIndex && windowFirst == 0.0f && !transformed)) {
 		// The common sample-index case — plotSize == ramp length, so the window already
 		// starts at 0 — is excluded above and uses the store's vector with no copy. Note
 		// that this now covers a partially-filled window too: the tail of a ramp starting
@@ -177,15 +183,17 @@ void AcqCurveChannel::readData(scopy::acq::DataStore *store, int plotSize)
 		// Time is the same window over the rate, so it is measured from the start of the
 		// plot window as well: a filling window reads (plotSize-n)/rate..(plotSize-1)/rate.
 		if(m_derivedMode != static_cast<int>(mode) || m_derivedSize != xCount ||
-		   m_derivedFirst != windowFirst || !qFuzzyCompare(m_derivedRate, rate)) {
+		   m_derivedFirst != windowFirst || !qFuzzyCompare(m_derivedRate, double(scale)) ||
+		   m_derivedOffset != offset) {
 			m_derivedX.resize(xCount);
 			for(int i = 0; i < xCount; ++i) {
-				m_derivedX[i] = (xPtr[i] - windowFirst) * scale;
+				m_derivedX[i] = static_cast<float>((xPtr[i] - windowFirst) * scale + offset);
 			}
 			m_derivedMode = static_cast<int>(mode);
 			m_derivedSize = xCount;
 			m_derivedFirst = windowFirst;
-			m_derivedRate = rate;
+			m_derivedRate = scale;
+			m_derivedOffset = offset;
 		}
 		xPtr = m_derivedX.constData();
 		xCount = m_derivedX.size();
@@ -243,7 +251,7 @@ void AcqCurveChannel::readData(scopy::acq::DataStore *store, int plotSize)
 			// m_xData's size, not plotSize: this is the untrimmed window, so if the
 			// ramp is ever shorter than the plot asked for, the axis matches the X
 			// values that actually exist instead of promising a range no sample reaches.
-			xAxis()->requestInterval(0.0, static_cast<double>(m_xData.size() - 1) * scale);
+			xAxis()->requestInterval(offset, offset + static_cast<double>(m_xData.size() - 1) * scale);
 		}
 	}
 }

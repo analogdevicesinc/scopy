@@ -26,6 +26,10 @@
 
 class QTabBar;
 
+namespace scopy {
+class MenuOnOffSwitch;
+}
+
 namespace scopy::gui {
 class MenuSpinbox;
 }
@@ -67,6 +71,7 @@ private:
 	gui::MenuSpinbox *m_points{nullptr};
 	gui::MenuSpinbox *m_rate{nullptr};
 	gui::MenuSpinbox *m_buffer{nullptr};
+	MenuOnOffSwitch *m_windowSwitch{nullptr};
 	gui::MenuSpinbox *m_window{nullptr};
 	gui::MenuSpinbox *m_delay{nullptr};
 };

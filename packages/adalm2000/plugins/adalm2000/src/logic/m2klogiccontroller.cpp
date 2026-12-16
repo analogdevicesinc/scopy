@@ -24,6 +24,7 @@
 #include "m2kattributeio.h"
 #include "m2ksource.h"
 #include "m2ktriggermath.h"
+#include "sweepmath.h"
 
 #include <core/acq_engine/acquisitionengine.h>
 #include <core/acq_engine/datastore.h>
@@ -107,9 +108,6 @@ constexpr int kTrigWaitMs = 250;
 constexpr int kAutoTriggerMs = 1000;
 constexpr double kMaxContinuousRate = 5e6;
 constexpr double kMaxSampleRate = 100e6;
-constexpr int kMinKernelBuffers = 4;
-constexpr int kMaxKernelBuffers = 64;
-constexpr qint64 kMaxKernelSamples = qint64(kMaxKernelBuffers) * (1 << 21);
 
 constexpr int kTopPx = 8;
 constexpr int kInfoSpacingPx = 6;
@@ -776,16 +774,6 @@ void M2kLogicController::confirmExternalClock()
 	connect(popup->getExitBtn(), &QPushButton::clicked, popup, &QObject::deleteLater);
 }
 
-unsigned M2kLogicController::kernelBuffers() const
-{
-	if(!isStreaming()) {
-		return 1;
-	}
-	const qint64 needed = (qint64(m_plotWindow) + m_bufferSize - 1) / m_bufferSize;
-	const qint64 fit = std::min<qint64>(kMaxKernelBuffers, kMaxKernelSamples / m_bufferSize);
-	return static_cast<unsigned>(std::clamp<qint64>(needed, kMinKernelBuffers, fit));
-}
-
 int M2kLogicController::delayMin() const { return std::max(kDelayMin, -m_bufferSize); }
 
 double M2kLogicController::timeOffset() const { return isStreaming() ? 0.0 : m_shownDelay / m_sampleRate; }
@@ -798,7 +786,7 @@ void M2kLogicController::applySweep()
 	const bool streaming = isStreaming();
 	m_source->set(digital(), "trigger_streaming_flag", streaming ? QStringLiteral("1") : QStringLiteral("0"),
 		      M2kSource::Reopen);
-	m_source->setKernelBuffers(M2kSource::Digital, kernelBuffers());
+	m_source->setKernelBuffers(M2kSource::Digital, sweep::kernelBuffers(m_plotWindow, m_bufferSize));
 	m_bufferSpin->setValueSilent(m_bufferSize);
 	m_windowSpin->setValueSilent(m_plotWindow);
 	m_delaySpin->setEnabled(!streaming);

@@ -191,12 +191,13 @@ QLabel *M2kInstrumentController::addRowStatus(MenuControlButton *row)
 void M2kInstrumentController::restartIfRunning(const std::function<void()> &change)
 {
 	const bool running = m_ui->engine()->isRunning();
+	const bool wasSingle = m_ui->engine()->remainingCycles() > 0;
 	if(running) {
 		m_ui->stop();
 	}
 	change();
 	if(running) {
-		m_ui->run();
+		wasSingle ? single() : m_ui->run();
 	}
 }
 

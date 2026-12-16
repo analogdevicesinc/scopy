@@ -112,11 +112,10 @@ constexpr int kTimeBaseSamples = 8192;
 constexpr int kMaxWindow = 1 << 21;
 constexpr double kStreamTimeBase = 0.1;
 constexpr int kDelayMax = 1 << 20;
-constexpr int kTrigDebounceMs = 300;
+constexpr int kDelayApplyMs = 100;
 constexpr int kHwDebounceMs = 200;
 constexpr int kTrigWaitMs = 250;
 constexpr int kAutoTimeoutMs = 100;
-constexpr unsigned kStreamingKernelBuffers = 4;
 constexpr int kModeAlways = 0;
 constexpr int kModeAnalog = 1;
 constexpr int kModeExternal = 2;
@@ -153,6 +152,7 @@ gui::MenuSpinbox *spin(const QString &name, double value, const QString &unit, d
 {
 	auto *s = new gui::MenuSpinbox(name, value, unit, min, max, true, false, true, parent);
 	s->setIncrementMode(mode);
+	s->setCircleSpaceReserved(true);
 	return s;
 }
 
@@ -211,6 +211,20 @@ QList<double> availableRates(QObject *dev)
 
 QString number(double v) { return QString::number(v, 'g', 12); }
 
+// The core curve claims one chunk past the window for software trigger fires. The M2K
+// triggers in hardware, so each curve holds exactly the window it draws.
+class OscCurve : public scopy::adc::AcqCurveChannel
+{
+public:
+	using AcqCurveChannel::AcqCurveChannel;
+
+protected:
+	scopy::adc::DepthNeed depthNeeded(int plotSize) const override
+	{
+		return scopy::adc::DepthNeed::samples(static_cast<std::size_t>(std::max(1, plotSize)));
+	}
+};
+
 } // namespace
 
 M2kOscController::M2kOscController(ToolMenuEntry *tme, M2kContext *ctx, const QString &uri, QObject *parent)
@@ -226,11 +240,14 @@ M2kOscController::M2kOscController(ToolMenuEntry *tme, M2kContext *ctx, const QS
 	m_limits.delayMax = kDelayMax;
 	m_sweep = sweep::fromTimeBase(100e-6, 0.0, 10, m_limits);
 	m_shownDelay = m_sweep.delay;
+	m_dragDelay = m_sweep.delay;
 }
 
 M2kOscController::~M2kOscController()
 {
 	AcqInstrumentController::stop();
+	// Deleting a curve reselects a channel, which must not reach the traces being freed.
+	disconnect(m_plot->plot(), nullptr, this, nullptr);
 	for(Trace *t : std::as_const(m_traces)) {
 		delete t->curve;
 		delete t;
@@ -269,6 +286,7 @@ void M2kOscController::setupBlocks(scopy::component::Context *ctx)
 	m_snap = new scopy::acq::SnapshotSource(QStringLiteral("snapshot"), m_ui->engine());
 	m_ui->engine()->addSource(m_snap);
 	m_ui->setBufferSize(m_sweep.bufferSize);
+	m_ui->engine()->setIndexRampLength(m_sweep.plotWindow);
 }
 
 void M2kOscController::setupProcessors()
@@ -360,7 +378,7 @@ void M2kOscController::setupPlots()
 	setupCalibrationGate();
 	applyHardware();
 	applyTriggerUi();
-	applyXRange();
+	setDelay(m_sweep.delay);
 	general->click();
 }
 
@@ -400,8 +418,12 @@ void M2kOscController::setupCenter()
 
 	m_delayTimer = new QTimer(this);
 	m_delayTimer->setSingleShot(true);
-	m_delayTimer->setInterval(kTrigDebounceMs);
+	m_delayTimer->setInterval(kDelayApplyMs);
 	connect(m_delayTimer, &QTimer::timeout, this, [this]() { setDelay(m_dragDelay); });
+	m_levelTimer = new QTimer(this);
+	m_levelTimer->setSingleShot(true);
+	m_levelTimer->setInterval(kDelayApplyMs);
+	connect(m_levelTimer, &QTimer::timeout, this, [this]() { m_trigUi.level->setValue(m_dragLevel); });
 	m_hwTimer = new QTimer(this);
 	m_hwTimer->setSingleShot(true);
 	m_hwTimer->setInterval(kHwDebounceMs);
@@ -434,8 +456,10 @@ M2kOscController::Trace *M2kOscController::addTrace(Kind kind, const QString &na
 	t->math = math;
 
 	const DataKey infoKey = kind == Kind::Channel ? m_source->rawKey(M2kSource::Analog, m_traces.size()) : key;
-	t->curve = newCurve(m_plot, key, m_source->timeKey(), infoKey, m_traces.size(), m_sweep.plotWindow, t->uid);
+	t->curve = newCurve(m_plot, key, scopy::acq::AcquisitionEngine::indexRampKey(), infoKey, m_traces.size(),
+			    m_sweep.plotWindow, t->uid);
 	t->curve->setName(name);
+	t->curve->plotChannel()->yAxis()->setColor(t->curve->color());
 	t->curve->xAxis()->setUnit(QStringLiteral("s"));
 	t->curve->xAxis()->setRangeLocked(true);
 	t->curve->yAxis()->setRangeLocked(true);
@@ -455,28 +479,44 @@ M2kOscController::Trace *M2kOscController::addTrace(Kind kind, const QString &na
 
 		m_timeHandle = new PlotAxisHandle(pw, x);
 		m_timeHandle->handle()->setColor(Style::getColor(json::theme::interactive_primary_idle));
+		m_timeHandle->handle()->setBounded(false);
 		pw->addPlotAxisHandle(m_timeHandle);
-		connect(m_timeHandle, &PlotAxisHandle::scalePosChanged, this, [this, x](double pos) {
-			const double sr = m_sweep.sampleRate;
-			const int target =
-				std::clamp(qRound(m_dragDelay - pos * sr), m_limits.delayMin, m_limits.delayMax);
-			const double shift = (m_dragDelay - target) / sr;
-			m_dragDelay = target;
-			x->setInterval(x->min() - shift, x->max() - shift);
-			m_timeHandle->setPositionSilent(0.0);
+		connect(m_timeHandle, &PlotAxisHandle::scalePosChanged, this, [this](double pos) {
+			m_dragDelay = sweep::align4(std::llround(m_dragDelay - pos * m_sweep.sampleRate),
+						    m_limits.delayMin, m_limits.delayMax);
+			sweep::Sweep shown = m_sweep;
+			shown.delay = m_dragDelay;
+			m_horizontal->setSweep(shown);
+			applyXRange();
 			QMetaObject::invokeMethod(
 				m_timeHandle, [this]() { m_timeHandle->setPositionSilent(0.0); }, Qt::QueuedConnection);
-			m_plot->replot();
-			m_delayTimer->start();
+			if(!m_delayTimer->isActive()) {
+				m_delayTimer->start();
+			}
 		});
 		m_levelHandle = new PlotAxisHandle(pw, t->curve->yAxis()->plotAxis());
 		pw->addPlotAxisHandle(m_levelHandle);
 		connect(m_levelHandle, &PlotAxisHandle::scalePosChanged, this, [this](double pos) {
-			if(m_trigUi.level) {
-				m_trigUi.level->setValue(pos);
+			m_dragLevel = pos;
+			if(!m_levelTimer->isActive()) {
+				m_levelTimer->start();
 			}
 		});
 	}
+
+	PlotWidget *pw = m_plot->plot();
+	t->groundHandle = new PlotAxisHandle(pw, t->curve->yAxis()->plotAxis());
+	t->groundHandle->handle()->setHandlePos(HandlePos::NORTH_OR_WEST);
+	t->groundHandle->handle()->setBarVisibility(BarVisibility::ON_HOVER);
+	t->groundHandle->handle()->setColor(t->curve->color());
+	t->groundHandle->handle()->setBounded(false);
+	t->groundHandle->handle()->show();
+	pw->addPlotAxisHandle(t->groundHandle);
+	connect(t->groundHandle, &PlotAxisHandle::scalePosChanged, this, [this, t](double pos) {
+		t->positionSpin->setValue(t->position + pos);
+		QMetaObject::invokeMethod(
+			t->groundHandle, [t]() { t->groundHandle->setPositionSilent(0.0); }, Qt::QueuedConnection);
+	});
 
 	t->row = it->addChannelRow(it->addChannelGroup(groupFor(kind)), name, t->curve->color(), t->menuId);
 	it->addMenuPage(t->menuId, buildTracePage(t));
@@ -487,6 +527,7 @@ M2kOscController::Trace *M2kOscController::addTrace(Kind kind, const QString &na
 		m_marksTrace = t;
 		drawMarks();
 	});
+	applyXTransform(t);
 	applyVertical(t);
 	if(!m_ui->engine()->isRunning()) {
 		t->curve->pull(m_sweep.plotWindow);
@@ -508,7 +549,7 @@ scopy::adc::AcqCurveChannel *M2kOscController::newCurve(scopy::adc::AcqPlot *plo
 	args.info.kind = scopy::acq::ReprKind::Curve;
 	args.info.colorIndex = colorIndex;
 	args.uid = uid;
-	auto *c = new scopy::adc::AcqCurveChannel(args);
+	auto *c = new OscCurve(args);
 	plot->addChannelRef(c);
 	c->attach(plot);
 	c->reclaimDepth(depth);
@@ -529,7 +570,10 @@ void M2kOscController::setupViews()
 	for(int ch = 0; ch < CHANNELS; ++ch) {
 		auto *h = newCurve(hist.plot, m_hist->countsKey(ch), m_hist->levelsKey(ch), m_hist->countsKey(ch), ch,
 				   M2kOscHistogramProcessor::BINS, m_uid++);
-		h->yAxis()->setAutoscale(true);
+		h->xAxis()->setRangeLocked(true);
+		h->yAxis()->setRangeLocked(true);
+		h->plotChannel()->xAxis()->setColor(h->color());
+		h->plotChannel()->yAxis()->setColor(h->color());
 		h->yAxis()->setUnit(QString());
 		auto *f = newCurve(fft.plot, fftKey(ch, "fft"), fftKey(ch, "fftf"), fftKey(ch, "fft"), ch,
 				   m_sweep.bufferSize / 2 + 1, m_uid++);
@@ -572,6 +616,10 @@ void M2kOscController::rebuildXY()
 	}
 	auto *c = newCurve(xy.plot, y->key, x->key, y->key, 0, m_sweep.bufferSize, m_uid++);
 	c->setName(tr("%1 vs %2").arg(y->name, x->name));
+	c->xAxis()->setRangeLocked(true);
+	c->yAxis()->setRangeLocked(true);
+	c->plotChannel()->xAxis()->setColor(x->curve->color());
+	c->plotChannel()->yAxis()->setColor(y->curve->color());
 	c->xAxis()->plotAxis()->setVisible(true);
 	xy.plot->plot()->selectChannel(c->plotChannel());
 	xy.curves = {c};
@@ -745,6 +793,8 @@ QWidget *M2kOscController::buildTracePage(Trace *t)
 				  gui::MenuSpinbox::IS_125, vertical);
 	t->positionSpin =
 		spin(tr("Position"), t->position, QStringLiteral("V"), -1e3, 1e3, gui::MenuSpinbox::IS_FIXED, vertical);
+	t->voltsPerDivSpin->setCircleEnabled(true);
+	t->positionSpin->setCircleEnabled(true);
 	vertical->add(t->voltsPerDivSpin);
 	vertical->add(t->positionSpin);
 	sections.append(vertical);
@@ -815,7 +865,24 @@ QWidget *M2kOscController::buildGeneralPage()
 	connect(m_horizontal, &HorizontalSettings::timeBaseSamplesChanged, this,
 		[this](int n) { m_limits.timeBaseSamples = n; });
 
-	QList<QWidget *> sections{section, m_plot->createViewSection(m_ui->shell())};
+	MenuSectionCollapseWidget *view = m_plot->createViewSection(m_ui->shell());
+	m_allYAxes = new MenuOnOffSwitch(tr("Show all Y axes"), view, false);
+	view->add(m_allYAxes);
+	connect(m_allYAxes->onOffswitch(), &QAbstractButton::toggled, this, &M2kOscController::applyAxes);
+	connect(m_plot, &scopy::adc::AcqPlot::showLabelsChanged, this, &M2kOscController::applyAxes);
+	connect(m_plot->plot(), &PlotWidget::channelSelected, this, &M2kOscController::applyAxes);
+	QList<QWidget *> sections{section, view};
+	using Plot = scopy::adc::AcqPlot;
+	auto mirror = [this](bool (Plot::*get)() const, void (Plot::*set)(bool), void (Plot::*changed)(bool)) {
+		for(ViewState &v : m_views) {
+			(v.plot->*set)((m_plot->*get)());
+			connect(m_plot, changed, v.plot, set);
+		}
+	};
+	mirror(&Plot::showLabels, &Plot::setShowLabels, &Plot::showLabelsChanged);
+	mirror(&Plot::showLegend, &Plot::setShowLegend, &Plot::showLegendChanged);
+	mirror(&Plot::showGrid, &Plot::setShowGrid, &Plot::showGridChanged);
+	mirror(&Plot::showGraticule, &Plot::setShowGraticule, &Plot::showGraticuleChanged);
 	const QString names[VIEW_COUNT] = {tr("XY PLOT"), tr("HISTOGRAM PLOT"), tr("FFT PLOT")};
 	for(int v : {ViewXY, ViewFFT, ViewHistogram}) {
 		MenuSectionCollapseWidget *plot =
@@ -870,6 +937,7 @@ QWidget *M2kOscController::buildTriggerPage()
 				   gui::MenuSpinbox::IS_125, analog);
 	analog->add(labeledRow(tr("Source"), m_trigUi.channel, analog));
 	analog->add(m_trigUi.condition);
+	m_trigUi.level->setCircleEnabled(true);
 	analog->add(m_trigUi.level);
 	analog->add(m_trigUi.hysteresis);
 
@@ -939,10 +1007,31 @@ QWidget *M2kOscController::buildCursorsPage()
 	return page({section});
 }
 
+// The selected trace's axes are shown, and in its colour; the histogram follows the
+// selected channel. "Show all Y axes" shows every enabled trace's Y axis side by side.
+void M2kOscController::applyAxes()
+{
+	PlotChannel *selected = m_plot->plot()->selectedChannel();
+	const bool labels = m_plot->showLabels();
+	const bool all = m_allYAxes && m_allYAxes->onOffswitch()->isChecked();
+	for(int i = 0; i < m_traces.size(); ++i) {
+		const Trace *t = m_traces[i];
+		PlotChannel *pc = t->curve->plotChannel();
+		pc->yAxis()->setVisible(labels && (all ? t->enabled : pc == selected));
+		if(pc == selected && t->kind == Kind::Channel && i < m_views[ViewHistogram].curves.size()) {
+			m_views[ViewHistogram].plot->plot()->selectChannel(
+				m_views[ViewHistogram].curves[i]->plotChannel());
+		}
+	}
+	m_plot->replot();
+}
+
 void M2kOscController::applyEnabled(Trace *t, bool on)
 {
 	t->enabled = on;
 	t->curve->setEnabled(on);
+	t->groundHandle->handle()->setVisible(on);
+	applyAxes();
 	if(t->kind == Kind::Channel) {
 		m_source->enableChannel(M2kSource::channelId(M2kSource::Analog, m_traces.indexOf(t)), on);
 		QList<DataKey> keys;
@@ -1086,6 +1175,8 @@ void M2kOscController::removeTrace(int i)
 	if(m_marksTrace == t) {
 		m_marksTrace = m_traces[0];
 	}
+	m_plot->plot()->removePlotAxisHandle(t->groundHandle);
+	delete t->groundHandle;
 	m_plot->removeChannelRef(t->curve);
 	delete t->curve;
 	QTimer::singleShot(0, this, [this, row = t->row, menuId = t->menuId, group = groupFor(t->kind)]() {
@@ -1118,15 +1209,17 @@ void M2kOscController::onCycleComplete()
 			const double bufferMs = 1000.0 * m_sweep.bufferSize / m_sweep.sampleRate;
 			m_trigWaitTimer->start(kTrigWaitMs + static_cast<int>(bufferMs));
 		}
-		if(isStreaming()) {
-			rollXRange();
-		} else if(m_source->bufferDelay(M2kSource::Analog) != m_shownDelay) {
+		if(!isStreaming() && m_source->bufferDelay(M2kSource::Analog) != m_shownDelay) {
 			m_shownDelay = m_source->bufferDelay(M2kSource::Analog);
-			applyXRange();
+			applyGate();
 		}
 	}
 	for(Trace *t : std::as_const(m_traces)) {
+		applyXTransform(t);
 		t->curve->pull(m_sweep.plotWindow);
+	}
+	if(m_views[ViewHistogram].on) {
+		scaleHistogram();
 	}
 	const int depth[VIEW_COUNT] = {m_sweep.bufferSize, M2kOscHistogramProcessor::BINS, m_sweep.bufferSize / 2 + 1};
 	for(int v = 0; v < VIEW_COUNT; ++v) {
@@ -1137,6 +1230,23 @@ void M2kOscController::onCycleComplete()
 		}
 	}
 	m_dirty = true;
+}
+
+// Rescales only when the tallest bin leaves the top or falls under half of it, so the
+// counts do not make the axis jump every frame.
+void M2kOscController::scaleHistogram()
+{
+	for(int ch = 0; ch < CHANNELS; ++ch) {
+		const std::optional<QVector<float>> counts = m_ui->store()->latestFloat(m_hist->countsKey(ch));
+		if(!counts || counts->isEmpty()) {
+			continue;
+		}
+		const double peak = *std::max_element(counts->begin(), counts->end());
+		scopy::adc::AcqAxis *y = m_views[ViewHistogram].curves[ch]->yAxis();
+		if(peak > 0 && (peak > y->max() || peak < y->max() / 2)) {
+			y->setInterval(0.0, peak * 1.1);
+		}
+	}
 }
 
 void M2kOscController::onStopped()
@@ -1182,6 +1292,7 @@ void M2kOscController::setSweep(sweep::Sweep s)
 			f->setSampleRate(s.sampleRate);
 		}
 		m_ui->setBufferSize(s.bufferSize);
+		m_ui->engine()->setIndexRampLength(s.plotWindow);
 		for(Trace *t : std::as_const(m_traces)) {
 			t->curve->reclaimDepth(s.plotWindow);
 		}
@@ -1190,52 +1301,45 @@ void M2kOscController::setSweep(sweep::Sweep s)
 			c->reclaimDepth(s.bufferSize / 2 + 1);
 		}
 		setDelay(streaming ? 0 : s.delay);
-		m_shownDelay = m_sweep.delay;
-		applyXRange();
 	});
 }
 
 void M2kOscController::setDelay(int samples)
 {
 	m_sweep.delay = sweep::align4(samples, m_limits.delayMin, m_limits.delayMax);
+	m_dragDelay = m_sweep.delay;
 	m_horizontal->setSweep(m_sweep);
 	m_source->set(analogIn(), "trigger_delay", QString::number(isStreaming() ? 0 : m_sweep.delay),
 		      M2kSource::Restart);
-	if(!m_ui->engine()->isRunning()) {
-		m_shownDelay = m_sweep.delay;
-		applyXRange();
-	}
+	applyXRange();
 }
 
 void M2kOscController::applyXRange()
 {
 	const double sr = m_sweep.sampleRate;
 	const bool streaming = isStreaming();
-	const double t0 = streaming ? 0.0 : m_shownDelay / sr;
+	const double t0 = streaming ? 0.0 : m_dragDelay / sr;
 	m_traces[0]->curve->xAxis()->setInterval(t0, t0 + m_sweep.plotWindow / sr);
 	m_timeHandle->handle()->setVisible(m_trigger.enabled && !streaming);
 	m_timeHandle->setPositionSilent(0.0);
-	m_dragDelay = m_shownDelay;
 	applyGate();
 	refreshPlotInfo();
 	m_plot->replot();
 }
 
-void M2kOscController::rollXRange()
+// Like the logic analyzer, a trace plots by window slot: a triggered buffer starts at its
+// delay, a streamed window at 0, and the data moves under a fixed axis so a zoom holds.
+void M2kOscController::applyXTransform(Trace *t)
 {
-	const std::optional<QVector<float>> time = m_ui->store()->latestFloat(m_source->timeKey());
-	if(!time || time->isEmpty()) {
-		return;
-	}
-	const double span = m_sweep.plotWindow / m_sweep.sampleRate;
-	const double start = std::max(0.0, double(time->last()) - span);
-	m_traces[0]->curve->xAxis()->setInterval(start, start + span);
+	const double sr = m_sweep.sampleRate;
+	t->curve->setXTransform(isStreaming() ? 0.0 : m_shownDelay / sr, 1.0 / sr);
 }
 
 void M2kOscController::applyVertical(Trace *t)
 {
 	const auto [lo, hi] = yRange(t);
 	t->curve->yAxis()->setInterval(lo, hi);
+	t->groundHandle->setPositionSilent(0.0);
 	if(t->kind == Kind::Channel) {
 		m_hwTimer->start();
 		placeLevelHandle();
@@ -1457,7 +1561,7 @@ void M2kOscController::applyStreaming()
 	const bool streaming = isStreaming();
 	m_source->set(analogIn(), "trigger_streaming_flag", streaming ? QStringLiteral("1") : QStringLiteral("0"),
 		      M2kSource::Reopen);
-	m_source->setKernelBuffers(M2kSource::Analog, streaming ? kStreamingKernelBuffers : 1);
+	m_source->setKernelBuffers(M2kSource::Analog, sweep::kernelBuffers(m_sweep.plotWindow, m_sweep.bufferSize));
 }
 
 void M2kOscController::trackTriggerDc()

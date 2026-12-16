@@ -37,6 +37,7 @@ private Q_SLOTS:
 	void windowEditsKeepTheTriggerPlace();
 	void normalizedKeepsTheWindowOverTheBuffer();
 	void slowTimeBasesStream();
+	void kernelBuffersHoldTheWindow();
 
 private:
 	static Limits limits();
@@ -150,6 +151,15 @@ void TST_SweepMath::slowTimeBasesStream()
 	QCOMPARE(slow.delay, 0);
 	QCOMPARE(slow.bufferSize, slow.plotWindow / STREAM_BUFFERS_PER_WINDOW);
 	QVERIFY(qAbs(slow.timeBase(10) - 1.0) < 1e-9);
+}
+
+void TST_SweepMath::kernelBuffersHoldTheWindow()
+{
+	QCOMPARE(kernelBuffers(1000, 1000), 1u);
+	QCOMPARE(kernelBuffers(2000, 1000), unsigned(MIN_KERNEL_BUFFERS));
+	QCOMPARE(kernelBuffers(10001, 1000), 11u);
+	QCOMPARE(kernelBuffers(1LL << 26, 1000), unsigned(MAX_KERNEL_BUFFERS));
+	QCOMPARE(kernelBuffers(1LL << 28, 1 << 22), unsigned(MAX_KERNEL_SAMPLES >> 22));
 }
 
 QTEST_MAIN(TST_SweepMath)
