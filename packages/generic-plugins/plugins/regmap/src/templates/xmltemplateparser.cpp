@@ -87,6 +87,8 @@ std::optional<uint32_t> XmlTemplateParser::fieldValue(const QString &text, int w
 	return value;
 }
 
+QString XmlTemplateParser::resourceDir() const { return "regmap-xml"; }
+
 bool XmlTemplateParser::parse(const QString &path, RegisterMapTemplate *registerMapTemplate)
 {
 	m_path = path;

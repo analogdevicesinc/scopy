@@ -83,6 +83,8 @@ std::optional<uint32_t> SpaceTemplateParser::toNumber(const QString &text) const
 	return static_cast<uint32_t>(*value);
 }
 
+QString SpaceTemplateParser::resourceDir() const { return "regmap-space"; }
+
 std::optional<quint64> SpaceTemplateParser::parseLiteral(const QString &text)
 {
 	static const QRegularExpression verilog(R"(^(\d*)\s*'\s*[sS]?([hHdDbBoO]?)\s*([0-9a-fA-F_]+)$)");
@@ -119,7 +121,7 @@ bool SpaceTemplateParser::parse(const QString &path, RegisterMapTemplate *regist
 	}
 	QDomDocument doc;
 	if(!doc.setContent(&f)) {
-		qWarning(CAT_REGMAP) << "Not a valid XML file" << path;
+		qWarning(CAT_REGMAP) << "Not a valid .space file" << path;
 		return false;
 	}
 	f.close();

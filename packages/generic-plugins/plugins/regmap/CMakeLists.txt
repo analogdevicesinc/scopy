@@ -25,7 +25,9 @@ set(SCOPY_MODULE regmap)
 project(scopy-${SCOPY_MODULE} VERSION 0.1 LANGUAGES CXX)
 
 set(PLUGIN_DISPLAY_NAME "Register map")
-set(PLUGIN_DESCRIPTION "Register map of connected device with detailed register table for available XML templates")
+set(PLUGIN_DESCRIPTION
+    "Register map of connected device with detailed register table for available register map templates (.xml, .space)"
+)
 
 include(GenerateExportHeader)
 
@@ -86,6 +88,22 @@ file(GLOB XMLS ${CMAKE_CURRENT_SOURCE_DIR}/resources/regmap-xml/*.xml)
 
 foreach(_xml ${XMLS})
 	file(COPY ${_xml} DESTINATION ${REGMAP_XML_BUILD_PATH})
+endforeach()
+
+if(${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
+	set(REGMAP_SPACE_BUILD_PATH
+	    ${SCOPY_PACKAGE_BUILD_PATH}/${PACKAGE_NAME}/plugins/${SCOPY_MODULE}/resources/regmap-space
+	)
+else()
+	set(REGMAP_SPACE_BUILD_PATH ${CMAKE_CURRENT_BINARY_DIR}/resources/regmap-space)
+endif()
+
+# always created, even when the source has no .space file, so .space files can be placed there
+file(MAKE_DIRECTORY ${REGMAP_SPACE_BUILD_PATH})
+file(GLOB SPACES ${CMAKE_CURRENT_SOURCE_DIR}/resources/regmap-space/*.space)
+
+foreach(_space ${SPACES})
+	file(COPY ${_space} DESTINATION ${REGMAP_SPACE_BUILD_PATH})
 endforeach()
 
 message(include/${SCOPY_MODULE}/)

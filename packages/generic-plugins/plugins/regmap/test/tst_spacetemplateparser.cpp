@@ -181,6 +181,7 @@ private Q_SLOTS:
 	void mapBase();
 	void enumsAndText();
 	void notSpaceIsAnError();
+	void templateLocations();
 	void sampleFilesSameAsConvertedXml();
 
 private:
@@ -389,6 +390,18 @@ void TstSpaceTemplateParser::notSpaceIsAnError()
 	error.clear();
 	QVERIFY(!loadContent(spaceFile("", ""), &error));
 	QVERIFY2(error.startsWith("The template provided is empty"), qPrintable(error));
+}
+
+void TstSpaceTemplateParser::templateLocations()
+{
+	// each format is looked up in its own folder, for its own files only
+	QMap<QString, QStringList> found;
+	for(const RegisterMapTemplateLoader::TemplateLocation &location :
+	    RegisterMapTemplateLoader::templateLocations()) {
+		found[location.resourceDir].append(location.patterns);
+	}
+	QCOMPARE(found.value("regmap-xml"), QStringList{"*.xml"});
+	QCOMPARE(found.value("regmap-space"), QStringList{"*.space"});
 }
 
 void TstSpaceTemplateParser::sampleFilesSameAsConvertedXml()
