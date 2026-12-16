@@ -101,6 +101,11 @@ NodeKind ComponentNode::kindOf(const QObject *obj)
 	if(qobject_cast<const Ping *>(obj)) {
 		return NodeKind::Ping;
 	}
+	for(const QString &tag : componentTags(obj)) {
+		if(tag.startsWith(QLatin1String(tags::CapabilityPrefix))) {
+			return NodeKind::Capability;
+		}
+	}
 	if(qobject_cast<const AttributeReader *>(obj) || qobject_cast<const AttributeWriter *>(obj) ||
 	   qobject_cast<const SampleCodec *>(obj) || qobject_cast<const CommandMonitor *>(obj) ||
 	   obj->inherits("scopy::PooledCmdExecutor") || obj->inherits("QTimer")) {
@@ -138,6 +143,8 @@ QString ComponentNode::kindName(NodeKind kind)
 		return QStringLiteral("RegisterWriter");
 	case NodeKind::Ping:
 		return QStringLiteral("Ping");
+	case NodeKind::Capability:
+		return QStringLiteral("Capability");
 	case NodeKind::Other:
 		return QStringLiteral("Component");
 	case NodeKind::Hidden:
@@ -165,6 +172,7 @@ QString ComponentNode::groupOf(const QObject *obj, NodeKind kind)
 	case NodeKind::RegisterReader:
 	case NodeKind::RegisterWriter:
 	case NodeKind::Ping:
+	case NodeKind::Capability:
 		return GROUP_CAPABILITIES;
 	case NodeKind::Other:
 		// Same-class leaves with no generic base are grouped by their class.
@@ -191,6 +199,7 @@ bool ComponentNode::isCapability(NodeKind kind)
 	case NodeKind::RegisterReader:
 	case NodeKind::RegisterWriter:
 	case NodeKind::Ping:
+	case NodeKind::Capability:
 		return true;
 	default:
 		return false;
@@ -341,6 +350,8 @@ QString ComponentNode::info(const QObject *obj, NodeKind kind)
 		return QStringLiteral("Register writes (Registers tab)");
 	case NodeKind::Ping:
 		return QStringLiteral("Reachability check (Ping tab)");
+	case NodeKind::Capability:
+		return className(obj);
 	default:
 		break;
 	}

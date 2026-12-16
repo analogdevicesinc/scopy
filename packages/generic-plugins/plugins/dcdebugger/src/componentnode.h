@@ -49,8 +49,9 @@ enum class NodeKind
 	RegisterReader,
 	RegisterWriter,
 	Ping,
-	Other, // a component leaf with no generic base (shown by class name)
-	Hidden // plumbing (readers/writers of an attribute, codecs, executors): not shown
+	Capability, // a leaf with no generic base tagged tags::CapabilityPrefix (shown by its owner)
+	Other,	    // a component leaf with no generic base (shown by class name)
+	Hidden	    // plumbing (readers/writers of an attribute, codecs, executors): not shown
 };
 
 class SCOPY_DCDEBUGGER_EXPORT ComponentNode

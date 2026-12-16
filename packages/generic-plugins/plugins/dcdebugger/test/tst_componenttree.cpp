@@ -223,6 +223,18 @@ void TST_ComponentTree::capabilitiesAreNotNodes()
 	QCOMPARE(ComponentNode::capabilitiesOf(m_dev), QList<QObject *>({trig}));
 	delete trig;
 	QVERIFY(!m_model->indexOf(trig).isValid());
+
+	// A leaf with no generic base is a capability by its tag.
+	auto *tagged = new QObject(m_dev);
+	tagged->setObjectName("transfer");
+	addTag(tagged, QStringLiteral("capability:bus-transfer"));
+	m_model->rebuild();
+	QCOMPARE(ComponentNode::kindOf(tagged), NodeKind::Capability);
+	const QModelIndex rebuilt = m_model->indexOf(m_dev);
+	QCOMPARE(m_model->childObjects(rebuilt).size(), 5);
+	QCOMPARE(m_model->indexOf(tagged), rebuilt);
+	QCOMPARE(ComponentNode::capabilitiesOf(m_dev), QList<QObject *>({tagged}));
+	delete tagged;
 }
 
 QTEST_GUILESS_MAIN(TST_ComponentTree)
