@@ -20,6 +20,7 @@
  */
 
 #include "adcinstrumentcontroller.h"
+#include <QCoreApplication>
 #include "timeplotcomponent.h"
 #include "adcinstrument.h"
 
@@ -122,6 +123,15 @@ void ADCInstrumentController::stopUpdates()
 	m_refillFuture.cancel();
 	m_plotTimer->stop();
 	m_ui->stopped();
+}
+
+void ADCInstrumentController::abortUpdates()
+{
+	stopUpdates();
+	m_fw->disconnect(this);
+	m_refillFuture.waitForFinished();
+	// the refill reports back through a queued connection; drop what is already posted
+	QCoreApplication::removePostedEvents(this, QEvent::MetaCall);
 }
 
 void ADCInstrumentController::startUpdates()
