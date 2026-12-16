@@ -5,6 +5,7 @@ export WORKFOLDER=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null &&
 
 BUILD_STATUS_FILE=$WORKFOLDER/build-status
 
+LIBUSB_BRANCH=v1.0.30
 LIBSERIALPORT_BRANCH=master
 LIBIIO_VERSION=v1.0.0
 LIBIIO_V0_VERSION=v0.26

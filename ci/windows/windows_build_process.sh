@@ -18,10 +18,10 @@ install_packages() {
 	"
 
 	TOOLS_PKGS="\
-		mingw-w64-${ARCH}-wget2\
+		wget\
 		mingw-w64-${ARCH}-cmake\
 		mingw-w64-${ARCH}-gcc\
-		mingw-w64-${ARCH}-python3\
+		mingw-w64-${ARCH}-python\
 		mingw-w64-${ARCH}-python-mako\
 		mingw-w64-${ARCH}-python-pip\
 		mingw-w64-${ARCH}-make\
@@ -41,9 +41,7 @@ install_packages() {
 		mingw-w64-${ARCH}-glib2\
 		mingw-w64-${ARCH}-libffi\
 		mingw-w64-${ARCH}-doxygen\
-		mingw-w64-${ARCH}-zlib\
-		mingw-w64-${ARCH}-breakpad\
-		mingw-w64-${ARCH}-libusb
+		mingw-w64-${ARCH}-zlib
 	"
 
 	if [ "$USE_STAGING" == "ON" ]; then
@@ -115,6 +113,7 @@ clone() {
 	echo "#######CLONE#######"
 	mkdir -p $STAGING_AREA
 	pushd $STAGING_AREA
+	[ -d 'libusb' ]		|| git clone --recursive https://github.com/libusb/libusb.git -b $LIBUSB_BRANCH libusb
 	[ -d 'libserialport' ] || git clone --recursive https://github.com/sigrokproject/libserialport -b $LIBSERIALPORT_BRANCH libserialport
 	[ -d 'libiio' ]		|| git clone --recursive https://github.com/analogdevicesinc/libiio.git -b $LIBIIO_VERSION libiio
 	[ -d 'libiio-v0' ]	|| git clone --recursive https://github.com/analogdevicesinc/libiio.git -b $LIBIIO_V0_VERSION libiio-v0
@@ -222,6 +221,15 @@ build_libserialport(){
 
 	echo "$(basename -a "$(git config --get remote.origin.url)") - $(git rev-parse --abbrev-ref HEAD) - $(git rev-parse --short HEAD)" \
 	>> $BUILD_STATUS_FILE
+	popd
+}
+
+# libusb is no longer packaged for MINGW64, so it is built from source.
+build_libusb() {
+	echo "### Building libusb - version $LIBUSB_BRANCH"
+	pushd $STAGING_AREA/libusb
+	git clean -xdf
+	build_with_autotools $1
 	popd
 }
 
@@ -546,6 +554,7 @@ build_deps() {
 	create_build_status_file
 	clone
 
+	build_libusb ON
 	build_libserialport ON
 	build_libsigrokdecode ON
 	build_libsigrok ON
