@@ -33,11 +33,38 @@ jobs:
         oidc-service-slug: ${{ secrets.CLOUDSMITH_SERVICE_SLUG }}
         oidc-auth-only: 'true'
 
+    # Some windows-2022 runners start the job before the Docker service is up. docker login still
+    # succeeds (it is client side), but the pull then fails on the missing docker_engine pipe.
+    - name: Wait for the Docker service
+      shell: pwsh
+      run: |
+        $svc = Get-Service docker
+        if ($svc.Status -ne 'Running') {
+          Write-Host "Docker service is $($svc.Status), starting it"
+          Start-Service docker
+        }
+        for ($i = 0; $i -lt 24; $i++) {
+          docker info *> $null
+          if ($LASTEXITCODE -eq 0) { Write-Host "Docker daemon is up"; exit 0 }
+          Start-Sleep -Seconds 5
+        }
+        Write-Error "Docker daemon did not come up within 2 minutes (service status: $((Get-Service docker).Status))"
+        exit 1
+
     - name: Login to Cloudsmith Docker registry
       run: docker login docker.cloudsmith.io -u token -p "$env:CLOUDSMITH_API_KEY"
 
     - name: Pull the Docker Image
-      run: docker pull docker.cloudsmith.io/adi/scopy-dockers/scopy-windows-qt6:${{ inputs.docker_tag }}
+      shell: pwsh
+      run: |
+        $image = "docker.cloudsmith.io/adi/scopy-dockers/scopy-windows-qt6:${{ inputs.docker_tag }}"
+        for ($i = 1; $i -le 3; $i++) {
+          docker pull $image
+          if ($LASTEXITCODE -eq 0) { exit 0 }
+          if ($i -lt 3) { Write-Host "docker pull failed (attempt $i of 3), retrying in 20 s"; Start-Sleep -Seconds 20 }
+        }
+        Write-Error "docker pull failed after 3 attempts"
+        exit 1
 
     - name: Run Docker Image
       shell: cmd
