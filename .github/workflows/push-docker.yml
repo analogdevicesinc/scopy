@@ -1,20 +1,52 @@
-name: Push Qt6 Docker Image to Cloudsmith
+name: Build Qt6 Docker Images (push to Cloudsmith when permitted)
+
+# Builds the CI Docker images, saves each one as a zstd-compressed `docker save` tarball workflow
+# artifact, then tries to push it to Cloudsmith. The push is best-effort: when it fails (e.g. the
+# 403 the OIDC service account currently gets on blob upload) the run still succeeds, with a
+# warning, and the artifact is the deliverable.
+#
+# Tick any number of platforms; each one runs as its own parallel job.
+#
+# Using an artifact:
+#   gh run download <run-id> -R analogdevicesinc/scopy -n <image>-<tag>
+#   zstd -dc <image>-<tag>.tar.zst | docker load
+# The image keeps its full docker.cloudsmith.io/... name, so a plain `docker push` works afterwards.
 
 on:
     workflow_dispatch:
       inputs:
-        platform:
-          description: 'Platform to build'
-          required: true
-          default: 'ubuntu24_qt6'
-          type: choice
-          options:
-            - ubuntu22_qt6
-            - ubuntu24_qt6
-            - ubuntu26_qt6
-            - arm64_qt6
-            - armhf_cross_qt6
-            - flatpak_qt6
+        ubuntu22_qt6:
+          description: 'Ubuntu 22.04 (x86_64)'
+          type: boolean
+          default: false
+        ubuntu24_qt6:
+          description: 'Ubuntu 24.04 (x86_64)'
+          type: boolean
+          default: true
+        ubuntu26_qt6:
+          description: 'Ubuntu 26.04 (x86_64)'
+          type: boolean
+          default: false
+        flatpak_qt6:
+          description: 'Flatpak'
+          type: boolean
+          default: false
+        android_qt6:
+          description: 'Android (arm64-v8a)'
+          type: boolean
+          default: false
+        armhf_cross_qt6:
+          description: 'armhf cross (skipped if its tarballs are not on Cloudsmith)'
+          type: boolean
+          default: false
+        arm64_qt6:
+          description: 'arm64 native (skipped if its tarballs are not on Cloudsmith)'
+          type: boolean
+          default: false
+        windows_qt6:
+          description: 'Windows MinGW (experimental)'
+          type: boolean
+          default: false
         tag:
           description: 'Docker image tag'
           required: true
@@ -28,191 +60,224 @@ permissions:
   id-token: write
   contents: read
 
+env:
+  IMAGE_TAG: ${{ inputs.tag }}
+
 jobs:
-  push-docker-ubuntu22:
-    if: inputs.platform == 'ubuntu22_qt6'
+  # Turns the ticked checkboxes into the build matrix. Every Linux image is described here once:
+  #   runner   - GitHub runner label. arm64 builds natively, so it needs an arm64 runner.
+  #   workdir  - directory the build command runs in.
+  #   build    - the image's create script. Every script tags its output :testing by default.
+  #   tarballs - space-separated "cloudsmith-package:version:path-relative-to-workdir" inputs the
+  #              Dockerfile needs. If any cannot be downloaded the platform is skipped, not failed.
+  select:
     runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
-        - uses: actions/checkout@v6
+      - name: Build matrix from inputs
+        id: matrix
+        env:
+          INPUTS: ${{ toJSON(inputs) }}
+        run: |
+          PLATFORMS='[
+            {"platform": "ubuntu22_qt6", "runner": "ubuntu-latest", "image": "scopy2-ubuntu22-qt6",
+             "workdir": "ci/ubuntu", "build": "./create_docker_image.sh ubuntu22_qt6", "tarballs": ""},
+            {"platform": "ubuntu24_qt6", "runner": "ubuntu-latest", "image": "scopy2-ubuntu24-qt6",
+             "workdir": "ci/ubuntu", "build": "./create_docker_image.sh ubuntu24_qt6", "tarballs": ""},
+            {"platform": "ubuntu26_qt6", "runner": "ubuntu-latest", "image": "scopy2-ubuntu26-qt6",
+             "workdir": "ci/ubuntu", "build": "./create_docker_image.sh ubuntu26_qt6", "tarballs": ""},
+            {"platform": "flatpak_qt6", "runner": "ubuntu-latest", "image": "scopy2-flatpak-qt6",
+             "workdir": "ci/flatpak", "build": "./create_docker_image.sh", "tarballs": ""},
+            {"platform": "android_qt6", "runner": "ubuntu-latest", "image": "scopy2-android-qt6",
+             "workdir": "ci/android", "build": "./create_docker_image.sh android_qt6", "tarballs": ""},
+            {"platform": "armhf_cross_qt6", "runner": "ubuntu-latest", "image": "scopy2-armhf-cross-qt6",
+             "workdir": "ci/arm", "build": "./create_docker_image_qt6.sh armhf_cross",
+             "tarballs": "sysroot-armhf:1.1.0:docker/tarballs/sysroot-armhf.tar.gz qt6-armhf-host:6.8.3:docker/tarballs/qt6-host-installed.tar.gz qt6-armhf-cross:6.8.3:docker/tarballs/qt6-armhf-cross-installed.tar.gz"},
+            {"platform": "arm64_qt6", "runner": "ubuntu-24.04-arm", "image": "scopy2-arm64-native-qt6",
+             "workdir": "ci/arm", "build": "./create_docker_image_qt6.sh arm64",
+             "tarballs": "kuiper-rootfs-arm64:1.0.0:kuiper-rootfs.tar.gz qt6-arm64-installed:6.8.3:qt6-arm64-installed.tar.gz"}
+          ]'
+          MATRIX=$(jq -c --argjson inputs "$INPUTS" \
+            '[.[] | select($inputs[.platform] == true)]' <<< "$PLATFORMS")
+          echo "Selected: $MATRIX"
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
 
-        - name: Build Docker image
-          run: |
-            cd ci/ubuntu
-            ./create_docker_image.sh ubuntu22_qt6
-
-        - name: Generate Cloudsmith OIDC Token
-          uses: cloudsmith-io/cloudsmith-cli-action@18665afcce9f859312b61989671af9af7402e4fb # v2.0.2
-          with:
-            oidc-namespace: 'adi'
-            oidc-service-slug: ${{ secrets.CLOUDSMITH_SERVICE_SLUG }}
-            oidc-auth-only: 'true'
-
-        - name: Login to Cloudsmith Docker registry
-          run: docker login docker.cloudsmith.io -u token -p "$CLOUDSMITH_API_KEY"
-
-        - name: Tag and push image
-          run: |
-            IMAGE="docker.cloudsmith.io/adi/scopy-dockers/scopy2-ubuntu22-qt6"
-            docker tag "${IMAGE}:testing" "${IMAGE}:${{ inputs.tag }}"
-            docker push "${IMAGE}:${{ inputs.tag }}"
-
-  push-docker-ubuntu24:
-    if: inputs.platform == 'ubuntu24_qt6'
-    runs-on: ubuntu-latest
-    steps:
-        - uses: actions/checkout@v6
-
-        - name: Build Docker image
-          run: |
-            cd ci/ubuntu
-            ./create_docker_image.sh ubuntu24_qt6
-
-        - name: Generate Cloudsmith OIDC Token
-          uses: cloudsmith-io/cloudsmith-cli-action@18665afcce9f859312b61989671af9af7402e4fb # v2.0.2
-          with:
-            oidc-namespace: 'adi'
-            oidc-service-slug: ${{ secrets.CLOUDSMITH_SERVICE_SLUG }}
-            oidc-auth-only: 'true'
-
-        - name: Login to Cloudsmith Docker registry
-          run: docker login docker.cloudsmith.io -u token -p "$CLOUDSMITH_API_KEY"
-
-        - name: Tag and push image
-          run: |
-            IMAGE="docker.cloudsmith.io/adi/scopy-dockers/scopy2-ubuntu24-qt6"
-            docker tag "${IMAGE}:testing" "${IMAGE}:${{ inputs.tag }}"
-            docker push "${IMAGE}:${{ inputs.tag }}"
-
-  push-docker-ubuntu26:
-    if: inputs.platform == 'ubuntu26_qt6'
-    runs-on: ubuntu-latest
-    steps:
-        - uses: actions/checkout@v6
-
-        - name: Build Docker image
-          run: |
-            cd ci/ubuntu
-            ./create_docker_image.sh ubuntu26_qt6
-
-        - name: Generate Cloudsmith OIDC Token
-          uses: cloudsmith-io/cloudsmith-cli-action@18665afcce9f859312b61989671af9af7402e4fb # v2.0.2
-          with:
-            oidc-namespace: 'adi'
-            oidc-service-slug: ${{ secrets.CLOUDSMITH_SERVICE_SLUG }}
-            oidc-auth-only: 'true'
-
-        - name: Login to Cloudsmith Docker registry
-          run: docker login docker.cloudsmith.io -u token -p "$CLOUDSMITH_API_KEY"
-
-        - name: Tag and push image
-          run: |
-            IMAGE="docker.cloudsmith.io/adi/scopy-dockers/scopy2-ubuntu26-qt6"
-            docker tag "${IMAGE}:testing" "${IMAGE}:${{ inputs.tag }}"
-            docker push "${IMAGE}:${{ inputs.tag }}"
-
-  push-docker-armhf-cross:
-    if: inputs.platform == 'armhf_cross_qt6'
-    runs-on: ubuntu-latest
-    steps:
-        - uses: actions/checkout@v6
-
-        - name: Generate Cloudsmith OIDC Token
-          uses: cloudsmith-io/cloudsmith-cli-action@18665afcce9f859312b61989671af9af7402e4fb # v2.0.2
-          with:
-            oidc-namespace: 'adi'
-            oidc-service-slug: ${{ secrets.CLOUDSMITH_SERVICE_SLUG }}
-            oidc-auth-only: 'true'
-
-        - name: Download tarballs from Cloudsmith
-          run: |
-            mkdir -p ci/arm/docker/tarballs
-            cd ci/arm/docker/tarballs
-            # cloudsmith-cli takes "OWNER/REPO NAME"; the old three-segment form was rejected at
-            # argument parsing ("Invalid value for 'OWNER/REPO'") on every run, so this step could
-            # never have worked. The action installs the CLI unpinned, so it is always a recent one.
-            cloudsmith download adi/scopy-dockers sysroot-armhf --version 1.1.0 \
-              --outfile sysroot-armhf.tar.gz
-            cloudsmith download adi/scopy-dockers qt6-armhf-host --version 6.8.3 \
-              --outfile qt6-host-installed.tar.gz
-            cloudsmith download adi/scopy-dockers qt6-armhf-cross --version 6.8.3 \
-              --outfile qt6-armhf-cross-installed.tar.gz
-
-        - name: Build Docker image
-          run: |
-            cd ci/arm
-            docker build \
-              --progress plain \
-              --tag scopy2-armhf-cross-qt6:testing \
-              -f docker/Dockerfile.armhf-cross \
-              .
-
-        - name: Login to Cloudsmith Docker registry
-          run: docker login docker.cloudsmith.io -u token -p "$CLOUDSMITH_API_KEY"
-
-        - name: Tag and push image
-          run: |
-            IMAGE="docker.cloudsmith.io/adi/scopy-dockers/scopy2-armhf-cross-qt6"
-            docker tag "scopy2-armhf-cross-qt6:testing" "${IMAGE}:${{ inputs.tag }}"
-            docker push "${IMAGE}:${{ inputs.tag }}"
-
-  push-docker-arm64:
-    if: inputs.platform == 'arm64_qt6'
-    runs-on: ubuntu-22.04
-    steps:
-        - uses: actions/checkout@v6
-
-        - name: Build Docker image
-          run: |
-            cd ci/arm
-            ./create_docker_image_qt6.sh arm64
-
-        - name: Generate Cloudsmith OIDC Token
-          uses: cloudsmith-io/cloudsmith-cli-action@18665afcce9f859312b61989671af9af7402e4fb # v2.0.2
-          with:
-            oidc-namespace: 'adi'
-            oidc-service-slug: ${{ secrets.CLOUDSMITH_SERVICE_SLUG }}
-            oidc-auth-only: 'true'
-
-        - name: Login to Cloudsmith Docker registry
-          run: docker login docker.cloudsmith.io -u token -p "$CLOUDSMITH_API_KEY"
-
-        - name: Tag and push image
-          run: |
-            IMAGE="docker.cloudsmith.io/adi/scopy-dockers/scopy2-arm64-appimage-qt6"
-            docker tag "${IMAGE}:testing" "${IMAGE}:${{ inputs.tag }}"
-            docker push "${IMAGE}:${{ inputs.tag }}"
-
-  push-docker-flatpak:
-    if: inputs.platform == 'flatpak_qt6'
-    runs-on: ubuntu-latest
+  build-linux:
+    needs: select
+    if: needs.select.outputs.matrix != '[]'
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.select.outputs.matrix) }}
+    env:
+      IMAGE: docker.cloudsmith.io/adi/scopy-dockers/${{ matrix.image }}
+      ARTIFACT: ${{ matrix.image }}-${{ inputs.tag }}
+    defaults:
+      run:
+        shell: bash
     steps:
         - uses: actions/checkout@v6
           with:
-            fetch-depth: '0'
+            # ci/flatpak/create_docker_image.sh locates the source tree with git rev-parse.
+            fetch-depth: ${{ matrix.platform == 'flatpak_qt6' && '0' || '1' }}
 
-        - name: "Runner cleanup"
+        - name: Runner cleanup
           run: |
+            df -h /
             sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
             sudo docker image prune --all --force
             sudo docker builder prune -a --force
+            df -h /
 
-        - name: Build Docker image
-          run: |
-            cd ci/flatpak
-            ./create_docker_image.sh
-
+        # Best-effort: images without tarballs do not need Cloudsmith at all until the push.
         - name: Generate Cloudsmith OIDC Token
+          id: cloudsmith
+          continue-on-error: true
           uses: cloudsmith-io/cloudsmith-cli-action@18665afcce9f859312b61989671af9af7402e4fb # v2.0.2
           with:
             oidc-namespace: 'adi'
             oidc-service-slug: ${{ secrets.CLOUDSMITH_SERVICE_SLUG }}
             oidc-auth-only: 'true'
 
-        - name: Login to Cloudsmith Docker registry
-          run: docker login docker.cloudsmith.io -u token -p "$CLOUDSMITH_API_KEY"
-
-        - name: Tag and push image
+        # Guard: a missing tarball (unpublished, or no read access) skips this platform with a
+        # warning instead of failing the run.
+        - name: Fetch tarballs from Cloudsmith
+          id: tarballs
+          working-directory: ${{ matrix.workdir }}
+          env:
+            TARBALLS: ${{ matrix.tarballs }}
           run: |
-            IMAGE="docker.cloudsmith.io/adi/scopy-dockers/scopy2-flatpak-qt6"
-            docker tag "${IMAGE}:testing" "${IMAGE}:${{ inputs.tag }}"
-            docker push "${IMAGE}:${{ inputs.tag }}"
+            available=true
+            for entry in $TARBALLS; do
+              IFS=: read -r name version file <<< "$entry"
+              mkdir -p "$(dirname "$file")"
+              # cloudsmith-cli takes "OWNER/REPO NAME".
+              if ! cloudsmith download adi/scopy-dockers "$name" --version "$version" --outfile "$file"; then
+                echo "::warning title=${{ matrix.platform }} skipped::$name $version could not be downloaded from Cloudsmith (not published, or no access)"
+                echo "### ${{ matrix.platform }} skipped: \`$name $version\` not available on Cloudsmith" >> "$GITHUB_STEP_SUMMARY"
+                available=false
+                break
+              fi
+            done
+            echo "available=$available" >> "$GITHUB_OUTPUT"
+
+        - name: Build Docker image
+          if: steps.tarballs.outputs.available == 'true'
+          working-directory: ${{ matrix.workdir }}
+          run: ${{ matrix.build }}
+
+        - name: Tag image
+          if: steps.tarballs.outputs.available == 'true' && env.IMAGE_TAG != 'testing'
+          run: docker tag "$IMAGE:testing" "$IMAGE:$IMAGE_TAG"
+
+        - name: Save image
+          if: steps.tarballs.outputs.available == 'true'
+          run: |
+            command -v zstd >/dev/null || { sudo apt-get update && sudo apt-get install -y zstd; }
+            mkdir -p "$RUNNER_TEMP/images"
+            # Streamed, so the uncompressed tar never lands on the runner's ~14 GB disk.
+            docker save "$IMAGE:$IMAGE_TAG" | zstd -T0 -10 -o "$RUNNER_TEMP/images/$ARTIFACT.tar.zst"
+            ls -lh "$RUNNER_TEMP/images"
+            echo "### \`$IMAGE:$IMAGE_TAG\`: $(du -h "$RUNNER_TEMP/images/$ARTIFACT.tar.zst" | cut -f1) compressed" >> "$GITHUB_STEP_SUMMARY"
+
+        - name: Upload image artifact
+          if: steps.tarballs.outputs.available == 'true'
+          uses: actions/upload-artifact@v7
+          with:
+            name: ${{ env.ARTIFACT }}
+            path: ${{ runner.temp }}/images/${{ env.ARTIFACT }}.tar.zst
+            compression-level: 0
+            retention-days: 7
+            if-no-files-found: error
+
+        - name: Push image to Cloudsmith
+          id: push
+          if: steps.tarballs.outputs.available == 'true' && steps.cloudsmith.outcome == 'success'
+          continue-on-error: true
+          run: |
+            echo "$CLOUDSMITH_API_KEY" | docker login docker.cloudsmith.io -u token --password-stdin
+            docker push "$IMAGE:$IMAGE_TAG"
+
+        - name: Report push result
+          if: steps.tarballs.outputs.available == 'true' && steps.push.outcome != 'success'
+          run: |
+            echo "::warning title=${{ matrix.platform }} not pushed::Push to Cloudsmith failed or was skipped; the image is available as the $ARTIFACT artifact"
+            echo "### ${{ matrix.platform }}: not pushed to Cloudsmith, use the \`$ARTIFACT\` artifact" >> "$GITHUB_STEP_SUMMARY"
+
+  # Windows containers cannot be built on a Linux daemon, so this is its own job.
+  build-windows:
+    if: inputs.windows_qt6
+    name: windows_qt6
+    runs-on: windows-2022
+    env:
+      IMAGE: docker.cloudsmith.io/adi/scopy-dockers/scopy-windows-qt6
+      ARTIFACT: scopy-windows-qt6-${{ inputs.tag }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+        - uses: actions/checkout@v6
+
+        - name: Generate Cloudsmith OIDC Token
+          id: cloudsmith
+          continue-on-error: true
+          uses: cloudsmith-io/cloudsmith-cli-action@18665afcce9f859312b61989671af9af7402e4fb # v2.0.2
+          with:
+            oidc-namespace: 'adi'
+            oidc-service-slug: ${{ secrets.CLOUDSMITH_SERVICE_SLUG }}
+            oidc-auth-only: 'true'
+
+        - name: Build Docker image
+          working-directory: ci/windows
+          run: |
+            df -h || true
+            # Hosted runners have no nested Hyper-V; see ci/windows/create_docker_image.sh.
+            ISOLATION=process ./create_docker_image.sh windows
+
+        - name: Tag image
+          if: env.IMAGE_TAG != 'testing'
+          run: docker tag "$IMAGE:testing" "$IMAGE:$IMAGE_TAG"
+
+        - name: Save image
+          id: save
+          run: |
+            # RUNNER_TEMP is a Windows path; Git Bash tools want the POSIX form, docker.exe the native one.
+            OUT="$(cygpath -u "$RUNNER_TEMP")/images"
+            mkdir -p "$OUT"
+            docker save -o "$(cygpath -w "$OUT/$ARTIFACT.tar")" "$IMAGE:$IMAGE_TAG"
+            if command -v zstd >/dev/null; then
+              zstd -T0 -10 --rm "$OUT/$ARTIFACT.tar"
+              echo "file=$ARTIFACT.tar.zst" >> "$GITHUB_OUTPUT"
+              echo "level=0" >> "$GITHUB_OUTPUT"
+            else
+              # No zstd on the runner: let upload-artifact compress the plain tar.
+              echo "file=$ARTIFACT.tar" >> "$GITHUB_OUTPUT"
+              echo "level=6" >> "$GITHUB_OUTPUT"
+            fi
+            ls -lh "$OUT"
+
+        - name: Upload image artifact
+          uses: actions/upload-artifact@v7
+          with:
+            name: ${{ env.ARTIFACT }}
+            path: ${{ runner.temp }}/images/${{ steps.save.outputs.file }}
+            compression-level: ${{ steps.save.outputs.level }}
+            retention-days: 7
+            if-no-files-found: error
+
+        - name: Push image to Cloudsmith
+          id: push
+          if: steps.cloudsmith.outcome == 'success'
+          continue-on-error: true
+          run: |
+            echo "$CLOUDSMITH_API_KEY" | docker login docker.cloudsmith.io -u token --password-stdin
+            docker push "$IMAGE:$IMAGE_TAG"
+
+        - name: Report push result
+          if: steps.push.outcome != 'success'
+          run: |
+            echo "::warning title=windows_qt6 not pushed::Push to Cloudsmith failed or was skipped; the image is available as the $ARTIFACT artifact"
+            echo "### windows_qt6: not pushed to Cloudsmith, use the \`$ARTIFACT\` artifact" >> "$GITHUB_STEP_SUMMARY"
