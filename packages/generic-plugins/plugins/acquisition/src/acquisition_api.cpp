@@ -397,7 +397,10 @@ QVariantMap Acquisition_API::getBlockInfo(const QString &name)
 		return {};
 	}
 	ProcessorBlock *proc = qobject_cast<ProcessorBlock *>(b);
+	// A block with no rail row (a decoder) can't be hidden, so it counts as visible.
+	AcqInstrumentController *c = ctrl();
 	QVariantMap out{{"enabled", b->isEnabled()},
+			{"visible", !c->hasBlockRow(name) || c->isBlockVisible(name)},
 			{"source", proc == nullptr},
 			{"in", proc ? toStrings(proc->watchedKeys()) : QStringList()},
 			{"out", toStrings(b->outputKeys())}};
@@ -415,6 +418,26 @@ bool Acquisition_API::setBlockEnabled(const QString &name, bool en)
 	}
 	b->setEnabled(en);
 	return true;
+}
+
+bool Acquisition_API::setBlockVisible(const QString &name, bool visible)
+{
+	Block *b = requireBlock(__func__, name);
+	if(!b) {
+		return false;
+	}
+	if(!ctrl()->setBlockVisible(name, visible)) {
+		fail(__func__, EINVAL, QString("block '%1' has no row in the rail").arg(name));
+		return false;
+	}
+	return true;
+}
+
+void Acquisition_API::showAllBlocks()
+{
+	if(AcqInstrumentController *c = ctrl()) {
+		c->showAllBlockRows();
+	}
 }
 
 bool Acquisition_API::setBlockInputs(const QString &name, const QString &keys)

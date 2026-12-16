@@ -211,7 +211,57 @@ MenuControlButton *AcqInstrumentController::addBlockRow(MenuSectionCollapseWidge
 	chk->setChecked(block->isEnabled());
 	connect(chk, &QAbstractButton::toggled, block, &scopy::acq::Block::setEnabled);
 	connect(block, &scopy::acq::Block::enabledChanged, chk, &QCheckBox::setChecked);
+	m_rows.insert(block->name(), {group, row, menuId});
 	return row;
+}
+
+bool AcqInstrumentController::hasBlockRow(const QString &blockName) const { return m_rows.contains(blockName); }
+
+bool AcqInstrumentController::isBlockVisible(const QString &blockName) const
+{
+	auto it = m_rows.constFind(blockName);
+	if(it == m_rows.constEnd() || !it->row) {
+		return false;
+	}
+	return !it->row->isHidden();
+}
+
+bool AcqInstrumentController::setBlockVisible(const QString &blockName, bool visible)
+{
+	auto it = m_rows.find(blockName);
+	if(it == m_rows.end() || !it->row) {
+		return false;
+	}
+	it->row->setVisible(visible);
+	updateGroupVisibility(it->group);
+	return true;
+}
+
+void AcqInstrumentController::showAllBlockRows()
+{
+	for(BlockRow &row : m_rows) {
+		if(row.row) {
+			row.row->setVisible(true);
+			updateGroupVisibility(row.group);
+		}
+	}
+}
+
+void AcqInstrumentController::updateGroupVisibility(MenuSectionCollapseWidget *group)
+{
+	if(!group) {
+		return;
+	}
+	QLayout *l = group->collapseSection()->contentLayout();
+	bool anyShown = false;
+	for(int i = 0; i < l->count(); ++i) {
+		QWidget *w = l->itemAt(i)->widget();
+		if(w && !w->isHidden()) {
+			anyShown = true;
+			break;
+		}
+	}
+	group->setVisible(anyShown);
 }
 
 void AcqInstrumentController::setupPlots()

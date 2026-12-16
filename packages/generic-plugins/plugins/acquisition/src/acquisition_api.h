@@ -99,11 +99,17 @@ public:
 	Q_INVOKABLE QStringList getSources();
 	/// Names of the processor blocks (e.g. "genalyzer-fft", "trigger"), usable as `block` args.
 	Q_INVOKABLE QStringList getProcessors();
-	/// A block's state: {enabled, source(bool), in[] (watched input keys), out[] (keys it writes)};
+	/// A block's state: {enabled, visible (its rail row is shown), source(bool), in[] (watched input
+	/// keys), out[] (keys it writes)};
 	/// sources also list channels[] (the enabled channel ids).
 	Q_INVOKABLE QVariantMap getBlockInfo(const QString &block);
 	/// Enable/disable a source or processor block. A disabled block produces nothing.
 	Q_INVOKABLE bool setBlockEnabled(const QString &block, bool en);
+	/// Show or hide a block's row in the rail. Hidden blocks keep running if enabled.
+	/// Allowed while running. Throws if the block has no row (a decoder)
+	Q_INVOKABLE bool setBlockVisible(const QString &block, bool visible);
+	/// Show every block row again. Doesn't change enabled.
+	Q_INVOKABLE void showAllBlocks();
 	/// Set a processor's input keys (comma-separated). The FFT ("genalyzer-fft", output
 	/// "genalyzer_spectrum_fft") produces nothing until set: 1 key = real FFT, 2 keys = complex
 	/// I/Q FFT, empty = none. Refused while the engine runs with the block enabled.

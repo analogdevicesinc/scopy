@@ -22,6 +22,7 @@
 #ifndef ACQINSTRUMENTCONTROLLER_H
 #define ACQINSTRUMENTCONTROLLER_H
 
+#include <QHash>
 #include <QMetaObject>
 #include <QObject>
 #include <QPointer>
@@ -85,6 +86,14 @@ public:
 	// Single is one cycle, or with the trigger on, one fire: run until it stops itself.
 	void single();
 
+	// Rail rows of blocks. Hiding only changes the view; the block keeps running.
+	// false = no row for that block name (unknown, or not a block, like a decoder).
+	bool setBlockVisible(const QString &blockName, bool visible);
+	bool isBlockVisible(const QString &blockName) const;
+	bool hasBlockRow(const QString &blockName) const;
+	void showAllBlockRows();
+	void updateGroupVisibility(MenuSectionCollapseWidget *group);
+
 private:
 	void setupBlocks(scopy::component::Context *ctx);
 	void setupProcessors();
@@ -99,6 +108,16 @@ private:
 				       const QString &pageTitle, const QString &menuId);
 	MenuControlButton *addBlockRow(MenuSectionCollapseWidget *group, scopy::acq::Block *block, const QString &label,
 				       const QString &pageTitle, const QString &menuId);
+
+	// What the rail needs to find a block's row again. Filled by the block overload of
+	// addBlockRow, keyed by Block::name().
+	struct BlockRow
+	{
+		QPointer<MenuSectionCollapseWidget> group;
+		QPointer<MenuControlButton> row;
+		QString menuId;
+	};
+	QHash<QString, BlockRow> m_rows;
 
 	QPointer<ToolMenuEntry> m_tme;
 	QPointer<AcqInstrument> m_ui;
