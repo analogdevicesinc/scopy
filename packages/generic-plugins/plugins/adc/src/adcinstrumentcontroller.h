@@ -44,6 +44,8 @@ class SCOPY_ADC_EXPORT ADCInstrumentController : public QObject,
 						 public MetaComponent,
 						 public ResourceUser
 {
+	friend class ADC_API;
+	friend class ADCPlugin;
 	Q_OBJECT
 public:
 	ADCInstrumentController(ToolMenuEntry *tme, QString uri, QString name, AcqTreeNode *tree,
@@ -69,6 +71,8 @@ public Q_SLOTS:
 
 	virtual void start();
 	virtual void stop() override;
+	/// Stops updates and waits for a pending refill, so none lands after the UI is gone.
+	void abortUpdates();
 
 protected Q_SLOTS:
 	virtual void stopUpdates();
