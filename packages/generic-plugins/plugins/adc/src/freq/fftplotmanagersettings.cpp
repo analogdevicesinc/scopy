@@ -62,12 +62,7 @@ QWidget *FFTPlotManagerSettings::createMenu(QWidget *parent)
 	m_addPlotBtn = new QPushButton("Add Plot", this);
 	StyleHelper::BasicButton(m_addPlotBtn, "AddPlotButton");
 
-	connect(m_addPlotBtn, &QPushButton::clicked, this, [=]() {
-		uint32_t idx =
-			m_plotManager->addPlot("Frequency Plot " + QString::number(m_plotManager->plots().count()));
-		FFTPlotComponent *plt = m_plotManager->plot(idx);
-		addPlot(plt);
-	});
+	connect(m_addPlotBtn, &QPushButton::clicked, this, &FFTPlotManagerSettings::newPlot);
 
 	connect(m_plotManager, &PlotManager::plotRemoved, this, [=](uint32_t uuid) {
 		FFTPlotComponent *plt = m_plotManager->plot(uuid);
@@ -142,12 +137,7 @@ QWidget *FFTPlotManagerSettings::createXAxisMenu(QWidget *parent)
 	xcb->addItem("Samples", XMODE_SAMPLES);
 	xcb->addItem("Frequency - override samplerate", XMODE_OVERRIDE);
 
-	connect(xcb, qOverload<int>(&QComboBox::currentIndexChanged), this, [=](int idx) {
-		for(PlotComponent *plt : m_plotManager->plots()) {
-			auto p = dynamic_cast<FFTPlotComponent *>(plt);
-			updateXMode(idx, p->fftPlot()->xAxis(), p->waterfallPlot()->xAxis());
-		}
-	});
+	connect(xcb, qOverload<int>(&QComboBox::currentIndexChanged), this, [=](int idx) { applyXMode(idx); });
 
 	m_sampleRateSpin = new MenuSpinbox("Sample Rate", 1, "Hz", 1, DBL_MAX, true, false, section);
 	m_sampleRateSpin->setIncrementMode(MenuSpinbox::IS_125);
@@ -184,6 +174,37 @@ QWidget *FFTPlotManagerSettings::createXAxisMenu(QWidget *parent)
 	section->contentLayout()->setSpacing(10);
 
 	return section;
+}
+
+FFTPlotManagerSettings::XMode FFTPlotManagerSettings::xMode() const
+{
+	QComboBox *cb = m_xModeCb->combo();
+	return static_cast<XMode>(cb->itemData(cb->currentIndex()).toInt());
+}
+
+bool FFTPlotManagerSettings::setXMode(XMode mode)
+{
+	QComboBox *cb = m_xModeCb->combo();
+	int idx = cb->findData(mode);
+	if(idx < 0) {
+		return false;
+	}
+	// Keep the combo in sync without relying on its signal: when it is already on idx no
+	// signal is emitted, and the plots must still be updated.
+	QSignalBlocker blocker(cb);
+	cb->setCurrentIndex(idx);
+	blocker.unblock();
+	applyXMode(idx);
+	return true;
+}
+
+void FFTPlotManagerSettings::applyXMode(int idx)
+{
+	for(PlotComponent *plt : m_plotManager->plots()) {
+		if(auto p = dynamic_cast<FFTPlotComponent *>(plt)) {
+			updateXMode(idx, p->fftPlot()->xAxis(), p->waterfallPlot()->xAxis());
+		}
+	}
 }
 
 void FFTPlotManagerSettings::updateXMode(int mode, PlotAxis *fftAxis, PlotAxis *waterfallAxis)
@@ -247,7 +268,9 @@ void FFTPlotManagerSettings::onInit()
 	m_sampleRateSpin->setValue(1);
 	m_xmin->setValue(0);
 	m_xmax->setValue(400);
-	m_xModeCb->combo()->setCurrentIndex(0);
+	// The combo already starts on XMODE_SAMPLES, so setCurrentIndex(0) emitted nothing and
+	// the axis units were never applied. setXMode() applies regardless.
+	setXMode(XMODE_SAMPLES);
 
 	m_sampleRateSpin->setVisible(false);
 	m_freqOffsetSpin->setVisible(false);
@@ -300,6 +323,22 @@ void FFTPlotManagerSettings::onStart()
 
 	Q_EMIT samplingInfoChanged(m_samplingInfo);
 	updateXAxis();
+}
+
+FFTPlotComponent *FFTPlotManagerSettings::newPlot()
+{
+	QStringList names;
+	for(PlotComponent *p : m_plotManager->plots()) {
+		names.append(p->name());
+	}
+	int n = m_plotManager->plots().count();
+	while(names.contains("Frequency Plot " + QString::number(n))) {
+		n++;
+	}
+	uint32_t uuid = m_plotManager->addPlot("Frequency Plot " + QString::number(n));
+	FFTPlotComponent *plt = m_plotManager->plot(uuid);
+	addPlot(plt);
+	return plt;
 }
 
 void FFTPlotManagerSettings::addPlot(FFTPlotComponent *p)
