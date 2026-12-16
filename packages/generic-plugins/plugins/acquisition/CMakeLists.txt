@@ -57,7 +57,13 @@ endif()
 set(PROJECT_SOURCES ${SRC_LIST} ${HEADER_LIST})
 find_package(Qt${QT_VERSION_MAJOR} COMPONENTS REQUIRED Widgets Core)
 
-add_library(${PROJECT_NAME} SHARED ${PROJECT_SOURCES})
+scopy_add_plugin(
+	${PROJECT_NAME}
+	CLASS_NAME
+	AcquisitionPlugin
+	SOURCES
+	${PROJECT_SOURCES}
+)
 
 generate_export_header(
 	${PROJECT_NAME} EXPORT_FILE_NAME ${CMAKE_CURRENT_SOURCE_DIR}/include/${SCOPY_MODULE}/${PROJECT_NAME}_export.h

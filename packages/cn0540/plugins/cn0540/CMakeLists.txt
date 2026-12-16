@@ -52,7 +52,7 @@ file(GLOB UI_LIST ui/*.ui)
 set(PROJECT_SOURCES ${SRC_LIST} ${HEADER_LIST} ${UI_LIST})
 find_package(Qt${QT_VERSION_MAJOR} COMPONENTS REQUIRED Widgets Core Concurrent)
 
-add_library(${PROJECT_NAME} SHARED ${PROJECT_SOURCES})
+scopy_add_plugin(${PROJECT_NAME} SOURCES ${PROJECT_SOURCES})
 
 generate_export_header(
 	${PROJECT_NAME} EXPORT_FILE_NAME ${CMAKE_CURRENT_SOURCE_DIR}/include/${SCOPY_MODULE}/${PROJECT_NAME}_export.h
