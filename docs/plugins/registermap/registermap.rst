@@ -14,9 +14,9 @@ connected to Scopy.
 |
 
 
-If the user has an .xml file of the register map that follows the format 
-exmplained :ref:`here <xml_file_format>`  the plugin will generate an table 
-view matching the .xml file contents 
+If the user has a template file (.xml or .space) of the register map, as
+explained :ref:`here <xml_file_format>` and :ref:`here <space_files>`, the
+plugin will generate a table view matching the template file contents.
 
 
 
@@ -37,7 +37,7 @@ User Guide
 
    5. Toggle the detailed bitfields (7.) visible
 
-   6. Register map table created based on .xml file. Each row represetns a 
+   6. Register map table created based on the template file (.xml or .space). Each row represetns a
       register the first colum is de register information and the following columns 
       represent the bitfields of the register
 
@@ -128,21 +128,35 @@ The structure of an Option type object:
     :align: center
 
 
-.. _xml_file_location:
+.. _space_files:
 
-Where the XML files are
+.space files
 --------------------------------------------------------------------------------
 
-The Register Map looks for XML files in every "regmap-xml" folder of the
-installed Scopy packages. A device gets the table of the XML file whose name
-contains the device name (for example "ad9361-phy.xml" for "ad9361-phy").
+The Register Map also reads ACE .space register map files. Place them in a
+"regmap-space" folder (see :ref:`below <xml_file_location>`).
 
-   * **Register Map XML files**: they are in the "regmap-xml" folder of the
-     Register Map plugin and are always part of Scopy.
 
-   * **Package XML files**: a package can add its own XML files in its
-     "regmap-xml" folder. They are available only while that package is
-     installed.
+.. _xml_file_location:
+
+Where the template files are
+--------------------------------------------------------------------------------
+
+The Register Map looks for .xml files in every "regmap-xml" folder and for
+.space files in every "regmap-space" folder of the installed Scopy packages.
+A device gets the table of the template file whose name contains the device
+name (for example "ad9361-phy.xml" or "ad9361-phy.space" for "ad9361-phy").
+
+   * **Register Map template files**: they are in the "regmap-xml" and
+     "regmap-space" folders of the Register Map plugin and are always part of
+     Scopy.
+
+   * **Package template files**: a package can add its own .xml files in its
+     "regmap-xml" folder and its own .space files in its "regmap-space"
+     folder. They are available only while that package is installed.
+
+.. note::
+   A device should have only one template, either an .xml or a .space file.
 
 The packages are in the Scopy packages folder:
 
@@ -154,11 +168,13 @@ Packages installed from the Package Manager are in the folder set in
 Preferences, "Packages location".
 
 .. tip::
-   You can add a new .xml file for a device that has no register map table:
-   place it in the Register Map folder
-   "<packages folder>/generic-plugins/plugins/regmap/resources/regmap-xml/".
+   You can add a new template file for a device that has no register map
+   table: place an .xml file in the Register Map folder
+   "<packages folder>/generic-plugins/plugins/regmap/resources/regmap-xml/",
+   or a .space file in
+   "<packages folder>/generic-plugins/plugins/regmap/resources/regmap-space/".
    A file is found only inside a package folder (one that has a MANIFEST.json);
-   a "regmap-xml" folder on its own is not searched.
+   a "regmap-xml" or "regmap-space" folder on its own is not searched.
 
 
 Preferences

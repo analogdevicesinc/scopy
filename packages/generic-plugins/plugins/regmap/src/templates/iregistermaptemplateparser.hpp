@@ -41,6 +41,8 @@ public:
 	virtual QString id() const = 0;
 	// file name endings this parser handles, e.g. ".xml"
 	virtual QStringList fileSuffixes() const = 0;
+	// resource folder of the packages this parser's files are in, e.g. "regmap-xml"
+	virtual QString resourceDir() const = 0;
 	// false if the file can't be read
 	virtual bool parse(const QString &path, RegisterMapTemplate *registerMapTemplate) = 0;
 	// a number written the way this format writes them (default values, option values); nullopt if the text

@@ -68,13 +68,13 @@ void Utils::removeLayoutMargins(QLayout *layout)
 	layout->setContentsMargins(0, 0, 0, 0);
 }
 
-QFileInfoList Utils::setXmlPath()
+QFileInfoList Utils::setTemplatePath()
 {
-	QStringList patterns;
-	for(const QString &suffix : RegisterMapTemplateLoader::fileSuffixes()) {
-		patterns.append("*" + suffix);
+	QFileInfoList files;
+	for(const RegisterMapTemplateLoader::TemplateLocation &location :
+	    RegisterMapTemplateLoader::templateLocations()) {
+		files.append(PkgManager::listFilesInfo({location.resourceDir}, location.patterns));
 	}
-	QFileInfoList files = PkgManager::listFilesInfo(QStringList() << "regmap-xml", patterns);
 	qDebug(CAT_REGMAP) << "Template files found: " << files.size();
 	if(!files.empty()) {
 		return files;
