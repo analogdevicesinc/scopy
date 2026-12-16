@@ -7,7 +7,7 @@ RUN [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tl
     Invoke-WebRequest -UseBasicParsing -uri "https://github.com/msys2/msys2-installer/releases/download/2025-08-30/msys2-base-x86_64-20250830.sfx.exe" -OutFile msys2.exe; \
     .\msys2.exe -y -oC:\\; \
     Remove-Item msys2.exe; \
-    Invoke-WebRequest -UseBasicParsing -uri "https://files.jrsoftware.org/is/6/innosetup-6.2.2.exe" -OutFile innosetup-6.2.2.exe; \
+    Invoke-WebRequest -UseBasicParsing -uri "https://github.com/jrsoftware/issrc/releases/download/is-6_2_2/innosetup-6.2.2.exe" -OutFile innosetup-6.2.2.exe; \
     .\innosetup-6.2.2.exe /VERYSILENT /SP- /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /LOG=C:\iss.log /DIR=C:\innosetup;
 
 RUN 'mkdir C:/msys64/home/docker/ && cd C:/msys64/home/docker/'

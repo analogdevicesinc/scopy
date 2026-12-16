@@ -151,6 +151,18 @@ jobs:
             TARBALLS: ${{ matrix.tarballs }}
           run: |
             available=true
+            # oidc-auth-only makes the Cloudsmith action authenticate without installing the CLI.
+            # A failed install is a real error, so it fails the job instead of skipping it.
+            if [ -n "$TARBALLS" ] && ! command -v cloudsmith >/dev/null; then
+              if command -v pipx >/dev/null; then
+                pipx install cloudsmith-cli
+              else
+                python3 -m pip install --user cloudsmith-cli
+                echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+                export PATH="$HOME/.local/bin:$PATH"
+              fi
+              cloudsmith --version
+            fi
             for entry in $TARBALLS; do
               IFS=: read -r name version file <<< "$entry"
               mkdir -p "$(dirname "$file")"
