@@ -48,6 +48,7 @@ class MeasurementSelector;
 class MenuCombo;
 class MenuControlButton;
 class MenuLineEdit;
+class MenuSectionCollapseWidget;
 class MenuOnOffSwitch;
 class PlotAxisHandle;
 class CustomSwitch;
@@ -74,6 +75,7 @@ class FileSourceBlock;
 namespace scopy::adalm2000 {
 class HorizontalSettings;
 class M2kOscHistogramProcessor;
+class M2kLogicView;
 
 class M2kOscController : public M2kInstrumentController
 {
@@ -134,6 +136,12 @@ public:
 	void setXYSources(int x, int y);
 	int xySource(int axis) const;
 
+	void setMixed(bool on);
+	bool isMixed() const { return m_mixedOn; }
+	bool hasMixed() const { return m_hasMixed; }
+	M2kLogicView *logic() const { return m_logic; }
+	const M2kSource *source() const { return m_source; }
+
 	void autoset();
 	bool isAutosetting() const { return m_autosetStep >= 0; }
 
@@ -143,6 +151,7 @@ public:
 
 Q_SIGNALS:
 	void autosetFinished();
+	void mixedChanged(bool on);
 
 protected:
 	void setupBlocks(scopy::component::Context *ctx) override;
@@ -193,13 +202,19 @@ private:
 		QPointer<MenuCombo> condition;
 		QPointer<gui::MenuSpinbox> level;
 		QPointer<gui::MenuSpinbox> hysteresis;
-		QPointer<MenuCombo> digital;
+		QPointer<QAbstractButton> pins;
+		QPointer<QAbstractButton> external;
+		QPointer<QWidget> pinsSection;
+		QPointer<QWidget> externalSection;
+		QPointer<QLabel> note;
 		QPointer<MenuCombo> externalCondition;
 		QPointer<MenuCombo> logic;
 		QPointer<MenuCombo> out;
 	};
 
 	void setupCenter();
+	void setupMixed();
+	void applyMixedSettings();
 	void setupTopRail();
 	void setupMeasurements();
 	QWidget *buildGeneralPage();
@@ -234,6 +249,7 @@ private:
 	void applyHardware();
 	void applyXRange();
 	void applyXTransform(Trace *t);
+	double xOffset() const;
 	void applyTriggerUi();
 	void applyTriggerLimits();
 	void pushTrigger();
@@ -269,6 +285,11 @@ private:
 	bool m_hasExternal{false};
 	bool m_hasLogic{false};
 	bool m_hasExternalOut{false};
+	bool m_hasMixed{false};
+	QString m_logicKey;
+	M2kLogicView *m_logic{nullptr};
+	bool m_mixedOn{false};
+	QPointer<MenuControlButton> m_generalRow;
 	scopy::acq::ScaleOffsetProcessor *m_probe{nullptr};
 	scopy::acq::ScaleOffsetProcessor::ChannelConfig *m_probeCfg[CHANNELS]{};
 	double m_probeValue[CHANNELS]{1.0, 1.0};

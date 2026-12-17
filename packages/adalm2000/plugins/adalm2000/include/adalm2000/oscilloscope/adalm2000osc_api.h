@@ -55,7 +55,8 @@ class SCOPY_ADALM2000_EXPORT Adalm2000Osc_API : public ApiObject
 	Q_PROPERTY(bool trigger_auto READ triggerAuto WRITE setTriggerAuto)
 	Q_PROPERTY(bool trigger_analog READ triggerAnalog WRITE setTriggerAnalog)
 	Q_PROPERTY(int trigger_channel READ triggerChannel WRITE setTriggerChannel)
-	Q_PROPERTY(int trigger_digital READ triggerDigital WRITE setTriggerDigital)
+	Q_PROPERTY(bool trigger_pins READ triggerPins WRITE setTriggerPins)
+	Q_PROPERTY(bool trigger_external READ triggerExternal WRITE setTriggerExternal)
 	Q_PROPERTY(int trigger_logic READ triggerLogic WRITE setTriggerLogic)
 	Q_PROPERTY(int trigger_condition READ triggerCondition WRITE setTriggerCondition)
 	Q_PROPERTY(int trigger_external_condition READ triggerExternalCondition WRITE setTriggerExternalCondition)
@@ -66,10 +67,16 @@ class SCOPY_ADALM2000_EXPORT Adalm2000Osc_API : public ApiObject
 	Q_PROPERTY(QStringList measurements READ measurements WRITE setMeasurements)
 	Q_PROPERTY(QStringList measurement_stats READ measurementStats WRITE setMeasurementStats)
 	Q_PROPERTY(bool gated READ gated WRITE setGated)
+	Q_PROPERTY(bool all_y_axes READ allYAxes WRITE setAllYAxes)
 	Q_PROPERTY(bool xy_enabled READ xyEnabled WRITE setXYEnabled)
 	Q_PROPERTY(QList<int> xy_sources READ xySources WRITE setXYSources)
 	Q_PROPERTY(bool histogram_enabled READ histogramEnabled WRITE setHistogramEnabled)
 	Q_PROPERTY(bool fft_enabled READ fftEnabled WRITE setFftEnabled)
+	Q_PROPERTY(bool logic_enabled READ logicEnabled WRITE setLogicEnabled)
+	Q_PROPERTY(QList<bool> logic_pins READ logicPins WRITE setLogicPins)
+	Q_PROPERTY(QList<int> logic_conditions READ logicConditions WRITE setLogicConditions)
+	Q_PROPERTY(int logic_trigger_logic READ logicTriggerLogic WRITE setLogicTriggerLogic)
+	Q_PROPERTY(int logic_trace_height READ logicTraceHeight WRITE setLogicTraceHeight)
 
 public:
 	explicit Adalm2000Osc_API(M2kOscController *tool);
@@ -114,8 +121,10 @@ public:
 	void setTriggerAnalog(bool on);
 	int triggerChannel() const;
 	void setTriggerChannel(int ch);
-	int triggerDigital() const;
-	void setTriggerDigital(int source);
+	bool triggerPins() const;
+	void setTriggerPins(bool on);
+	bool triggerExternal() const;
+	void setTriggerExternal(bool on);
 	int triggerLogic() const;
 	void setTriggerLogic(int logic);
 	int triggerCondition() const;
@@ -134,6 +143,8 @@ public:
 	void setMeasurements(const QStringList &list);
 	QStringList measurementStats() const;
 	void setMeasurementStats(const QStringList &list);
+	bool allYAxes() const;
+	void setAllYAxes(bool on);
 	bool gated() const;
 	void setGated(bool on);
 	bool xyEnabled() const;
@@ -144,6 +155,16 @@ public:
 	void setXYSources(const QList<int> &traces);
 	bool fftEnabled() const;
 	void setFftEnabled(bool on);
+	bool logicEnabled() const;
+	void setLogicEnabled(bool on);
+	QList<bool> logicPins() const;
+	void setLogicPins(const QList<bool> &on);
+	QList<int> logicConditions() const;
+	void setLogicConditions(const QList<int> &index);
+	int logicTriggerLogic() const;
+	void setLogicTriggerLogic(int logic);
+	int logicTraceHeight() const;
+	void setLogicTraceHeight(int px);
 
 	Q_INVOKABLE void single();
 	Q_INVOKABLE void autoset();
@@ -152,6 +173,7 @@ public:
 	Q_INVOKABLE QList<double> time() const;
 	Q_INVOKABLE QList<double> histogram(int ch) const;
 	Q_INVOKABLE QList<double> fft(int ch) const;
+	Q_INVOKABLE QList<int> logicSamples(int pin) const;
 	Q_INVOKABLE QList<double> fftFrequencies(int ch) const;
 	Q_INVOKABLE bool exportData(const QString &path) const;
 	Q_INVOKABLE double measurement(int trace, const QString &id) const;

@@ -130,6 +130,8 @@ file(
 	OSC_HW_SRC
 	../src/m2kBackend/*.cpp
 	../src/oscilloscope/*.cpp
+	../src/logic/logicwidgets.cpp
+	../src/logic/m2klogicview.cpp
 	../src/m2kinstrumentcontroller.cpp
 	../src/m2ksource.cpp
 	../src/horizontalsettings.cpp
@@ -139,6 +141,8 @@ file(
 	OSC_HW_HDR
 	../include/${SCOPY_MODULE}/m2kBackend/*.h
 	../include/${SCOPY_MODULE}/oscilloscope/*.h
+	../include/${SCOPY_MODULE}/logic/logicwidgets.h
+	../include/${SCOPY_MODULE}/logic/m2klogicview.h
 	../include/${SCOPY_MODULE}/horizontalsettings.h
 )
 add_adalm2000_unit_test(oschw ${OSC_HW_SRC} ${OSC_HW_HDR})

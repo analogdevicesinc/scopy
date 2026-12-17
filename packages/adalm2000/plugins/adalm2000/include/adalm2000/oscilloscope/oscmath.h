@@ -32,13 +32,6 @@ inline constexpr double MIN_SAMPLE_RATE = 1e3;
 
 inline const QList<double> DEFAULT_HARDWARE_RATES{1e3, 1e4, 1e5, 1e6, 1e7, 1e8};
 
-enum Digital
-{
-	DigitalOff,
-	DigitalExternal,
-	DigitalLogic,
-};
-
 enum Logic
 {
 	LogicOr,
@@ -58,7 +51,8 @@ struct Trigger
 	int condition{0};
 	double level{0.0};
 	double hysteresis{0.05};
-	int digital{DigitalOff};
+	bool external{false};
+	bool pins{false};
 	int externalCondition{0};
 	int logic{LogicOr};
 	int outSelect{0};

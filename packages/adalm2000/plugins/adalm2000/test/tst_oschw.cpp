@@ -25,6 +25,7 @@
 #include "adalm2000osc_api.h"
 #include "m2kcontext.h"
 #include "m2kcontextfactory.h"
+#include "m2klogicview.h"
 #include "m2kosccontroller.h"
 #include "m2ksource.h"
 
@@ -47,6 +48,9 @@
 #include <pluginbase/preferences.h>
 #include <qcoro/qcorotask.h>
 #include <qwt_axis.h>
+
+#include <libm2k/digital/m2kdigital.hpp>
+#include <libm2k/m2k.hpp>
 
 #include <cmath>
 #include <numeric>
@@ -83,6 +87,62 @@ private:
 		}
 		const auto resp = QCoro::waitFor(attr->readCapability()->readAsync());
 		return resp ? QString::fromUtf8(resp.value()) : QString();
+	}
+
+	component::Device *digital() const
+	{
+		return m_ctx->findChild<component::Device *>(QStringLiteral("digital"), Qt::FindDirectChildrenOnly);
+	}
+
+	// Pin 0 is a 100 Hz square wave looped back into the logic analyzer, or released.
+	void drivePin0(bool on) const
+	{
+		libm2k::digital::M2kDigital *dig = m_ctx->m2k()->getDigital();
+		if(!on) {
+			dig->cancelBufferOut();
+			dig->setDirection(0, libm2k::digital::DIO_INPUT);
+			return;
+		}
+		dig->setDirection(0, libm2k::digital::DIO_OUTPUT);
+		dig->enableChannel(0, true);
+		dig->setOutputMode(0, libm2k::digital::DIO_PUSHPULL);
+		dig->setSampleRateOut(100000);
+		dig->setCyclic(true);
+		std::vector<unsigned short> pattern(2000, 0);
+		for(size_t i = 0; i < pattern.size(); ++i) {
+			pattern[i] = (i / 500) % 2;
+		}
+		dig->push(pattern);
+	}
+
+	// Mixed capture of 1000 samples at 100 kS/s whose trigger sits at sample 200.
+	void mixedPinSetup(M2kOscController &tool, const osc::Trigger &t) const
+	{
+		tool.init(m_ctx);
+		if(!tool.hasMixed()) {
+			QSKIP("the firmware cannot share the sample clock");
+		}
+		sweep::Sweep s = tool.sweep();
+		s.sampleRate = 1e5;
+		s.bufferSize = 1000;
+		s.plotWindow = 1000;
+		s.delay = -200;
+		tool.setSweep(s);
+		tool.setMixed(true);
+		tool.logic()->setCondition(0, 1);
+		tool.setTrigger(t);
+	}
+
+	static int firstEdge(M2kOscController &tool, bool rising)
+	{
+		const DataKey dio = DataKey::raw(QStringLiteral("osc"), M2kSource::channelId(M2kSource::Digital, 0));
+		const QVector<quint8> bits = tool.ui()->store()->windowAs<QVector<quint8>>(dio, 1000);
+		for(int i = 1; i < bits.size(); ++i) {
+			if(bits[i - 1] != bits[i] && bool(bits[i]) == rising) {
+				return i;
+			}
+		}
+		return -1;
 	}
 
 	static void capture(M2kOscController &tool)
@@ -244,15 +304,126 @@ private Q_SLOTS:
 		tool.init(m_ctx);
 		osc::Trigger t;
 		t.autoMode = true;
-		t.digital = osc::DigitalExternal;
+		t.external = true;
 		t.logic = osc::LogicAnd;
 		tool.setTrigger(t);
-		if(tool.trigger().digital != osc::DigitalExternal) {
+		if(!tool.trigger().external) {
 			QSKIP("no external trigger in");
 		}
 		capture(tool);
 		QCOMPARE(read(channel(0), "trigger_mode"), QStringLiteral("DIGITAL_AND_ANALOG"));
 		QCOMPARE(read(analogIn(), "trigger_source"), QStringLiteral("CHANNEL_1"));
+	}
+
+	void mixedCaptureSharesOneClock()
+	{
+		M2kOscController tool(nullptr, m_ctx, m_uri);
+		tool.init(m_ctx);
+		if(!tool.hasMixed()) {
+			QSKIP("the firmware cannot share the sample clock");
+		}
+		tool.setTrigger(freeRun());
+		sweep::Sweep s = tool.sweep();
+		s.bufferSize = 4000;
+		s.plotWindow = 4000;
+		s.delay = -1000;
+		tool.setSweep(s);
+		tool.setMixed(true);
+		QVERIFY(tool.isMixed());
+		for(int i = 0; i < 3; ++i) {
+			capture(tool);
+			QVERIFY(tool.source()->paired());
+			QCOMPARE(latest(tool, probeKey(0)).size(), 4000);
+			const DataKey dio =
+				DataKey::raw(QStringLiteral("osc"), M2kSource::channelId(M2kSource::Digital, 0));
+			QCOMPARE(tool.ui()->store()->windowAs<QVector<quint8>>(dio, 4000).size(), 4000);
+		}
+		QVERIFY(tool.isMixed());
+		tool.setMixed(false);
+		capture(tool);
+		QVERIFY(!tool.source()->paired());
+		QCOMPARE(latest(tool, probeKey(0)).size(), 4000);
+	}
+
+	void mixedPinsTriggerAlignsTheEdge()
+	{
+		M2kOscController tool(nullptr, m_ctx, m_uri);
+		osc::Trigger t;
+		t.analog = false;
+		t.pins = true;
+		t.autoMode = false;
+		drivePin0(true);
+		mixedPinSetup(tool, t);
+		capture(tool);
+		drivePin0(false);
+		QVERIFY(tool.trigger().pins);
+		QCOMPARE(read(analogIn(), "trigger_source"), QStringLiteral("SRC_DIGITAL_IN"));
+		QCOMPARE(read(digital(), "trigger_source"), QStringLiteral("SRC_NONE"));
+		QVERIFY(qAbs(firstEdge(tool, true) - 200) <= 2);
+		QCOMPARE(read(digital(), "sample_rate_in").toDouble(), 1e5);
+		QVERIFY2(qAbs(firstEdge(tool, false) - 700) <= 2, "the pins must run at the oscilloscope rate");
+	}
+
+	void mixedAnalogOrPinsFiresOnThePin()
+	{
+		M2kOscController tool(nullptr, m_ctx, m_uri);
+		osc::Trigger t;
+		t.pins = true;
+		t.autoMode = false;
+		t.level = 20.0;
+		drivePin0(true);
+		mixedPinSetup(tool, t);
+		capture(tool);
+		drivePin0(false);
+		QCOMPARE(read(analogIn(), "trigger_source"), QStringLiteral("CHANNEL_1_OR_SRC_LOGIC_ANALYZER"));
+		QVERIFY(qAbs(firstEdge(tool, true) - 200) <= 2);
+	}
+
+	void mixedLogicFollowsTheOscilloscope()
+	{
+		M2kOscController tool(nullptr, m_ctx, m_uri);
+		osc::Trigger t;
+		t.autoMode = false;
+		t.level = 20.0;
+		drivePin0(true);
+		mixedPinSetup(tool, t);
+		tool.single();
+		QTRY_VERIFY_WITH_TIMEOUT(tool.ui()->engine()->isRunning(), 5000);
+		QTest::qWait(3000);
+		QVERIFY2(tool.ui()->engine()->isRunning(), "the pin edges must not trigger the capture");
+		QCOMPARE(read(digital(), "trigger_source"), QStringLiteral("SRC_ANALOG_IN"));
+		tool.ui()->stop();
+		drivePin0(false);
+	}
+
+	void mixedAutoFreeRunsBothSides()
+	{
+		M2kOscController tool(nullptr, m_ctx, m_uri);
+		osc::Trigger t;
+		t.analog = false;
+		t.pins = true;
+		t.autoMode = true;
+		drivePin0(false);
+		mixedPinSetup(tool, t);
+		tool.logic()->setCondition(0, 2);
+		for(int i = 0; i < 2; ++i) {
+			capture(tool);
+			QVERIFY(tool.source()->lastTimedOut(M2kSource::Analog));
+			QCOMPARE(latest(tool, probeKey(0)).size(), 1000);
+		}
+	}
+
+	void pinsAreDroppedWhenMixedIsOff()
+	{
+		M2kOscController tool(nullptr, m_ctx, m_uri);
+		osc::Trigger t;
+		t.analog = false;
+		t.pins = true;
+		mixedPinSetup(tool, t);
+		QVERIFY(tool.trigger().pins);
+		tool.setMixed(false);
+		QVERIFY(!tool.trigger().pins);
+		QVERIFY(tool.trigger().analog);
 	}
 
 	void fractionalProbe()

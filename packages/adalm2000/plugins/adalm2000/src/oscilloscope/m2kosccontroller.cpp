@@ -21,10 +21,12 @@
 #include "m2kosccontroller.h"
 
 #include "horizontalsettings.h"
+#include "logicwidgets.h"
 #include "m2kattributeio.h"
 #include "m2kcomponentbuilder.h"
 #include "m2kcontext.h"
 #include "m2koschistogramprocessor.h"
+#include "m2klogicview.h"
 #include "m2ktriggermath.h"
 
 #include <core/acq_engine/acquisitionengine.h>
@@ -63,6 +65,7 @@
 #include <gui/widgets/measurementlabel.h>
 #include <gui/widgets/flowlayout.h>
 #include <gui/widgets/measurementselector.h>
+#include <gui/widgets/infoiconwidget.h>
 #include <gui/widgets/menucollapsesection.h>
 #include <gui/widgets/menucombo.h>
 #include <gui/widgets/menucontrolbutton.h>
@@ -73,6 +76,8 @@
 #include <gui/widgets/toolbuttons.h>
 #include <pluginbase/preferences.h>
 #include <pluginbase/statusbarmanager.h>
+
+#include <libm2k/m2k.hpp>
 
 #include <QDesktopServices>
 #include <QFile>
@@ -102,6 +107,8 @@ using scopy::acq::Measure;
 namespace {
 const QString kGeneralGroup = QStringLiteral("General");
 const QString kChannelsGroup = QStringLiteral("Channels");
+const QString kLogicGroup = QStringLiteral("Logic");
+constexpr int kMixedPins = 8;
 const QString kReferencesGroup = QStringLiteral("References");
 constexpr int kMeasureListPx = 220;
 
@@ -123,11 +130,14 @@ constexpr int kModeDigitalOrAnalog = 3;
 constexpr int kSourceCh1 = 0;
 constexpr int kSourceDigital = 5;
 constexpr int kSourceChOrDigital = 6;
+constexpr int kLogicSourceAnalogIn = 1;
+constexpr int kLogicSourceNone = 2;
 constexpr double kDivsY = 10.0;
 constexpr double kLowRangeSpan = 5.0;
 constexpr double kHighRangeSpan = 50.0;
 constexpr double kFftMinDb = -160.0;
 constexpr int kMeasureMaxPx = 180;
+const QString kYLabelTemplate = QStringLiteral("-888.888 mV   ");
 const QString kMeasureTemplate = QStringLiteral("Cycle Mean :  -888.888 mV  ");
 const QString kStatsTemplate = QStringLiteral("CH1 REF 8 Cycle Area  ");
 constexpr double kFftMaxDb = 20.0;
@@ -154,6 +164,21 @@ gui::MenuSpinbox *spin(const QString &name, double value, const QString &unit, d
 	s->setIncrementMode(mode);
 	s->setCircleSpaceReserved(true);
 	return s;
+}
+
+// A small info icon next to the section title; its text shows on hover.
+void addSectionInfo(MenuSectionCollapseWidget *section, const QString &text)
+{
+	QAbstractButton *header = section->collapseSection()->header();
+	auto *lay = qobject_cast<QBoxLayout *>(header->layout());
+	auto *info = new InfoIconWidget(text, header);
+	const int size = Style::getDimension(json::global::unit_2);
+	if(auto *icon = info->findChild<QLabel *>()) {
+		icon->setPixmap(QIcon(QStringLiteral(":/gui/icons/info.svg")).pixmap(size, size));
+	}
+	lay->insertWidget(1, info);
+	lay->insertSpacing(1, Style::getDimension(json::global::unit_1));
+	lay->insertSpacing(3, Style::getDimension(json::global::unit_1));
 }
 
 QWidget *labeledRow(const QString &name, QWidget *control, QWidget *parent)
@@ -229,6 +254,7 @@ protected:
 
 M2kOscController::M2kOscController(ToolMenuEntry *tme, M2kContext *ctx, const QString &uri, QObject *parent)
 	: M2kInstrumentController(tme, ctx, QStringLiteral("adalm2000-adc:") + uri, tr("Oscilloscope"), parent)
+	, m_logicKey(QStringLiteral("adalm2000-digital-in:") + uri)
 {
 	m_limits.rates = sweep::series125(osc::MIN_SAMPLE_RATE, osc::MAX_SAMPLE_RATE);
 	m_limits.minSamples = kMinSamples;
@@ -246,6 +272,7 @@ M2kOscController::M2kOscController(ToolMenuEntry *tme, M2kContext *ctx, const QS
 M2kOscController::~M2kOscController()
 {
 	AcqInstrumentController::stop();
+	delete m_logic;
 	// Deleting a curve reselects a channel, which must not reach the traces being freed.
 	disconnect(m_plot->plot(), nullptr, this, nullptr);
 	for(Trace *t : std::as_const(m_traces)) {
@@ -261,9 +288,10 @@ void M2kOscController::setupBlocks(scopy::component::Context *ctx)
 {
 	Q_UNUSED(ctx)
 	InstrumentTemplate *it = m_ui->shell();
-	for(const QString &group : {kGeneralGroup, kChannelsGroup, kReferencesGroup}) {
-		it->addChannelGroup(group);
-	}
+	it->addChannelGroup(kGeneralGroup);
+	it->addChannelGroup(kChannelsGroup, true);
+	it->addChannelGroup(kLogicGroup, true);
+	it->addChannelGroup(kReferencesGroup);
 
 	m_source = new M2kSource(m_ctx, QStringLiteral("osc"), m_ui->engine());
 	m_ui->engine()->addSource(m_source);
@@ -333,9 +361,8 @@ void M2kOscController::setupPlots()
 	setupTopRail();
 	InstrumentTemplate *it = m_ui->shell();
 	MenuSectionCollapseWidget *group = it->addChannelGroup(kGeneralGroup);
-	MenuControlButton *general =
-		it->addChannelRow(group, tr("General settings"), QColor(), QStringLiteral("general"));
-	general->checkBox()->setVisible(false);
+	m_generalRow = it->addChannelRow(group, tr("General settings"), QColor(), QStringLiteral("general"));
+	m_generalRow->checkBox()->setVisible(false);
 	it->addMenuPage(QStringLiteral("general"), buildGeneralPage());
 	MenuControlButton *trig = it->addChannelRow(group, tr("Trigger"), QColor(), QStringLiteral("trigger"));
 	m_trigUi.enable = trig->checkBox();
@@ -347,6 +374,7 @@ void M2kOscController::setupPlots()
 	setTriggerStatus(tr("Stop"));
 	it->addMenuPage(QStringLiteral("trigger"), buildTriggerPage());
 	addHoverButton(tr("Cursors"), buildCursorsPage());
+	setupMixed();
 
 	MenuSectionCollapseWidget *refs = it->addChannelGroup(kReferencesGroup);
 	it->addChannelRow(refs, tr("Import file"), QColor(), QStringLiteral("import"))->checkBox()->setVisible(false);
@@ -379,7 +407,76 @@ void M2kOscController::setupPlots()
 	applyHardware();
 	applyTriggerUi();
 	setDelay(m_sweep.delay);
-	general->click();
+	m_generalRow->click();
+}
+
+void M2kOscController::setupMixed()
+{
+	InstrumentTemplate *it = m_ui->shell();
+	m_logic->setActive(false);
+	m_logic->setDepth(m_sweep.plotWindow);
+	for(int pin = kMixedPins; pin < M2kLogicView::PINS; ++pin) {
+		m_logic->setPinEnabled(pin, false);
+	}
+	try {
+		m_hasMixed = m_ctx && m_ctx->m2k() && m_ctx->m2k()->hasMixedSignal();
+	} catch(const std::exception &) {
+		m_hasMixed = false;
+	}
+
+	MenuSectionCollapseWidget *logicGroup = it->addChannelGroup(kLogicGroup);
+	m_logic->setupPins(kLogicGroup);
+	createDecoders();
+	m_logic->setupDecoders(decoders(), kLogicGroup, m_sweep.plotWindow);
+	logicGroup->setVisible(false);
+
+	auto *mixedBtn = new QPushButton(tr("Mixed signal"), it);
+	mixedBtn->setCheckable(true);
+	mixedBtn->setEnabled(m_hasMixed);
+	if(!m_hasMixed) {
+		mixedBtn->setToolTip(tr("The firmware cannot share the sample clock; it needs 0.26 or newer."));
+	}
+	Style::setStyle(mixedBtn, style::properties::button::blueGrayButton);
+	it->addEngineControl(mixedBtn);
+	connect(mixedBtn, &QAbstractButton::clicked, this, &M2kOscController::setMixed);
+	connect(this, &M2kOscController::mixedChanged, mixedBtn, &QAbstractButton::setChecked);
+	connect(this, &M2kOscController::mixedChanged, this,
+		[this](bool on) { m_ui->shell()->addChannelGroup(kLogicGroup)->setVisible(on); });
+	connect(this, &M2kOscController::mixedChanged, this, [this](bool on) {
+		if(!on && m_logic->rowSelected()) {
+			m_generalRow->click();
+		}
+	});
+}
+
+void M2kOscController::setMixed(bool on)
+{
+	if(on == m_mixedOn || (on && !m_hasMixed)) {
+		return;
+	}
+	restartIfRunning([this, on]() {
+		m_mixedOn = on;
+		setExtraResources(on ? QStringList{m_logicKey} : QStringList{});
+		m_logic->setActive(on);
+		if(on) {
+			applyMixedSettings();
+		} else if(m_trigger.pins && !m_trigger.analog) {
+			m_trigUi.analog->setChecked(true);
+		}
+		applyTriggerUi();
+		m_dirty = true;
+	});
+	Q_EMIT mixedChanged(on);
+}
+
+void M2kOscController::applyMixedSettings()
+{
+	component::Device *dev = m_source->device(M2kSource::Digital);
+	m_source->set(dev, "trigger_delay", QString::number(isStreaming() ? 0 : m_sweep.delay), M2kSource::Restart);
+	m_source->set(dev, "trigger_streaming_flag", isStreaming() ? QStringLiteral("1") : QStringLiteral("0"),
+		      M2kSource::Reopen);
+	m_logic->setTriggerLogic(m_logic->triggerLogic());
+	applyRate(m_sweep.sampleRate);
 }
 
 void M2kOscController::setupCenter()
@@ -407,6 +504,7 @@ void M2kOscController::setupCenter()
 		addDock(tr("FFT"), 3, time, DockableAreaInterface::Direction_BOTTOM);
 	std::tie(m_views[ViewHistogram].plot, m_views[ViewHistogram].dock) =
 		addDock(tr("Histogram"), 2, m_views[ViewXY].dock, DockableAreaInterface::Direction_BOTTOM);
+	m_logic = new M2kLogicView(m_source, m_ui, tr("Logic"), this, m_plot);
 	for(ViewState &v : m_views) {
 		v.dock->setActivated(false);
 	}
@@ -923,9 +1021,15 @@ QWidget *M2kOscController::buildTriggerPage()
 	m_trigUi.mode->setChecked(m_trigger.autoMode);
 	m_trigUi.mode->setToolTip(tr("Auto draws an untriggered buffer when no trigger comes"));
 	section->add(labeledRow(tr("Mode"), m_trigUi.mode, section));
+	addSectionInfo(section,
+		       tr("Starts a capture when an enabled source fires. Normal waits for a trigger; Auto "
+			  "draws an untriggered buffer when none comes."));
 
 	MenuSectionCollapseWidget *analog =
 		m_ui->shell()->createMenuSection(tr("ANALOG"), SO_DEV, nullptr, MenuCollapseSection::MHCW_ONOFF);
+	addSectionInfo(analog,
+		       tr("Fires when the selected channel meets the condition at the level. Hysteresis "
+			  "ignores noise around the level."));
 	m_trigUi.analog = analog->collapseSection()->header();
 	m_trigUi.analog->setChecked(m_trigger.analog);
 	m_trigUi.channel = new CustomSwitch(channelName(0), channelName(1), analog);
@@ -941,48 +1045,70 @@ QWidget *M2kOscController::buildTriggerPage()
 	analog->add(m_trigUi.level);
 	analog->add(m_trigUi.hysteresis);
 
-	MenuSectionCollapseWidget *digital = m_ui->shell()->createMenuSection(tr("DIGITAL"), SO_DEV);
-	m_trigUi.digital = new MenuCombo(tr("Source"), digital);
-	m_trigUi.digital->combo()->addItem(tr("None"), osc::DigitalOff);
-	if(m_hasExternal) {
-		m_trigUi.digital->combo()->addItem(tr("Trigger in"), osc::DigitalExternal);
-	}
-	if(m_hasLogic) {
-		m_trigUi.digital->combo()->addItem(tr("Logic Analyzer"), osc::DigitalLogic);
-	}
-	m_trigUi.externalCondition = conditionCombo(5, digital);
-	m_trigUi.logic = new MenuCombo(tr("Trigger logic"), digital);
-	m_trigUi.logic->combo()->addItems({tr("Digital OR Analog"), tr("Digital AND Analog"), tr("Digital XOR Analog"),
-					   tr("!Digital OR Analog"), tr("!Digital AND Analog"),
-					   tr("!Digital XOR Analog")});
-	digital->add(m_trigUi.digital);
-	digital->add(m_trigUi.externalCondition);
-	digital->add(m_trigUi.logic);
+	MenuSectionCollapseWidget *pins =
+		m_ui->shell()->createMenuSection(tr("LOGIC PINS"), SO_DEV, nullptr, MenuCollapseSection::MHCW_ONOFF);
+	m_trigUi.pinsSection = pins;
+	addSectionInfo(pins,
+		       tr("Fires on the conditions set on the DIO pins, combined with OR or AND. Pins without a "
+			  "condition are ignored; with none set it fires immediately. Mixed signal only."));
+	m_trigUi.pins = pins->collapseSection()->header();
+	m_trigUi.pins->setChecked(m_trigger.pins);
+	m_logic->addTriggerControls(pins);
+
+	MenuSectionCollapseWidget *external =
+		m_ui->shell()->createMenuSection(tr("EXTERNAL IN"), SO_DEV, nullptr, MenuCollapseSection::MHCW_ONOFF);
+	m_trigUi.externalSection = external;
+	addSectionInfo(external,
+		       tr("Fires on the Trigger In (TI) pin of the digital connector, a separate input from "
+			  "the DIO pins. With Analog it is combined with the analog condition. It cannot be "
+			  "combined with the logic pins."));
+	m_trigUi.external = external->collapseSection()->header();
+	m_trigUi.external->setChecked(m_trigger.external);
+	m_trigUi.externalCondition = conditionCombo(5, external);
+	external->add(m_trigUi.externalCondition);
+
+	m_trigUi.logic = new MenuCombo(tr("Combine"), section);
+	m_trigUi.logic->combo()->addItems({tr("Analog OR Trigger in"), tr("Analog AND Trigger in"),
+					   tr("Analog XOR Trigger in"), tr("Analog OR !Trigger in"),
+					   tr("Analog AND !Trigger in"), tr("Analog XOR !Trigger in")});
+	section->add(m_trigUi.logic);
+	m_trigUi.note = new QLabel(section);
+	m_trigUi.note->setWordWrap(true);
+	Style::setStyle(m_trigUi.note, style::properties::label::subtle);
+	section->add(m_trigUi.note);
+
+	QList<QWidget *> sections{section, analog, pins, external};
 	if(m_hasExternalOut) {
-		m_trigUi.out = new MenuCombo(tr("Trigger out"), digital);
+		MenuSectionCollapseWidget *output = m_ui->shell()->createMenuSection(tr("OUTPUT"), SO_DEV);
+		addSectionInfo(output,
+			       tr("Chooses which trigger event the Trigger Out (TO) pin sends, to start another "
+				  "instrument or board."));
+		m_trigUi.out = new MenuCombo(tr("Trigger out"), output);
 		m_trigUi.out->combo()->addItem(tr("None"), 0);
-		m_trigUi.out->combo()->addItem(tr("Trigger in"), 2);
+		m_trigUi.out->combo()->addItem(tr("Forward Trigger in"), 2);
 		m_trigUi.out->combo()->addItem(tr("Oscilloscope"), 3);
 		m_trigUi.out->combo()->addItem(tr("Logic Analyzer"), 4);
-		digital->add(m_trigUi.out);
+		output->add(m_trigUi.out);
 		connect(m_trigUi.out->combo(), &QComboBox::currentIndexChanged, this,
 			&M2kOscController::applyTriggerUi);
+		sections.append(output);
 	}
-	digital->setVisible(m_trigUi.digital->combo()->count() > 1 || m_trigUi.out);
+	external->setVisible(m_hasExternal);
+	pins->setVisible(false);
 
 	connect(m_trigUi.enable, &QAbstractButton::toggled, this, &M2kOscController::applyTriggerUi);
-	for(QAbstractButton *b : {m_trigUi.analog.data(), static_cast<QAbstractButton *>(m_trigUi.mode.data()),
+	for(QAbstractButton *b : {m_trigUi.analog.data(), m_trigUi.pins.data(), m_trigUi.external.data(),
+				  static_cast<QAbstractButton *>(m_trigUi.mode.data()),
 				  static_cast<QAbstractButton *>(m_trigUi.channel.data())}) {
 		connect(b, &QAbstractButton::toggled, this, &M2kOscController::applyTriggerUi);
 	}
-	for(MenuCombo *c : {m_trigUi.condition.data(), m_trigUi.digital.data(), m_trigUi.externalCondition.data(),
-			    m_trigUi.logic.data()}) {
+	for(MenuCombo *c : {m_trigUi.condition.data(), m_trigUi.externalCondition.data(), m_trigUi.logic.data()}) {
 		connect(c->combo(), &QComboBox::currentIndexChanged, this, &M2kOscController::applyTriggerUi);
 	}
 	for(gui::MenuSpinbox *s : {m_trigUi.level.data(), m_trigUi.hysteresis.data()}) {
 		connect(s, &gui::MenuSpinbox::valueChanged, this, &M2kOscController::applyTriggerUi);
 	}
-	return page({section, analog, digital});
+	return page(sections);
 }
 
 QWidget *M2kOscController::buildCursorsPage()
@@ -1014,10 +1140,15 @@ void M2kOscController::applyAxes()
 	PlotChannel *selected = m_plot->plot()->selectedChannel();
 	const bool labels = m_plot->showLabels();
 	const bool all = m_allYAxes && m_allYAxes->onOffswitch()->isChecked();
+	// Inside labels all hug the same canvas edge, so each shown axis is moved one label width over.
+	const int labelWidth = QFontMetrics(m_plot->plot()->font()).horizontalAdvance(kYLabelTemplate);
+	int shown = 0;
 	for(int i = 0; i < m_traces.size(); ++i) {
 		const Trace *t = m_traces[i];
 		PlotChannel *pc = t->curve->plotChannel();
-		pc->yAxis()->setVisible(labels && (all ? t->enabled : pc == selected));
+		const bool visible = labels && (all ? t->enabled : pc == selected);
+		pc->yAxis()->setLabelsOffset(visible ? shown++ * labelWidth : 0);
+		pc->yAxis()->setVisible(visible);
 		if(pc == selected && t->kind == Kind::Channel && i < m_views[ViewHistogram].curves.size()) {
 			m_views[ViewHistogram].plot->plot()->selectChannel(
 				m_views[ViewHistogram].curves[i]->plotChannel());
@@ -1195,6 +1326,7 @@ void M2kOscController::onStarted()
 		t->curve->refreshSampleRate();
 		t->curve->reset();
 	}
+	m_logic->onStarted();
 	m_frameTimer->start();
 	setTriggerStatus(tr("Waiting"));
 	refreshPlotInfo();
@@ -1217,6 +1349,10 @@ void M2kOscController::onCycleComplete()
 	for(Trace *t : std::as_const(m_traces)) {
 		applyXTransform(t);
 		t->curve->pull(m_sweep.plotWindow);
+	}
+	if(m_mixedOn) {
+		m_logic->setTiming(m_sweep.sampleRate, m_sweep.plotWindow, xOffset());
+		m_logic->pull();
 	}
 	if(m_views[ViewHistogram].on) {
 		scaleHistogram();
@@ -1257,6 +1393,7 @@ void M2kOscController::onStopped()
 	for(Trace *t : std::as_const(m_traces)) {
 		t->curve->onStopped();
 	}
+	m_logic->onStopped();
 	m_trigWaitTimer->stop();
 	setTriggerStatus(tr("Stop"));
 	refreshPlotInfo();
@@ -1296,6 +1433,10 @@ void M2kOscController::setSweep(sweep::Sweep s)
 		for(Trace *t : std::as_const(m_traces)) {
 			t->curve->reclaimDepth(s.plotWindow);
 		}
+		m_logic->setDepth(s.plotWindow);
+		if(m_mixedOn) {
+			applyMixedSettings();
+		}
 		m_views[ViewXY].curves[0]->reclaimDepth(s.bufferSize);
 		for(scopy::adc::AcqCurveChannel *c : std::as_const(m_views[ViewFFT].curves)) {
 			c->reclaimDepth(s.bufferSize / 2 + 1);
@@ -1311,6 +1452,10 @@ void M2kOscController::setDelay(int samples)
 	m_horizontal->setSweep(m_sweep);
 	m_source->set(analogIn(), "trigger_delay", QString::number(isStreaming() ? 0 : m_sweep.delay),
 		      M2kSource::Restart);
+	if(m_mixedOn) {
+		m_source->set(m_source->device(M2kSource::Digital), "trigger_delay",
+			      QString::number(isStreaming() ? 0 : m_sweep.delay), M2kSource::Restart);
+	}
 	applyXRange();
 }
 
@@ -1329,11 +1474,9 @@ void M2kOscController::applyXRange()
 
 // Like the logic analyzer, a trace plots by window slot: a triggered buffer starts at its
 // delay, a streamed window at 0, and the data moves under a fixed axis so a zoom holds.
-void M2kOscController::applyXTransform(Trace *t)
-{
-	const double sr = m_sweep.sampleRate;
-	t->curve->setXTransform(isStreaming() ? 0.0 : m_shownDelay / sr, 1.0 / sr);
-}
+void M2kOscController::applyXTransform(Trace *t) { t->curve->setXTransform(xOffset(), 1.0 / m_sweep.sampleRate); }
+
+double M2kOscController::xOffset() const { return isStreaming() ? 0.0 : m_shownDelay / m_sweep.sampleRate; }
 
 void M2kOscController::applyVertical(Trace *t)
 {
@@ -1441,14 +1584,15 @@ void M2kOscController::setTrigger(const osc::Trigger &t)
 		}
 	};
 	const QSignalBlocker b0(m_trigUi.enable), b1(m_trigUi.mode), b3(m_trigUi.channel),
-		b4(m_trigUi.condition->combo()), b5(m_trigUi.digital->combo()), b6(m_trigUi.externalCondition->combo()),
-		b7(m_trigUi.logic->combo());
+		b4(m_trigUi.condition->combo()), b5(m_trigUi.pins), b6(m_trigUi.externalCondition->combo()),
+		b7(m_trigUi.logic->combo()), b9(m_trigUi.external);
 	m_trigUi.enable->setChecked(t.enabled);
 	m_trigUi.mode->setChecked(t.autoMode);
 	m_trigUi.channel->setChecked(t.channel == 0);
 	m_trigUi.condition->combo()->setCurrentIndex(t.condition);
 	m_trigUi.externalCondition->combo()->setCurrentIndex(t.externalCondition);
-	select(m_trigUi.digital, t.digital);
+	m_trigUi.pins->setChecked(t.pins);
+	m_trigUi.external->setChecked(t.external);
 	m_trigUi.logic->combo()->setCurrentIndex(t.logic);
 	m_trigUi.level->setValueSilent(t.level);
 	m_trigUi.hysteresis->setValueSilent(t.hysteresis);
@@ -1473,14 +1617,36 @@ void M2kOscController::applyTriggerUi()
 	t.condition = m_trigUi.condition->combo()->currentIndex();
 	t.level = m_trigUi.level->value();
 	t.hysteresis = m_trigUi.hysteresis->value();
-	t.digital = m_trigUi.digital->combo()->currentData().toInt();
+	t.pins = m_mixedOn && m_hasLogic && m_trigUi.pins->isChecked();
+	t.external = m_hasExternal && m_trigUi.external->isChecked() && !t.pins;
 	t.externalCondition = m_trigUi.externalCondition->combo()->currentIndex();
 	t.logic = m_trigUi.logic->combo()->currentIndex();
 	t.outSelect = m_trigUi.out ? m_trigUi.out->combo()->currentData().toInt() : 0;
 	m_trigger = t;
 
-	m_trigUi.externalCondition->setVisible(t.digital == osc::DigitalExternal);
-	m_trigUi.logic->setVisible(t.analog && t.digital == osc::DigitalExternal);
+	{
+		const QSignalBlocker pinsBlock(m_trigUi.pins), externalBlock(m_trigUi.external);
+		m_trigUi.pins->setChecked(t.pins);
+		m_trigUi.external->setChecked(t.external);
+	}
+	const bool pinsAvailable = m_mixedOn && m_hasLogic;
+	m_trigUi.pinsSection->setVisible(pinsAvailable);
+	m_trigUi.pins->setEnabled(!t.external);
+	m_trigUi.pins->setToolTip(t.external ? tr("The logic pins cannot be combined with the external input")
+					     : QString());
+	m_trigUi.external->setEnabled(!t.pins);
+	m_trigUi.external->setToolTip(t.pins ? tr("The external input cannot be combined with the logic pins")
+					     : QString());
+	m_trigUi.logic->setVisible(t.analog && t.external);
+	m_logic->setArmed(t.enabled && t.pins);
+	QString note;
+	if(!t.analog && !t.pins && !t.external) {
+		note = tr("No source selected: the oscilloscope free-runs.");
+	} else if(t.analog && t.pins) {
+		note = tr("The trigger fires on the analog condition OR on the logic pins.");
+	}
+	m_trigUi.note->setText(note);
+	m_trigUi.note->setVisible(!note.isEmpty());
 	applyTriggerLimits();
 	pushTrigger();
 	placeLevelHandle();
@@ -1511,15 +1677,15 @@ void M2kOscController::pushTrigger()
 		if(t.analog) {
 			source = kSourceCh1 + t.channel;
 			mode[t.channel] = kModeAnalog;
-			if(t.digital == osc::DigitalExternal) {
-				mode[t.channel] = kModeDigitalOrAnalog + t.logic;
-			} else if(t.digital == osc::DigitalLogic) {
+			if(t.pins) {
 				source = kSourceChOrDigital + t.channel;
 			}
-		} else if(t.digital == osc::DigitalExternal) {
-			mode[0] = kModeExternal;
-		} else if(t.digital == osc::DigitalLogic) {
+		} else if(t.pins) {
 			source = kSourceDigital;
+		}
+		if(t.external) {
+			const int ch = t.analog ? t.channel : 0;
+			mode[ch] = t.analog ? kModeDigitalOrAnalog + t.logic : kModeExternal;
 		}
 	}
 	const double p = probe(t.channel);
@@ -1530,6 +1696,17 @@ void M2kOscController::pushTrigger()
 	m_source->set(dev, "trigger_source", trigger::toName(trigger::ANALOG_SOURCE_OPTIONS, source),
 		      M2kSource::Restart);
 	QList<M2kSource::Setting> untriggered{{dev, "trigger_source", ch1}};
+	if(m_mixedOn && m_hasLogic) {
+		component::Device *logic = m_source->device(M2kSource::Digital);
+		const bool own = t.enabled && t.pins;
+		const auto sourceOf = [](int s) { return trigger::toName(trigger::DIGITAL_SOURCE_OPTIONS, s); };
+		m_source->set(logic, "trigger_source", sourceOf(own ? kLogicSourceNone : kLogicSourceAnalogIn),
+			      M2kSource::Restart);
+		m_source->set(logic, "trigger_external_condition",
+			      trigger::toName(trigger::DIGITAL_CONDITION_OPTIONS, trigger::DIGITAL_CONDITION_NONE),
+			      M2kSource::Restart);
+		untriggered.append({logic, "trigger_source", sourceOf(kLogicSourceAnalogIn)});
+	}
 	for(int ch = 0; ch < CHANNELS; ++ch) {
 		component::Channel *in = input(ch);
 		m_source->set(in, "trigger_mode", trigger::toName(trigger::MODE_OPTIONS, mode[ch]), M2kSource::Restart);
@@ -1554,6 +1731,10 @@ void M2kOscController::applyRate(double hz)
 	const osc::HwRate hw = osc::hwRate(hz, m_hwRates);
 	m_source->set(analogIn(), "sample_rate", number(hw.rate), M2kSource::Reopen);
 	m_source->set(analogIn(), "oversampling_ratio", QString::number(hw.oversampling), M2kSource::Reopen);
+	if(m_mixedOn) {
+		m_source->set(m_source->device(M2kSource::Digital), "sample_rate_in", logicui::rateValue(hz),
+			      M2kSource::Reopen);
+	}
 }
 
 void M2kOscController::applyStreaming()

@@ -23,6 +23,7 @@
 #include "horizontalsettings.h"
 #include "m2koschistogramprocessor.h"
 #include "m2kosccontroller.h"
+#include "m2klogicview.h"
 
 #include <core/acq_engine/acquisitionengine.h>
 #include <core/acq_engine/datastore.h>
@@ -275,7 +276,8 @@ TRIGGER_FIELD(bool, triggerEnabled, setTriggerEnabled, enabled)
 TRIGGER_FIELD(bool, triggerAuto, setTriggerAuto, autoMode)
 TRIGGER_FIELD(bool, triggerAnalog, setTriggerAnalog, analog)
 TRIGGER_FIELD(int, triggerChannel, setTriggerChannel, channel)
-TRIGGER_FIELD(int, triggerDigital, setTriggerDigital, digital)
+TRIGGER_FIELD(bool, triggerPins, setTriggerPins, pins)
+TRIGGER_FIELD(bool, triggerExternal, setTriggerExternal, external)
 TRIGGER_FIELD(int, triggerLogic, setTriggerLogic, logic)
 TRIGGER_FIELD(int, triggerCondition, setTriggerCondition, condition)
 TRIGGER_FIELD(int, triggerExternalCondition, setTriggerExternalCondition, externalCondition)
@@ -310,6 +312,10 @@ void Adalm2000Osc_API::setMeasurementStats(const QStringList &list)
 	setShown(m_tool, &Controller::setStatsShown, list);
 }
 
+bool Adalm2000Osc_API::allYAxes() const { return m_tool->m_allYAxes->onOffswitch()->isChecked(); }
+
+void Adalm2000Osc_API::setAllYAxes(bool on) { m_tool->m_allYAxes->onOffswitch()->setChecked(on); }
+
 bool Adalm2000Osc_API::gated() const { return m_tool->isGated(); }
 
 void Adalm2000Osc_API::setGated(bool on) { m_tool->setGated(on); }
@@ -334,6 +340,66 @@ void Adalm2000Osc_API::setHistogramEnabled(bool on) { m_tool->setViewEnabled(Con
 bool Adalm2000Osc_API::fftEnabled() const { return m_tool->isViewEnabled(Controller::ViewFFT); }
 
 void Adalm2000Osc_API::setFftEnabled(bool on) { m_tool->setViewEnabled(Controller::ViewFFT, on); }
+
+bool Adalm2000Osc_API::logicEnabled() const { return m_tool->isMixed(); }
+
+void Adalm2000Osc_API::setLogicEnabled(bool on) { m_tool->setMixed(on); }
+
+QList<bool> Adalm2000Osc_API::logicPins() const
+{
+	QList<bool> on;
+	for(int pin = 0; pin < M2kLogicView::PINS; ++pin) {
+		on.append(m_tool->logic()->isPinEnabled(pin));
+	}
+	return on;
+}
+
+void Adalm2000Osc_API::setLogicPins(const QList<bool> &on)
+{
+	for(int pin = 0; pin < on.size(); ++pin) {
+		m_tool->logic()->setPinEnabled(pin, on[pin]);
+	}
+}
+
+QList<int> Adalm2000Osc_API::logicConditions() const
+{
+	QList<int> index;
+	for(int pin = 0; pin < M2kLogicView::PINS; ++pin) {
+		index.append(m_tool->logic()->condition(pin));
+	}
+	return index;
+}
+
+void Adalm2000Osc_API::setLogicConditions(const QList<int> &index)
+{
+	for(int pin = 0; pin < index.size(); ++pin) {
+		m_tool->logic()->setCondition(pin, index[pin]);
+	}
+}
+
+int Adalm2000Osc_API::logicTriggerLogic() const { return m_tool->logic()->triggerLogic(); }
+
+void Adalm2000Osc_API::setLogicTriggerLogic(int logic) { m_tool->logic()->setTriggerLogic(logic); }
+
+int Adalm2000Osc_API::logicTraceHeight() const { return m_tool->logic()->traceHeight(0); }
+
+void Adalm2000Osc_API::setLogicTraceHeight(int px)
+{
+	for(int pin = 0; pin < M2kLogicView::PINS; ++pin) {
+		m_tool->logic()->setTraceHeight(pin, px);
+	}
+}
+
+QList<int> Adalm2000Osc_API::logicSamples(int pin) const
+{
+	if(pin < 0 || pin >= M2kLogicView::PINS) {
+		return {};
+	}
+	const auto bits = m_tool->ui()->store()->windowAs<QVector<quint8>>(
+		scopy::acq::DataKey::raw(QStringLiteral("osc"), M2kSource::channelId(M2kSource::Digital, pin)),
+		m_tool->sweep().plotWindow);
+	return QList<int>(bits.begin(), bits.end());
+}
 
 QList<double> Adalm2000Osc_API::fft(int ch) const
 {
