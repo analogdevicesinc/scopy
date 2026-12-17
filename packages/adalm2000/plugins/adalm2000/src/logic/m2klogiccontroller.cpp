@@ -21,6 +21,8 @@
 
 #include "m2klogiccontroller.h"
 
+#include "logicwidgets.h"
+#include "m2klogicview.h"
 #include "m2kattributeio.h"
 #include "m2ksource.h"
 #include "m2ktriggermath.h"
@@ -90,6 +92,7 @@
 
 using namespace scopy;
 using namespace scopy::adalm2000;
+using logicui::conditionCombo;
 using scopy::acq::DataKey;
 
 namespace {
@@ -109,40 +112,10 @@ constexpr int kAutoTriggerMs = 1000;
 constexpr double kMaxContinuousRate = 5e6;
 constexpr double kMaxSampleRate = 100e6;
 
-constexpr int kTopPx = 8;
-constexpr int kInfoSpacingPx = 6;
 constexpr int kWarningIndentPx = 22;
-constexpr int kTrackGapPx = 2;
-constexpr int kMinTracePx = 10;
-constexpr int kMaxTracePx = 100;
-constexpr int kDecodeRowPx = 24;
-constexpr int kDecodeGapPx = 6;
-
-const QList<QPair<QString, int>> kConditions = {
-	{QStringLiteral("-"), trigger::DIGITAL_CONDITION_NONE},
-	{QStringLiteral("Rising edge"), 0},
-	{QStringLiteral("Falling edge"), 1},
-	{QStringLiteral("Low"), 2},
-	{QStringLiteral("High"), 3},
-	{QStringLiteral("Any edge"), 4},
-};
 
 constexpr int kSourceTriggerIn = 0;
-constexpr int kSourceAnalogIn = 1;
 constexpr int kSourceNone = 2;
-
-QString rateValue(double hz) { return QString::number(hz + 1, 'g', 12); }
-
-QString csvField(QString text) { return QLatin1Char('"') + text.replace('"', QStringLiteral("\"\"")) + '"'; }
-
-MenuCombo *conditionCombo(const QString &label, QWidget *parent)
-{
-	auto *combo = new MenuCombo(label, parent);
-	for(const auto &c : kConditions) {
-		combo->combo()->addItem(c.first, c.second);
-	}
-	return combo;
-}
 
 gui::MenuSpinbox *samplesSpin(const QString &name, int value, int max, QWidget *parent)
 {
@@ -150,15 +123,6 @@ gui::MenuSpinbox *samplesSpin(const QString &name, int value, int max, QWidget *
 				       parent);
 	s->setIncrementMode(gui::MenuSpinbox::IS_125);
 	s->setCircleEnabled(true);
-	return s;
-}
-
-gui::MenuSpinbox *traceHeightSpin(int value, QWidget *parent)
-{
-	auto *s = new gui::MenuSpinbox(QObject::tr("Trace height"), value, QStringLiteral("px"), kMinTracePx,
-				       kMaxTracePx, true, false, true, parent);
-	s->setIncrementMode(gui::MenuSpinbox::IS_FIXED);
-	s->setScaleRange(1, 1);
 	return s;
 }
 } // namespace
@@ -170,10 +134,7 @@ M2kLogicController::M2kLogicController(ToolMenuEntry *tme, M2kContext *ctx, cons
 M2kLogicController::~M2kLogicController()
 {
 	AcqInstrumentController::stop();
-	for(scopy::adc::AcqDigitalChannel *c : m_dio) {
-		delete c;
-	}
-	qDeleteAll(m_decodes);
+	delete m_view;
 }
 
 void M2kLogicController::setupBlocks(scopy::component::Context *ctx)
@@ -189,7 +150,7 @@ void M2kLogicController::setupBlocks(scopy::component::Context *ctx)
 	m_ui->setBufferSize(m_bufferSize);
 
 	component::Device *dev = digital();
-	m_source->set(dev, "sample_rate_in", rateValue(m_sampleRate), M2kSource::Reopen);
+	m_source->set(dev, "sample_rate_in", logicui::rateValue(m_sampleRate), M2kSource::Reopen);
 	m_source->set(dev, "trigger_streaming_flag", QStringLiteral("0"), M2kSource::Reopen);
 	m_source->set(dev, "trigger_delay", QStringLiteral("0"));
 	m_source->set(dev, "trigger_mode", trigger::toName(trigger::DIGITAL_MODE_OPTIONS, 0));
@@ -217,7 +178,7 @@ bool M2kLogicController::hasExternalClock() const { return attr::find(digital(),
 void M2kLogicController::setupPlots()
 {
 	setupCenter();
-	setupChannels();
+	m_view->setupPins(kChannelsGroup);
 	setupTopRail();
 
 	InstrumentTemplate *it = m_ui->shell();
@@ -235,7 +196,7 @@ void M2kLogicController::setupPlots()
 	connect(m_trigWaitTimer, &QTimer::timeout, this, [this]() { setTriggerStatus(tr("Waiting")); });
 	setTriggerStatus(tr("Stop"));
 	it->addMenuPage(QStringLiteral("trigger"), buildTriggerPage());
-	addHoverButton(tr("Cursors"), buildCursorsPage());
+	addHoverButton(tr("Cursors"), m_view->buildCursorsPage());
 
 	connect(m_ui, &scopy::adc::AcqInstrument::started, this, &M2kLogicController::onStarted);
 	connect(m_ui, &scopy::adc::AcqInstrument::cycleComplete, this, &M2kLogicController::onCycleComplete);
@@ -247,100 +208,31 @@ void M2kLogicController::setupPlots()
 		m_sampleRate = hz;
 		m_rateSpin->setValueSilent(hz);
 		applyXTransform();
-		syncDecoderRates();
 	});
 
 	setupCalibrationGate();
 	applySweep();
-	applyTrackScroll();
+	m_view->layoutTracks();
 	general->click();
 }
 
 void M2kLogicController::setupDecoders()
 {
 	createDecoders();
-	InstrumentTemplate *it = m_ui->shell();
-	MenuControlButton *row = it->addChannelRow(it->addChannelGroup(kDecodersGroup), tr("Add decoder"), QColor(),
-						   QStringLiteral("decoders"));
-	row->checkBox()->setVisible(false);
-	MenuSectionCollapseWidget *section = it->createMenuSection(tr("DECODERS"), SO_CH);
-	section->add(decoders());
-	it->addMenuPage(QStringLiteral("decoders"), page(section));
-
-	scopy::decoder::DecoderManager *mgr = decoders()->manager();
-	mgr->setDecoderWindowSize(m_plotWindow);
-	connect(mgr, &scopy::decoder::DecoderManager::outKeyAdded, this, &M2kLogicController::addDecode);
-	connect(mgr, &scopy::decoder::DecoderManager::stagesRemoved, this,
-		[this](const QString &, const QList<DataKey> &keys) { removeDecodes(keys); });
-	connect(mgr, &scopy::decoder::DecoderManager::redecoded, this, [this]() {
-		onCycleComplete();
-		m_plot->replot();
-	});
-	connect(mgr, &scopy::decoder::DecoderManager::decoderAdded, this, &M2kLogicController::addDecoderRow,
-		Qt::QueuedConnection);
-	connect(mgr, &scopy::decoder::DecoderManager::decoderRemoved, this, &M2kLogicController::removeDecoderRow,
-		Qt::QueuedConnection);
-
-	QList<DataKey> keys;
-	for(int pin = 0; pin < CHANNELS; ++pin) {
-		keys.append(m_source->rawKey(M2kSource::Digital, pin));
-	}
-	decoders()->refreshKeys(keys);
+	m_view->setupDecoders(decoders(), kDecodersGroup, m_plotWindow);
 }
 
 void M2kLogicController::setupCenter()
 {
-	InstrumentTemplate *it = m_ui->shell();
-	auto *center = new QWidget(m_ui);
-	auto *lay = new QHBoxLayout(center);
-	lay->setContentsMargins(0, 0, 0, 0);
-	lay->setSpacing(0);
-
-	m_plot = new scopy::adc::AcqPlot(tr("Logic Analyzer"), scopy::adc::AcqPlotKind::Basic, 0, center);
+	m_view = new M2kLogicView(m_source, m_ui, tr("Logic Analyzer"), this);
+	m_plot = m_view->plot();
+	m_ui->shell()->setCenterWidget(m_view->widget());
 	PlotWidget *pw = m_plot->plot();
-	lay->addWidget(pw);
-	m_scroll = new QScrollBar(Qt::Vertical, center);
-	m_scroll->setVisible(false);
-	lay->addWidget(m_scroll);
-	it->setCenterWidget(center);
-
-	pw->navigator()->setYAxesEn(false);
+	PlotAxis *x = m_view->xAxis();
 	m_continuityWarning = pw->getPlotInfo()->addLabelInfo(IP_LEFT, IP_BOTTOM);
 	m_continuityWarning->setText(tr("Data might not be continuous, lower the sample rate or the plot window"));
 	Style::setStyle(m_continuityWarning, style::properties::label::warning);
 	m_continuityWarning->setIndent(kWarningIndentPx);
-	pw->xAxis()->setVisible(false);
-	pw->yAxis()->setVisible(false);
-	pw->plot()->canvas()->installEventFilter(this);
-	connect(m_scroll, &QScrollBar::valueChanged, this, &M2kLogicController::applyTrackScroll);
-
-	const int tracksTop = kTopPx + 2 * (QFontMetrics(QApplication::font()).height() + kInfoSpacingPx);
-	for(int pin = 0; pin < CHANNELS; ++pin) {
-		scopy::adc::AcqChannel::Args args;
-		args.store = m_ui->store();
-		args.engine = m_ui->engine();
-		args.key = m_source->rawKey(M2kSource::Digital, pin);
-		args.info = m_ui->engine()->streamInfo(args.key).value_or(scopy::acq::StreamInfo{});
-		args.uid = m_uid++;
-		m_dio[pin] = new scopy::adc::AcqDigitalChannel(args);
-		m_dio[pin]->setName(args.info.label);
-		m_plot->addChannelRef(m_dio[pin]);
-		m_dio[pin]->attach(m_plot);
-		m_dio[pin]->setKeyPresent(true);
-		m_dio[pin]->setTriggerHeadroom(false);
-		m_dio[pin]->xAxis()->setUnit(QStringLiteral("s"));
-		m_dio[pin]->handle()->setPositionSilent(-(tracksTop + pin * (m_dio[pin]->traceHeight() + kTrackGapPx)));
-	}
-
-	PlotAxis *x = m_dio[0]->xAxis()->plotAxis();
-	x->getFormatter()->setTrimZeroes(true);
-	x->setVisible(true);
-	if(auto *div = pw->getPlotInfo()->findChild<HDivInfo *>()) {
-		div->onRectChanged();
-	}
-	QwtScaleWidget *scale = pw->plot()->axisWidget(x->axisId());
-	const int labelPx = QFontMetrics(scale->font()).horizontalAdvance(QStringLiteral("-888.888 ms"));
-	scale->setMinBorderDist(labelPx / 2, labelPx / 2);
 
 	m_trigHandle = new PlotAxisHandle(pw, x);
 	m_trigHandle->handle()->setColor(Style::getColor(json::theme::interactive_primary_idle));
@@ -371,28 +263,6 @@ void M2kLogicController::setupCenter()
 			m_plot->replot();
 		}
 	});
-}
-
-void M2kLogicController::setupChannels()
-{
-	InstrumentTemplate *it = m_ui->shell();
-	MenuSectionCollapseWidget *group = it->addChannelGroup(kChannelsGroup);
-	for(int pin = 0; pin < CHANNELS; ++pin) {
-		const QString menuId = QStringLiteral("dio:%1").arg(pin);
-		MenuControlButton *row = it->addChannelRow(group, m_dio[pin]->name(), m_dio[pin]->color(), menuId, 0,
-							   InstrumentTemplate::CRS_SMALL);
-		it->addMenuPage(menuId, buildChannelPage(pin));
-		row->checkBox()->setChecked(true);
-		connect(row->checkBox(), &QAbstractButton::toggled, this, [this, pin](bool on) {
-			m_dio[pin]->setEnabled(on);
-			m_source->enableChannel(M2kSource::channelId(M2kSource::Digital, pin), on);
-			applyTrackScroll();
-			updateRunEnabled();
-		});
-		connect(m_dio[pin], &scopy::adc::AcqChannel::nameChanged, row, &MenuControlButton::setName);
-		connect(m_dio[pin], &scopy::adc::AcqChannel::colorChanged, row, &MenuControlButton::setColor);
-		m_chRow[pin] = row;
-	}
 }
 
 void M2kLogicController::setupTopRail()
@@ -466,17 +336,7 @@ QWidget *M2kLogicController::buildGeneralPage()
 		confirmExternalClock();
 	});
 
-	MenuSectionCollapseWidget *view = m_plot->createViewSection(m_ui->shell());
-	m_samplesSwitch = new MenuOnOffSwitch(tr("Show sample points"), view, false);
-	view->add(m_samplesSwitch);
-	gui::MenuSpinbox *heights = traceHeightSpin(m_dio[0]->traceHeight(), view);
-	view->add(heights);
-	connect(heights, &gui::MenuSpinbox::valueChanged, this, [this](double v) {
-		for(int pin = 0; pin < CHANNELS; ++pin) {
-			setTraceHeight(pin, qRound(v));
-		}
-	});
-	connect(m_samplesSwitch->onOffswitch(), &QAbstractButton::toggled, this, &M2kLogicController::setShowSamples);
+	MenuSectionCollapseWidget *view = m_view->createViewSection();
 
 	return page({section, view});
 }
@@ -489,34 +349,12 @@ QWidget *M2kLogicController::buildTriggerPage()
 	m_autoCombo->combo()->addItems({tr("Normal"), tr("Auto")});
 	logic->add(m_autoCombo);
 	connect(m_autoCombo->combo(), &QComboBox::currentIndexChanged, this, &M2kLogicController::applyAutoTrigger);
-	m_modeCombo = new MenuCombo(tr("Trigger logic"), logic);
-	m_modeCombo->combo()->addItems({QStringLiteral("OR"), QStringLiteral("AND")});
-	logic->add(m_modeCombo);
-	auto *grid = new QWidget(logic);
-	auto *gridLay = new QGridLayout(grid);
-	gridLay->setContentsMargins(0, 0, 0, 0);
-	const int rows = (CHANNELS + 1) / 2;
-	for(int pin = 0; pin < CHANNELS; ++pin) {
-		m_trigger[pin] = conditionCombo(m_dio[pin]->name(), grid);
-		connect(m_dio[pin], &scopy::adc::AcqChannel::nameChanged, m_trigger[pin]->label(), &QLabel::setText);
-		connect(m_trigger[pin]->combo(), &QComboBox::currentIndexChanged, this,
-			[this, pin](int i) { setTriggerCondition(pin, i); });
-		gridLay->addWidget(m_trigger[pin], pin % rows, pin / rows);
-	}
-	logic->add(grid);
-	connect(m_modeCombo->combo(), &QComboBox::currentIndexChanged, this, [this](int mode) {
-		m_source->set(digital(), "trigger_mode", trigger::toName(trigger::DIGITAL_MODE_OPTIONS, mode),
-			      M2kSource::Restart);
-	});
+	m_view->addTriggerControls(logic);
 
 	MenuSectionCollapseWidget *ext = it->createMenuSection(tr("EXTERNAL TRIGGER"), SO_DEV);
 	m_extSwitch = new MenuOnOffSwitch(tr("Enable"), ext, false);
-	m_extSourceCombo = new MenuCombo(tr("Source"), ext);
-	m_extSourceCombo->combo()->addItem(tr("External Trigger In"), kSourceTriggerIn);
-	m_extSourceCombo->combo()->addItem(tr("Oscilloscope"), kSourceAnalogIn);
 	m_extConditionCombo = conditionCombo(tr("Condition"), ext);
 	ext->add(m_extSwitch);
-	ext->add(m_extSourceCombo);
 	ext->add(m_extConditionCombo);
 	if(!hasExternalTrigger()) {
 		auto *warning = new QLabel(tr("The firmware does not support external triggering."), ext);
@@ -531,15 +369,12 @@ QWidget *M2kLogicController::buildTriggerPage()
 			return;
 		}
 		const bool on = m_extSwitch->onOffswitch()->isChecked();
-		const int source = m_extSourceCombo->combo()->currentData().toInt();
-		const bool fromScope = source == kSourceAnalogIn;
-		m_extSourceCombo->setEnabled(on);
-		m_extConditionCombo->setEnabled(on && !fromScope);
+		m_extConditionCombo->setEnabled(on);
 		const bool armed = on && m_trigEnable->isChecked();
-		const int condition = !armed || fromScope ? trigger::DIGITAL_CONDITION_NONE
-							  : m_extConditionCombo->combo()->currentData().toInt();
+		const int condition =
+			armed ? m_extConditionCombo->combo()->currentData().toInt() : trigger::DIGITAL_CONDITION_NONE;
 		m_source->set(digital(), "trigger_source",
-			      trigger::toName(trigger::DIGITAL_SOURCE_OPTIONS, armed ? source : kSourceNone),
+			      trigger::toName(trigger::DIGITAL_SOURCE_OPTIONS, armed ? kSourceTriggerIn : kSourceNone),
 			      M2kSource::Restart);
 		m_source->set(digital(), "trigger_external_condition",
 			      trigger::toName(trigger::DIGITAL_CONDITION_OPTIONS, condition), M2kSource::Restart);
@@ -547,16 +382,12 @@ QWidget *M2kLogicController::buildTriggerPage()
 	connect(m_extSwitch->onOffswitch(), &QAbstractButton::toggled, this, applyExternal);
 	connect(m_trigEnable, &QAbstractButton::toggled, this, [this, applyExternal]() {
 		setTriggerStatus(m_ui->engine()->isRunning() ? tr("Waiting") : tr("Stop"));
-		for(int pin = 0; pin < CHANNELS; ++pin) {
-			setTriggerCondition(pin, triggerCondition(pin));
-		}
+		m_view->setArmed(m_trigEnable->isChecked());
 		applyExternal();
 		applyAutoTrigger();
 		applyXTransform();
 	});
-	connect(m_extSourceCombo->combo(), &QComboBox::currentIndexChanged, this, applyExternal);
 	connect(m_extConditionCombo->combo(), &QComboBox::currentIndexChanged, this, applyExternal);
-	m_extSourceCombo->setEnabled(false);
 	m_extConditionCombo->setEnabled(false);
 	applyAutoTrigger();
 	return page({logic, ext});
@@ -578,58 +409,9 @@ void M2kLogicController::applyAutoTrigger()
 	m_source->setAutoTrigger(M2kSource::Digital, on ? kAutoTriggerMs : 0, untriggered);
 }
 
-QWidget *M2kLogicController::buildCursorsPage()
-{
-	MenuSectionCollapseWidget *section = m_ui->shell()->createMenuSection(tr("CURSORS"), SO_VIEW);
-	CursorSettings *settings = m_plot->cursorSettings(section);
-	settings->setXOnly(true);
-	settings->getXEn()->setChecked(false);
-	m_plot->setShowCursors(true);
-	section->add(settings);
-	return page(section);
-}
-
-QWidget *M2kLogicController::buildChannelPage(int pin)
-{
-	MenuSectionCollapseWidget *section = m_ui->shell()->createMenuSection(tr("CHANNEL"), SO_VIEW);
-	auto *name = new MenuLineEdit(section);
-	name->edit()->setText(m_dio[pin]->name());
-	connect(name->edit(), &QLineEdit::editingFinished, this,
-		[this, pin, name]() { setChannelName(pin, name->edit()->text()); });
-	connect(m_dio[pin], &scopy::adc::AcqChannel::nameChanged, name->edit(), &QLineEdit::setText);
-
-	auto *color = new QPushButton(tr("Color"), section);
-	Style::setStyle(color, style::properties::button::borderButton);
-	connect(color, &QAbstractButton::clicked, this, [this, pin]() {
-		const bool native = Preferences::get("general_use_native_dialogs").toBool();
-		const QColor c = QColorDialog::getColor(m_dio[pin]->color(), m_ui, tr("Channel color"),
-							native ? QColorDialog::ColorDialogOptions()
-							       : QColorDialog::DontUseNativeDialog);
-		if(c.isValid()) {
-			setChannelColor(pin, c);
-		}
-	});
-
-	gui::MenuSpinbox *height = traceHeightSpin(m_dio[pin]->traceHeight(), section);
-	connect(height, &gui::MenuSpinbox::valueChanged, this,
-		[this, pin](double v) { setTraceHeight(pin, qRound(v)); });
-	m_heightSpin[pin] = height;
-
-	section->add(name);
-	section->add(color);
-	section->add(height);
-	return page(section);
-}
-
 void M2kLogicController::onStarted()
 {
-	for(scopy::adc::AcqDigitalChannel *c : m_dio) {
-		c->refreshSampleRate();
-		c->reset();
-	}
-	for(scopy::adc::AcqAnnotationChannel *d : std::as_const(m_decodes)) {
-		d->reset();
-	}
+	m_view->onStarted();
 	m_frameTimer->start();
 	setTriggerStatus(tr("Waiting"));
 	refreshPlotInfo();
@@ -647,22 +429,11 @@ void M2kLogicController::onCycleComplete()
 		m_shownDelay = m_source->bufferDelay(M2kSource::Digital);
 		applyXTransform();
 	}
-	for(scopy::adc::AcqDigitalChannel *c : m_dio) {
-		c->pull(m_plotWindow);
-	}
+	m_view->pull();
 	if(delayChanged && !isStreaming()) {
 		const int pending = m_dragDelay;
 		m_dragDelay = m_shownDelay;
 		shiftToDelay(pending);
-	}
-	QList<int> rows;
-	for(scopy::adc::AcqAnnotationChannel *d : std::as_const(m_decodes)) {
-		d->pull(m_plotWindow);
-		rows.append(d->rowCount());
-	}
-	if(rows != m_decodeRowCounts) {
-		m_decodeRowCounts = rows;
-		applyTrackScroll();
 	}
 	m_dirty = true;
 }
@@ -671,9 +442,7 @@ void M2kLogicController::onStopped()
 {
 	m_frameTimer->stop();
 	onCycleComplete();
-	for(scopy::adc::AcqDigitalChannel *c : m_dio) {
-		c->onStopped();
-	}
+	m_view->onStopped();
 	m_trigWaitTimer->stop();
 	setTriggerStatus(tr("Stop"));
 	refreshPlotInfo();
@@ -690,9 +459,8 @@ void M2kLogicController::setSampleRate(double hz)
 	hz = std::clamp(hz, 1.0, kMaxSampleRate);
 	restartIfRunning([this, hz]() {
 		m_sampleRate = hz;
-		m_source->set(digital(), "sample_rate_in", rateValue(hz), M2kSource::Reopen);
+		m_source->set(digital(), "sample_rate_in", logicui::rateValue(hz), M2kSource::Reopen);
 		applyXTransform();
-		syncDecoderRates();
 	});
 }
 
@@ -739,7 +507,7 @@ void M2kLogicController::setDelay(int samples)
 
 void M2kLogicController::shiftToDelay(int samples)
 {
-	PlotAxis *x = m_dio[0]->xAxis()->plotAxis();
+	PlotAxis *x = m_view->xAxis();
 	const double shift = (samples - m_dragDelay) / m_sampleRate;
 	m_dragDelay = samples;
 	x->setInterval(x->min() + shift, x->max() + shift);
@@ -790,12 +558,7 @@ void M2kLogicController::applySweep()
 	m_bufferSpin->setValueSilent(m_bufferSize);
 	m_windowSpin->setValueSilent(m_plotWindow);
 	m_delaySpin->setEnabled(!streaming);
-	for(scopy::adc::AcqDigitalChannel *c : m_dio) {
-		c->reclaimDepth(m_plotWindow);
-	}
-	if(decoders()) {
-		decoders()->manager()->setDecoderWindowSize(m_plotWindow);
-	}
+	m_view->setDepth(m_plotWindow);
 	applyXTransform();
 }
 
@@ -804,12 +567,7 @@ void M2kLogicController::applyXTransform()
 	const double sr = m_sampleRate;
 	const bool streaming = isStreaming();
 	const double offset = timeOffset();
-	for(scopy::adc::AcqDigitalChannel *c : m_dio) {
-		c->setXTransform(offset, 1.0 / sr);
-	}
-	for(scopy::adc::AcqAnnotationChannel *d : std::as_const(m_decodes)) {
-		d->setXTransform(offset, 1.0 / sr);
-	}
+	m_view->setTiming(sr, m_plotWindow, offset);
 	m_trigHandle->handle()->setVisible(!streaming && m_trigEnable->isChecked());
 	m_trigHandle->setPositionSilent(0.0);
 	m_continuityWarning->setVisible(streaming && sr > kMaxContinuousRate);
@@ -830,396 +588,36 @@ void M2kLogicController::refreshPlotInfo()
 	m_plot->setAcqInfo(m_plotWindow, m_sampleRate, m_ui->engine()->isRunning());
 }
 
-void M2kLogicController::addDecode(const DataKey &key)
-{
-	scopy::adc::AcqChannel::Args args;
-	args.store = m_ui->store();
-	args.engine = m_ui->engine();
-	args.key = key;
-	args.info = m_ui->engine()->streamInfo(key).value_or(scopy::acq::StreamInfo{});
-	args.info.kind = scopy::acq::ReprKind::Annotations;
-	args.uid = m_uid++;
-	QFont title = QApplication::font();
-	title.setBold(true);
-	const int top = contentBottomPx() + QFontMetrics(title).height() + 4;
-	auto *ch = new scopy::adc::AcqAnnotationChannel(args);
-	ch->setName(args.info.label.isEmpty() ? key.channelId() : args.info.label);
-	m_plot->addChannelRef(ch);
-	ch->attach(m_plot);
-	ch->reclaimDepth(m_plotWindow);
-	ch->setKeyPresent(true);
-	ch->xAxis()->setUnit(QStringLiteral("s"));
-	ch->handle()->setPositionSilent(-top);
-	for(const scopy::decoder::DecoderInstance &d : decoders()->manager()->decoders()) {
-		if(d.outKeys.contains(key) && m_decoderRows.contains(d.uid)) {
-			ch->setEnabled(m_decoderRows[d.uid]->checkBox()->isChecked());
-		}
-	}
-	m_decodes.append(ch);
-	applyXTransform();
-	applyTrackScroll();
-}
+void M2kLogicController::setChannelEnabled(int pin, bool on) { m_view->setPinEnabled(pin, on); }
 
-void M2kLogicController::addDecoderRow(const QString &uid)
-{
-	scopy::decoder::DecoderEditor *editor = decoders()->editor(uid);
-	if(!editor) {
-		return;
-	}
-	InstrumentTemplate *it = m_ui->shell();
-	const QString menuId = QStringLiteral("decoder:") + uid;
-	const QString title = decoderTitle(uid);
-	MenuSectionCollapseWidget *section = it->createMenuSection(title.toUpper(), SO_CH);
-	section->add(editor);
-	it->addMenuPage(menuId, page(section));
-	MenuControlButton *row = it->addChannelRow(it->addChannelGroup(kDecodersGroup), title, QColor(), menuId, 0,
-						   InstrumentTemplate::CRS_SMALL);
-	row->checkBox()->setChecked(true);
-	connect(row->checkBox(), &QAbstractButton::toggled, this, [this, uid](bool on) {
-		scopy::decoder::DecoderInstance *d = decoders()->manager()->find(uid);
-		if(!d) {
-			return;
-		}
-		if(d->proc) {
-			d->proc->setEnabled(on);
-		}
-		for(scopy::adc::AcqAnnotationChannel *c : std::as_const(m_decodes)) {
-			if(d->outKeys.contains(c->key())) {
-				c->setEnabled(on);
-			}
-		}
-		m_plot->replot();
-	});
-	m_decoderRows.insert(uid, row);
-	editor->setSampleRate(m_sampleRate);
-	row->click();
-}
+bool M2kLogicController::isChannelEnabled(int pin) const { return m_view->isPinEnabled(pin); }
 
-QString M2kLogicController::decoderTitle(const QString &uid) const
-{
-	auto root = [](const scopy::decoder::DecoderInstance &d) {
-		return d.stageIds.isEmpty() ? d.uid : d.stageIds.first();
-	};
-	const scopy::decoder::DecoderInstance *self = decoders()->manager()->find(uid);
-	const QString id = self ? root(*self) : uid;
-	int same = 0;
-	for(const scopy::decoder::DecoderInstance &d : decoders()->manager()->decoders()) {
-		if(d.uid == uid) {
-			break;
-		}
-		same += root(d) == id;
-	}
-	QString name = decoders()->catalog() ? decoders()->catalog()->info(id).name : QString();
-	if(name.isEmpty()) {
-		name = id;
-	}
-	return same == 0 ? name : QStringLiteral("%1 %2").arg(name).arg(same + 1);
-}
+void M2kLogicController::setChannelName(int pin, const QString &name) { m_view->setPinName(pin, name); }
 
-void M2kLogicController::removeDecoderRow(const QString &uid)
-{
-	if(MenuControlButton *row = m_decoderRows.take(uid)) {
-		m_ui->shell()->removeChannelRow(m_ui->shell()->addChannelGroup(kDecodersGroup), row,
-						QStringLiteral("decoder:") + uid, true);
-	}
-}
+QString M2kLogicController::channelName(int pin) const { return m_view->pinName(pin); }
 
-void M2kLogicController::removeDecodes(const QList<DataKey> &keys)
-{
-	for(int i = m_decodes.size() - 1; i >= 0; --i) {
-		if(keys.contains(m_decodes[i]->key())) {
-			m_plot->removeChannelRef(m_decodes[i]);
-			delete m_decodes.takeAt(i);
-		}
-	}
-	applyTrackScroll();
-}
+void M2kLogicController::setChannelColor(int pin, const QColor &color) { m_view->setPinColor(pin, color); }
 
-void M2kLogicController::syncDecoderRates()
-{
-	if(!decoders()) {
-		return;
-	}
-	for(const scopy::decoder::DecoderInstance &d : decoders()->manager()->decoders()) {
-		if(scopy::decoder::DecoderEditor *editor = decoders()->editor(d.uid)) {
-			editor->setSampleRate(m_sampleRate);
-		}
-	}
-}
+QColor M2kLogicController::channelColor(int pin) const { return m_view->pinColor(pin); }
 
-int M2kLogicController::contentBottomPx() const
-{
-	int bottom = 0;
-	for(scopy::adc::AcqDigitalChannel *c : m_dio) {
-		if(c->isEnabled()) {
-			bottom = std::max(bottom, qRound(-c->handle()->getPosition()) + c->traceHeight() + kTrackGapPx);
-		}
-	}
-	for(scopy::adc::AcqAnnotationChannel *d : std::as_const(m_decodes)) {
-		const int rows = std::max(1, d->rowCount());
-		bottom = std::max(bottom, qRound(-d->handle()->getPosition()) + rows * kDecodeRowPx + kDecodeGapPx);
-	}
-	return bottom;
-}
+void M2kLogicController::setShowSamples(bool on) { m_view->setShowSamples(on); }
 
-void M2kLogicController::applyTrackScroll()
-{
-	const int h = std::max(1, m_plot->plot()->plot()->canvas()->height());
-	const int content = contentBottomPx();
-	{
-		QSignalBlocker block(m_scroll);
-		m_scroll->setRange(0, std::max(0, content - h));
-		m_scroll->setPageStep(h);
-		m_scroll->setVisible(content > h);
-	}
-	const int top = m_scroll->value();
-	m_plot->digitalAxis()->setInterval(-(top + h), -top);
-	m_plot->replot();
-}
+bool M2kLogicController::showSamples() const { return m_view->showSamples(); }
 
-bool M2kLogicController::eventFilter(QObject *watched, QEvent *event)
-{
-	if(event->type() == QEvent::Resize) {
-		applyTrackScroll();
-	}
-	return AcqInstrumentController::eventFilter(watched, event);
-}
+void M2kLogicController::setTraceHeight(int pin, int px) { m_view->setTraceHeight(pin, px); }
 
-void M2kLogicController::setChannelEnabled(int pin, bool on) { m_chRow[pin]->checkBox()->setChecked(on); }
+int M2kLogicController::traceHeight(int pin) const { return m_view->traceHeight(pin); }
 
-bool M2kLogicController::isChannelEnabled(int pin) const { return m_dio[pin]->isEnabled(); }
+void M2kLogicController::setTriggerCondition(int pin, int index) { m_view->setCondition(pin, index); }
 
-void M2kLogicController::setChannelName(int pin, const QString &name)
-{
-	m_dio[pin]->setName(name.isEmpty() ? QStringLiteral("DIO %1").arg(pin) : name);
-}
+int M2kLogicController::triggerCondition(int pin) const { return m_view->condition(pin); }
 
-QString M2kLogicController::channelName(int pin) const { return m_dio[pin]->name(); }
+bool M2kLogicController::canRun() const { return m_view->hasPins(); }
 
-void M2kLogicController::setChannelColor(int pin, const QColor &color)
-{
-	if(color.isValid()) {
-		m_dio[pin]->setColor(color);
-		m_plot->replot();
-	}
-}
+void M2kLogicController::exportFile() { m_view->exportDialog(m_ui, tr("Logic Analyzer")); }
 
-void M2kLogicController::setShowSamples(bool on)
-{
-	m_samplesSwitch->onOffswitch()->setChecked(on);
-	for(scopy::adc::AcqDigitalChannel *c : m_dio) {
-		c->setShowSamples(on);
-	}
-	m_plot->replot();
-}
+bool M2kLogicController::exportData(const QString &path) const { return m_view->exportData(path); }
 
-bool M2kLogicController::showSamples() const { return m_samplesSwitch->onOffswitch()->isChecked(); }
-
-QColor M2kLogicController::channelColor(int pin) const { return m_dio[pin]->color(); }
-
-void M2kLogicController::setTraceHeight(int pin, int px)
-{
-	px = std::clamp(px, kMinTracePx, kMaxTracePx);
-	const int delta = px - m_dio[pin]->traceHeight();
-	m_heightSpin[pin]->setValueSilent(px);
-	if(delta == 0) {
-		return;
-	}
-	const double top = m_dio[pin]->handle()->getPosition();
-	auto shift = [top, delta](PlotAxisHandle *h) {
-		if(h->getPosition() < top) {
-			h->setPositionSilent(h->getPosition() - delta);
-		}
-	};
-	for(scopy::adc::AcqDigitalChannel *c : m_dio) {
-		shift(c->handle());
-	}
-	for(scopy::adc::AcqAnnotationChannel *d : std::as_const(m_decodes)) {
-		shift(d->handle());
-	}
-	m_dio[pin]->setTraceHeight(px);
-	applyTrackScroll();
-}
-
-int M2kLogicController::traceHeight(int pin) const { return m_dio[pin]->traceHeight(); }
-
-void M2kLogicController::setTriggerCondition(int pin, int index)
-{
-	if(pin < 0 || pin >= CHANNELS || index < 0 || index >= kConditions.size()) {
-		return;
-	}
-	{
-		QSignalBlocker block(m_trigger[pin]->combo());
-		m_trigger[pin]->combo()->setCurrentIndex(index);
-	}
-	m_source->set(m_source->channel(M2kSource::Digital, pin), "trigger_condition",
-		      trigger::toName(trigger::DIGITAL_CONDITION_OPTIONS,
-				      m_trigEnable->isChecked() ? kConditions[index].second
-								: trigger::DIGITAL_CONDITION_NONE),
-		      M2kSource::Restart);
-}
-
-bool M2kLogicController::canRun() const
-{
-	return std::any_of(std::begin(m_dio), std::end(m_dio),
-			   [](scopy::adc::AcqDigitalChannel *c) { return c->isEnabled(); });
-}
-
-int M2kLogicController::triggerCondition(int pin) const { return m_trigger[pin]->combo()->currentIndex(); }
-
-void M2kLogicController::exportFile()
-{
-	const QString csv = tr("Comma-separated values files (*.csv)");
-	const QString vcd = tr("Value Change Dump (*.vcd)");
-	const QString ann = tr("Decoder annotations (*.csv)");
-	QString filter;
-	const bool native = Preferences::get("general_use_native_dialogs").toBool();
-	QString path =
-		QFileDialog::getSaveFileName(m_ui, tr("Export"), QString(), csv + ";;" + vcd + ";;" + ann, &filter,
-					     native ? QFileDialog::Options() : QFileDialog::DontUseNativeDialog);
-	if(path.isEmpty()) {
-		return;
-	}
-	const QString ext = filter == vcd ? QStringLiteral(".vcd") : QStringLiteral(".csv");
-	if(!path.endsWith(ext, Qt::CaseInsensitive)) {
-		path += ext;
-	}
-	if(!(filter == ann ? exportAnnotations(path) : exportData(path))) {
-		StatusBarManager::pushMessage(tr("Logic Analyzer: export failed"));
-	}
-}
-
-QPair<int, int> M2kLogicController::exportRange(int n) const
-{
-	PlotAxis *x = m_dio[0]->xAxis()->plotAxis();
-	const double offset = timeOffset();
-	const double lo = (std::min(x->visibleMin(), x->visibleMax()) - offset) * m_sampleRate;
-	const double hi = (std::max(x->visibleMin(), x->visibleMax()) - offset) * m_sampleRate;
-	return {std::clamp(static_cast<int>(std::floor(lo)), 0, n),
-		std::clamp(static_cast<int>(std::floor(hi)) + 1, 0, n)};
-}
-
-bool M2kLogicController::exportData(const QString &path) const
-{
-	QList<int> pins;
-	QList<QVector<quint8>> bits;
-	for(int pin = 0; pin < CHANNELS; ++pin) {
-		if(!m_dio[pin]->isEnabled()) {
-			continue;
-		}
-		QVector<quint8> b = m_ui->store()->windowAs<QVector<quint8>>(m_source->rawKey(M2kSource::Digital, pin),
-									     m_plotWindow);
-		if(!b.isEmpty()) {
-			pins.append(pin);
-			bits.append(std::move(b));
-		}
-	}
-	if(pins.isEmpty()) {
-		return false;
-	}
-	int n = bits.first().size();
-	for(const QVector<quint8> &b : std::as_const(bits)) {
-		n = std::min(n, static_cast<int>(b.size()));
-	}
-	for(QVector<quint8> &b : bits) {
-		b = b.mid(b.size() - n);
-	}
-	const auto [first, last] = exportRange(n);
-	if(first >= last) {
-		return false;
-	}
-
-	QFile file(path);
-	if(!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-		return false;
-	}
-	QTextStream out(&file);
-	const double sr = m_sampleRate;
-	const double offset = timeOffset();
-
-	if(!path.endsWith(QStringLiteral(".vcd"), Qt::CaseInsensitive)) {
-		out << "Time (s)";
-		for(int pin : std::as_const(pins)) {
-			out << "," << csvField(channelName(pin));
-		}
-		out << "\n";
-		for(int s = first; s < last; ++s) {
-			out << QString::number(offset + s / sr, 'g', 12);
-			for(const QVector<quint8> &b : std::as_const(bits)) {
-				out << "," << int(b[s]);
-			}
-			out << "\n";
-		}
-		out.flush();
-		return out.status() == QTextStream::Ok;
-	}
-
-	auto id = [](int i) { return QChar('!' + i); };
-	out << "$date " << QDateTime::currentDateTime().toString() << " $end\n";
-	out << "$version Scopy $end\n";
-	out << "$comment " << last - first << " samples acquired at " << sr << " Hz, starting at "
-	    << QString::number(offset + first / sr, 'g', 12) << " s $end\n";
-	out << "$timescale 1 ns $end\n";
-	out << "$scope module Scopy $end\n";
-	for(int i = 0; i < pins.size(); ++i) {
-		const QString name = channelName(pins[i]).replace(QRegularExpression(QStringLiteral("\\s+")), "_");
-		out << "$var wire 1 " << id(i) << " " << name << " $end\n";
-	}
-	out << "$upscope $end\n$enddefinitions $end\n";
-	for(int s = first; s < last; ++s) {
-		QString changes;
-		for(int i = 0; i < bits.size(); ++i) {
-			if(s == first || bits[i][s] != bits[i][s - 1]) {
-				changes += QStringLiteral(" %1%2").arg(int(bits[i][s])).arg(id(i));
-			}
-		}
-		if(!changes.isEmpty()) {
-			out << "#" << std::llround((s - first) * 1e9 / sr) << changes << "\n";
-		}
-	}
-	out << "#" << std::llround((last - first) * 1e9 / sr) << "\n";
-	out.flush();
-	return out.status() == QTextStream::Ok;
-}
-
-bool M2kLogicController::exportAnnotations(const QString &path) const
-{
-	const auto [first, last] = exportRange(m_plotWindow);
-	const double sr = m_sampleRate;
-	const double offset = timeOffset();
-	QString csv;
-	QTextStream out(&csv);
-	bool any = false;
-	for(const scopy::decoder::DecoderInstance &d : decoders()->manager()->decoders()) {
-		for(int stage = 0; stage < d.outKeys.size(); ++stage) {
-			const auto anns = m_ui->store()->latestAs<QVector<scopy::acq::Annotation>>(d.outKeys[stage]);
-			QString name = decoderTitle(d.uid);
-			if(stage > 0 && stage < d.stageIds.size()) {
-				name += QStringLiteral(" / ") + decoders()->catalog()->info(d.stageIds[stage]).name;
-			}
-			for(const scopy::acq::Annotation &a : anns.value_or(QVector<scopy::acq::Annotation>{})) {
-				if(static_cast<qint64>(a.endSample) < first ||
-				   static_cast<qint64>(a.startSample) >= last) {
-					continue;
-				}
-				out << QString::number(offset + a.startSample / sr, 'g', 12) << ","
-				    << QString::number(offset + a.endSample / sr, 'g', 12) << "," << csvField(name)
-				    << "," << csvField(a.klass) << "," << csvField(a.text) << "\n";
-				any = true;
-			}
-		}
-	}
-	if(!any) {
-		return false;
-	}
-	QFile file(path);
-	if(!file.open(QIODevice::WriteOnly | QIODevice::Text)) {
-		return false;
-	}
-	QTextStream fileOut(&file);
-	fileOut << "Start (s),End (s),Decoder,Row,Text\n" << csv;
-	fileOut.flush();
-	return fileOut.status() == QTextStream::Ok;
-}
+bool M2kLogicController::exportAnnotations(const QString &path) const { return m_view->exportAnnotations(path); }
 
 #include "moc_m2klogiccontroller.cpp"

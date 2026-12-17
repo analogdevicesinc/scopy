@@ -22,6 +22,7 @@
 #include "adalm2000logic_api.h"
 
 #include "m2klogiccontroller.h"
+#include "m2klogicview.h"
 #include "m2ksource.h"
 
 #include <core/acq_engine/acquisitionengine.h>
@@ -169,7 +170,7 @@ QList<int> Adalm2000Logic_API::trackPositions() const
 {
 	QList<int> out;
 	for(int pin = 0; pin < Controller::CHANNELS; ++pin) {
-		out.append(qRound(-m_tool->m_dio[pin]->handle()->getPosition()));
+		out.append(m_tool->m_view->trackPosition(pin));
 	}
 	return out;
 }
@@ -177,9 +178,9 @@ QList<int> Adalm2000Logic_API::trackPositions() const
 void Adalm2000Logic_API::setTrackPositions(const QList<int> &px)
 {
 	for(int pin = 0; pin < Controller::CHANNELS && pin < px.size(); ++pin) {
-		m_tool->m_dio[pin]->handle()->setPositionSilent(-px[pin]);
+		m_tool->m_view->setTrackPosition(pin, px[pin]);
 	}
-	m_tool->applyTrackScroll();
+	m_tool->m_view->layoutTracks();
 }
 
 bool Adalm2000Logic_API::showSamples() const { return m_tool->showSamples(); }
@@ -229,9 +230,9 @@ bool Adalm2000Logic_API::autoTrigger() const { return m_tool->m_autoCombo->combo
 
 void Adalm2000Logic_API::setAutoTrigger(bool on) { m_tool->m_autoCombo->combo()->setCurrentIndex(on ? 1 : 0); }
 
-int Adalm2000Logic_API::triggerLogic() const { return m_tool->m_modeCombo->combo()->currentIndex(); }
+int Adalm2000Logic_API::triggerLogic() const { return m_tool->m_view->triggerLogic(); }
 
-void Adalm2000Logic_API::setTriggerLogic(int idx) { m_tool->m_modeCombo->combo()->setCurrentIndex(idx); }
+void Adalm2000Logic_API::setTriggerLogic(int idx) { m_tool->m_view->setTriggerLogic(idx); }
 
 bool Adalm2000Logic_API::externalTrigger() const { return m_tool->m_extSwitch->onOffswitch()->isChecked(); }
 
@@ -241,10 +242,6 @@ void Adalm2000Logic_API::setExternalTrigger(bool on)
 		m_tool->m_extSwitch->onOffswitch()->setChecked(on);
 	}
 }
-
-int Adalm2000Logic_API::externalSource() const { return m_tool->m_extSourceCombo->combo()->currentIndex(); }
-
-void Adalm2000Logic_API::setExternalSource(int idx) { m_tool->m_extSourceCombo->combo()->setCurrentIndex(idx); }
 
 int Adalm2000Logic_API::externalCondition() const { return m_tool->m_extConditionCombo->combo()->currentIndex(); }
 

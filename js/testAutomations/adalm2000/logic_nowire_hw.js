@@ -133,7 +133,6 @@ function logicDefaults() {
 	logic.trigger_conditions = filled(0);
 	logic.trigger_logic = 0;
 	logic.external_trigger = false;
-	logic.external_source = 0;
 	logic.external_condition = 0;
 	logic.sample_rate = 1e6;
 	logic.buffer_size = 1000;
@@ -621,11 +620,6 @@ TestFramework.runTest("TST.ADALM2000.LA.TRIGGER_SETTINGS_ROUNDTRIP", function ()
 			       (ext ? "" : " (firmware without external trigger -- the setter is a no-op)"));
 		logic.external_trigger = false;
 		ok = expectEqual("external_trigger false", logic.external_trigger, false) && ok;
-
-		logic.external_source = 1;
-		ok = expectEqual("external_source Oscilloscope", logic.external_source, 1) && ok;
-		logic.external_source = 0;
-		ok = expectEqual("external_source Trigger In", logic.external_source, 0) && ok;
 
 		for (var c = 0; c < 6; c++) {
 			logic.external_condition = c;

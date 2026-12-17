@@ -447,7 +447,6 @@ private Q_SLOTS:
 		tool.init(m_ctx);
 		Adalm2000Logic_API api(&tool);
 		api.setExternalTrigger(true);
-		api.setExternalSource(0);
 		api.setExternalCondition(1);
 		api.setExternalTrigger(false);
 		capture(tool);

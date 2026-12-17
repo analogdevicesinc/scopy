@@ -55,6 +55,7 @@ class AcqPlot;
 
 namespace scopy::adalm2000 {
 class M2kSource;
+class M2kLogicView;
 
 class M2kLogicController : public M2kInstrumentController
 {
@@ -83,8 +84,6 @@ public:
 	bool exportData(const QString &path) const;
 	bool exportAnnotations(const QString &path) const;
 
-	bool eventFilter(QObject *watched, QEvent *event) override;
-
 protected:
 	void setupBlocks(scopy::component::Context *ctx) override;
 	void setupProcessors() override {}
@@ -98,12 +97,9 @@ private:
 	friend class Adalm2000Logic_API;
 
 	void setupCenter();
-	void setupChannels();
 	void setupTopRail();
 	QWidget *buildGeneralPage();
 	QWidget *buildTriggerPage();
-	QWidget *buildCursorsPage();
-	QWidget *buildChannelPage(int pin);
 
 	void onStarted();
 	void onCycleComplete();
@@ -121,16 +117,6 @@ private:
 	void applySweep();
 	void applyXTransform();
 
-	void addDecode(const scopy::acq::DataKey &key);
-	void removeDecodes(const QList<scopy::acq::DataKey> &keys);
-	void addDecoderRow(const QString &uid);
-	void removeDecoderRow(const QString &uid);
-	QString decoderTitle(const QString &uid) const;
-	void syncDecoderRates();
-
-	int contentBottomPx() const;
-	void applyTrackScroll();
-
 	bool isStreaming() const { return m_plotWindow > m_bufferSize; }
 	void applyAutoTrigger();
 	int delayMin() const;
@@ -141,20 +127,14 @@ private:
 	void setTriggerStatus(const QString &status);
 	void refreshPlotInfo();
 	void exportFile();
-	QPair<int, int> exportRange(int n) const;
 
 	M2kSource *m_source{nullptr};
+	M2kLogicView *m_view{nullptr};
 	scopy::adc::AcqPlot *m_plot{nullptr};
-	scopy::adc::AcqDigitalChannel *m_dio[CHANNELS]{};
-	QList<scopy::adc::AcqAnnotationChannel *> m_decodes;
-	QMap<QString, MenuControlButton *> m_decoderRows;
-	QList<int> m_decodeRowCounts;
 	PlotAxisHandle *m_trigHandle{nullptr};
 	QTimer *m_delayTimer{nullptr};
-	QScrollBar *m_scroll{nullptr};
 	QTimer *m_frameTimer{nullptr};
 	bool m_dirty{false};
-	int m_uid{0};
 
 	double m_sampleRate{1e6};
 	int m_bufferSize{1000};
@@ -163,21 +143,15 @@ private:
 	int m_shownDelay{0};
 	int m_dragDelay{0};
 
-	MenuControlButton *m_chRow[CHANNELS]{};
-	QPointer<MenuCombo> m_trigger[CHANNELS];
-	QPointer<gui::MenuSpinbox> m_heightSpin[CHANNELS];
 	QPointer<gui::MenuSpinbox> m_rateSpin;
 	QPointer<gui::MenuSpinbox> m_bufferSpin;
 	QPointer<gui::MenuSpinbox> m_windowSpin;
 	QPointer<gui::MenuSpinbox> m_delaySpin;
-	QPointer<MenuOnOffSwitch> m_samplesSwitch;
 	QPointer<MenuOnOffSwitch> m_windowSwitch;
 	QPointer<MenuOnOffSwitch> m_clockSwitch;
 	QPointer<QAbstractButton> m_trigEnable;
 	QPointer<MenuCombo> m_autoCombo;
-	QPointer<MenuCombo> m_modeCombo;
 	QPointer<MenuOnOffSwitch> m_extSwitch;
-	QPointer<MenuCombo> m_extSourceCombo;
 	QPointer<MenuCombo> m_extConditionCombo;
 	QPointer<QLabel> m_trigStatus;
 	QPointer<QLabel> m_continuityWarning;
