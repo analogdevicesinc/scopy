@@ -78,6 +78,8 @@ public:
 
 	void setLabelsInside(bool inside);
 	bool labelsInside() const;
+	// Pushes inside labels this many pixels off the canvas edge, so several axes can sit side by side.
+	void setLabelsOffset(int px);
 
 	// The label colour, for an axis that belongs to one channel. Invalid restores the default.
 	void setColor(const QColor &color);
@@ -108,6 +110,7 @@ private:
 	EdgelessPlotScaleItem *m_scaleItem;
 
 	bool m_labelsInside;
+	int m_labelsOffset{0};
 	bool m_visible;
 	QColor m_color;
 	QColor m_defaultColor;

@@ -206,6 +206,15 @@ void PlotAxis::setLabelsInside(bool inside)
 	updateScaleItem();
 }
 
+void PlotAxis::setLabelsOffset(int px)
+{
+	if(m_labelsOffset == px) {
+		return;
+	}
+	m_labelsOffset = px;
+	updateScaleItem();
+}
+
 void PlotAxis::setColor(const QColor &color)
 {
 	if(!m_defaultColor.isValid()) {
@@ -277,7 +286,7 @@ void PlotAxis::updateScaleItem()
 	palette.setBrush(QPalette::WindowText, labelColor);
 	palette.setBrush(QPalette::Text, labelColor);
 	m_scaleItem->setPalette(palette);
-	m_scaleItem->setBorderDistance(inside && isVertical() ? 4 : 0);
+	m_scaleItem->setBorderDistance(inside && isVertical() ? 4 + m_labelsOffset : 0);
 
 	if(auto *basicDraw = dynamic_cast<BasicScaleDraw *>(draw)) {
 		basicDraw->setColor(labelColor);
