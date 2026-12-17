@@ -32,10 +32,15 @@
 #include <component/device.h>
 #include <component/streamview.h>
 
+#include <libm2k/analog/m2kanalogin.hpp>
+#include <libm2k/digital/m2kdigital.hpp>
+#include <libm2k/m2k.hpp>
+
 #include <QTimer>
 
 #include <algorithm>
 #include <cerrno>
+#include <stdexcept>
 
 using namespace scopy;
 using namespace scopy::adalm2000;
@@ -52,6 +57,7 @@ M2kSource::M2kSource(M2kContext *ctx, const QString &id, QObject *parent)
 		return ctx ? ctx->findChild<component::Device *>(QString::fromLatin1(name), Qt::FindDirectChildrenOnly)
 			   : nullptr;
 	};
+	m_m2k = ctx ? ctx->m2k() : nullptr;
 	m_dev[Analog] = device("analog-in");
 	m_dev[Digital] = device("digital");
 	m_ain = m_dev[Analog] ? m_dev[Analog]->findChild<M2kInputStream *>(QString(), Qt::FindDirectChildrenOnly)
@@ -107,7 +113,11 @@ void M2kSource::set(QObject *node, const char *attr, const QString &value, Apply
 	const Input in = inputOf(node);
 	if(apply != Write && m_started && hasStream(in)) {
 		m_interrupted = true;
-		cancel(in);
+		for(int i = 0; i < INPUT_COUNT; ++i) {
+			if(i == in || (m_paired && hasStream(static_cast<Input>(i)))) {
+				cancel(static_cast<Input>(i));
+			}
+		}
 	}
 }
 
@@ -322,6 +332,7 @@ void M2kSource::onStart()
 {
 	SourceBlock::onStart();
 	saveRestored();
+	m_paired = wanted(Analog) && wanted(Digital);
 	for(int i = 0; i < INPUT_COUNT; ++i) {
 		const Input in = static_cast<Input>(i);
 		m_timedOut[in] = false;
@@ -334,12 +345,21 @@ void M2kSource::onStart()
 					   ? QStringLiteral("the M2K %1 device has no input stream").arg(inputName(in))
 					   : QStringLiteral("the M2K context has no %1 device").arg(inputName(in)));
 		}
-		try {
-			open(in);
-		} catch(const std::exception &e) {
-			stopAll();
-			attr::fail(QStringLiteral("could not start the M2K %1 input: %2").arg(inputName(in), e.what()));
+	}
+	try {
+		if(m_paired) {
+			openPair();
+		} else {
+			for(int i = 0; i < INPUT_COUNT; ++i) {
+				const Input in = static_cast<Input>(i);
+				if(wanted(in)) {
+					open(in);
+				}
+			}
 		}
+	} catch(const std::exception &e) {
+		stopAll();
+		attr::fail(QStringLiteral("could not start the M2K input: %1").arg(e.what()));
 	}
 	readWatched();
 	m_started = true;
@@ -350,7 +370,91 @@ void M2kSource::stopAll()
 	for(int in = 0; in < INPUT_COUNT; ++in) {
 		close(static_cast<Input>(in));
 	}
+	stopPair();
+	if(m_ain) {
+		m_ain->setPaired(false);
+	}
+	if(m_din) {
+		m_din->setPaired(false);
+	}
 	restore();
+}
+
+void M2kSource::openPair()
+{
+	m_ain->setPaired(true);
+	m_din->setPaired(true);
+	open(Analog);
+	open(Digital);
+	armPair();
+	m_rate[Digital] = m_rate[Analog].load();
+}
+
+void M2kSource::closePair()
+{
+	close(Analog);
+	close(Digital);
+	stopPair();
+}
+
+void M2kSource::armPair()
+{
+	unsigned kernelBuffers = 1;
+	{
+		QMutexLocker lock(&m_mutex);
+		kernelBuffers = m_kernelBuffers[Analog];
+	}
+	libm2k::context::M2k *m2k = m_m2k;
+	const unsigned samples = static_cast<unsigned>(bufferSize());
+	const auto resp = QCoro::waitFor(m_ain->runAsync([m2k, kernelBuffers, samples]() {
+		if(!m2k->hasMixedSignal()) {
+			throw std::runtime_error("the firmware cannot share the sample clock; it needs 0.26 or newer");
+		}
+		m2k->getAnalogIn()->setKernelBuffersCount(kernelBuffers);
+		m2k->getDigital()->setKernelBuffersCountIn(kernelBuffers);
+		m2k->startMixedSignalAcquisition(samples);
+	}));
+	if(!resp) {
+		attr::fail(QStringLiteral("starting the mixed signal acquisition failed: %1")
+				   .arg(attr::describe(resp.error())));
+	}
+	m_pairArmed = true;
+}
+
+void M2kSource::stopPair()
+{
+	if(!m_pairArmed) {
+		return;
+	}
+	m_pairArmed = false;
+	libm2k::context::M2k *m2k = m_m2k;
+	const auto resp = QCoro::waitFor(m_ain->runAsync([m2k]() { m2k->stopMixedSignalAcquisition(); }));
+	if(!resp) {
+		report(Severity::Warning,
+		       QStringLiteral("stopping the mixed signal acquisition failed: %1")
+			       .arg(attr::describe(resp.error())));
+	}
+}
+
+// libm2k puts the trigger sources back when it stops, so what the hardware holds now is written
+// again: a source changed while running, or the untriggered one of an Auto timeout, must survive.
+void M2kSource::rearmPair()
+{
+	if(!m_ain->stale() && !m_din->stale()) {
+		return;
+	}
+	QList<Setting> sources;
+	for(int in = 0; in < INPUT_COUNT; ++in) {
+		QString why;
+		if(const std::optional<QString> v = attr::readString(m_dev[in], "trigger_source", why)) {
+			sources.append(Setting{m_dev[in], "trigger_source", *v});
+		}
+	}
+	stopPair();
+	for(const Setting &s : std::as_const(sources)) {
+		attr::write(s.node, s.attr.constData(), s.value);
+	}
+	armPair();
 }
 
 void M2kSource::applyChanges()
@@ -373,6 +477,19 @@ void M2kSource::applyChanges()
 				apply[in] = Reopen;
 			}
 		}
+	}
+
+	if(m_paired && (apply[Analog] == Reopen || apply[Digital] == Reopen)) {
+		try {
+			closePair();
+			openPair();
+		} catch(const std::exception &e) {
+			m_started = false;
+			stopAll();
+			attr::fail(QStringLiteral("could not restart the M2K inputs: %1").arg(e.what()));
+		}
+		readWatched();
+		return;
 	}
 
 	bool any = false;
@@ -415,7 +532,12 @@ void M2kSource::applyChanges()
 
 bool M2kSource::refill(Input in)
 {
-	auto once = [this, in]() { return QCoro::waitFor(in == Analog ? m_ain->refillAsync() : m_din->refillAsync()); };
+	auto once = [this, in]() {
+		if(m_paired && in == Analog) {
+			rearmPair();
+		}
+		return QCoro::waitFor(in == Analog ? m_ain->refillAsync() : m_din->refillAsync());
+	};
 	int autoMs = 0;
 	QList<Setting> untriggered;
 	{

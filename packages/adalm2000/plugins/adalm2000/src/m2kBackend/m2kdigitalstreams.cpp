@@ -110,14 +110,17 @@ QCoro::Task<CommandResponse<void>> M2kDigitalInputStream::openAsync(const compon
 	M2kDigital *digital = m_digital;
 	const unsigned kernelBuffers = m_kernelBuffers;
 	const unsigned samples = static_cast<unsigned>(effective.samplesCount);
+	const bool paired = m_paired;
 
 	// No per-channel input enable exists, and none is needed: the capture word
 	// always carries all 16 pins. Channel selection is a descriptor concern.
-	auto *cmd = new M2kCallCommand<void>(m_resource, [digital, kernelBuffers, samples]() {
+	auto *cmd = new M2kCallCommand<void>(m_resource, [digital, kernelBuffers, samples, paired]() {
 		M2K_CALL(digital, "M2kDigital::setKernelBuffersCountIn",
 			 digital->setKernelBuffersCountIn(kernelBuffers), M2K_ARGN("count", kernelBuffers));
-		M2K_CALL(digital, "M2kDigital::startAcquisition", digital->startAcquisition(samples),
-			 M2K_ARGN("nb_samples", samples));
+		if(!paired) {
+			M2K_CALL(digital, "M2kDigital::startAcquisition", digital->startAcquisition(samples),
+				 M2K_ARGN("nb_samples", samples));
+		}
 	});
 	component::CommandMonitor::tag(cmd, this);
 
@@ -152,8 +155,11 @@ QCoro::Task<CommandResponse<void>> M2kDigitalInputStream::closeAsync()
 	}
 
 	M2kDigital *digital = m_digital;
-	auto *cmd = new M2kCallCommand<void>(m_resource, [digital]() {
-		M2K_CALL(digital, "M2kDigital::stopAcquisition", digital->stopAcquisition());
+	const bool paired = m_paired;
+	auto *cmd = new M2kCallCommand<void>(m_resource, [digital, paired]() {
+		if(!paired) {
+			M2K_CALL(digital, "M2kDigital::stopAcquisition", digital->stopAcquisition());
+		}
 	});
 	component::CommandMonitor::tag(cmd, this);
 
@@ -178,7 +184,7 @@ QCoro::Task<CommandResponse<void>> M2kDigitalInputStream::refillAsync()
 	M2kDigital *digital = m_digital;
 	const unsigned samples = static_cast<unsigned>(m_config.samplesCount);
 	const unsigned kernelBuffers = m_kernelBuffers;
-	const bool restart = m_stale.exchange(false);
+	const bool restart = m_stale.exchange(false) && !m_paired;
 	auto samplePtr = std::make_shared<const unsigned short *>(nullptr);
 
 	auto *cmd = new M2kCallCommand<void>(m_resource, [digital, samples, kernelBuffers, restart, samplePtr]() {

@@ -67,6 +67,10 @@ public:
 	void invalidate();
 	void detach();
 
+	// A paired stream leaves the hardware start and stop to whoever arms both inputs together.
+	void setPaired(bool on) { m_paired = on; }
+	bool stale() const { return m_stale; }
+
 	const component::StreamFormat &readFormat() const override { return m_format; }
 
 private:
@@ -81,6 +85,7 @@ private:
 	std::atomic<bool> m_cancelRequested{false};
 	std::atomic<bool> m_stale{false};
 	std::atomic<bool> m_live{false};
+	std::atomic<bool> m_paired{false};
 	mutable QMutex m_cancelMutex;
 	QFuture<void> m_cancelFuture;
 	component::StreamFormat m_format;

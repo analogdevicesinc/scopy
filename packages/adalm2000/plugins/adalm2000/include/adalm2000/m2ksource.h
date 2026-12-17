@@ -34,6 +34,10 @@ class Channel;
 class Device;
 } // namespace scopy::component
 
+namespace libm2k::context {
+class M2k;
+}
+
 namespace scopy::adalm2000 {
 class M2kContext;
 class M2kDigitalInputStream;
@@ -94,6 +98,8 @@ public:
 	double sampleRate(Input in) const { return m_rate[in].load(); }
 	int bufferDelay(Input in) const { return m_bufDelay[in].load(); }
 	bool lastTimedOut(Input in) const { return m_timedOut[in].load(); }
+	// Analog and digital enabled together at the last start: one rate, one trigger, one acquisition.
+	bool paired() const { return m_paired; }
 
 	void onStart() override;
 	void acquire(scopy::acq::DataStore *store) override;
@@ -125,6 +131,11 @@ private:
 	void open(Input in);
 	void close(Input in);
 	void stopAll();
+	void openPair();
+	void closePair();
+	void armPair();
+	void stopPair();
+	void rearmPair();
 	void saveRestored();
 	void restore();
 	void applyChanges();
@@ -135,6 +146,7 @@ private:
 	scopy::component::Device *m_dev[INPUT_COUNT]{};
 	M2kInputStream *m_ain{nullptr};
 	M2kDigitalInputStream *m_din{nullptr};
+	libm2k::context::M2k *m_m2k{nullptr};
 
 	mutable QMutex m_mutex;
 	QList<Entry> m_entries;
@@ -155,6 +167,8 @@ private:
 	std::atomic<int> m_bufDelay[INPUT_COUNT]{};
 	std::atomic<bool> m_timedOut[INPUT_COUNT]{};
 	std::atomic<bool> m_started{false};
+	std::atomic<bool> m_paired{false};
+	bool m_pairArmed{false};
 	std::atomic<bool> m_interrupted{false};
 };
 } // namespace scopy::adalm2000

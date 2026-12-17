@@ -138,7 +138,10 @@ bool M2kInstrumentController::claim()
 		return false;
 	}
 	if(!m_claimed) {
-		ResourceManager::open(m_resourceKey, this, true);
+		m_claimedKeys = QStringList{m_resourceKey} + m_extraKeys;
+		for(const QString &key : std::as_const(m_claimedKeys)) {
+			ResourceManager::open(key, this, true);
+		}
 		m_claimed = true;
 	}
 	return true;
@@ -148,7 +151,9 @@ void M2kInstrumentController::release()
 {
 	if(m_claimed) {
 		m_claimed = false;
-		ResourceManager::close(m_resourceKey);
+		for(const QString &key : std::as_const(m_claimedKeys)) {
+			ResourceManager::close(key);
+		}
 	}
 }
 

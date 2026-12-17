@@ -26,6 +26,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <functional>
 
@@ -50,16 +51,18 @@ public:
 
 	void stop() override;
 
+	static QWidget *page(QWidget *content) { return page(QList<QWidget *>{content}); }
+	static QWidget *page(const QList<QWidget *> &content);
+
 protected:
 	void setupCalibrationGate();
 	void updateRunEnabled();
 	virtual bool canRun() const { return true; }
 
 	void addHoverButton(const QString &label, QWidget *content);
-	static QWidget *page(QWidget *content) { return page(QList<QWidget *>{content}); }
-	static QWidget *page(const QList<QWidget *> &content);
 	static QLabel *addRowStatus(MenuControlButton *row);
 	void restartIfRunning(const std::function<void()> &change);
+	void setExtraResources(const QStringList &keys) { m_extraKeys = keys; }
 
 	M2kContext *m_ctx{nullptr};
 	bool m_calibrating{false};
@@ -70,6 +73,8 @@ private:
 
 	const QString m_resourceKey;
 	const QString m_title;
+	QStringList m_extraKeys;
+	QStringList m_claimedKeys;
 	bool m_claimed{false};
 	SemiExclusiveButtonGroup *m_hoverGroup{nullptr};
 };

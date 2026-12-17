@@ -145,11 +145,12 @@ QCoro::Task<CommandResponse<void>> M2kInputStream::openAsync(const component::St
 	const QList<int> channels = effective.enabledChannels;
 	const unsigned kernelBuffers = m_kernelBuffers;
 	const unsigned samples = static_cast<unsigned>(effective.samplesCount);
+	const bool paired = m_paired;
 	auto scales = std::make_shared<QVector<stream::ChannelScale>>();
 
 	// One command: libm2k documents no thread safety, so dependent calls are grouped
 	// rather than raced (D13).
-	auto *cmd = new M2kCallCommand<void>(m_resource, [ain, channels, kernelBuffers, samples, scales]() {
+	auto *cmd = new M2kCallCommand<void>(m_resource, [ain, channels, kernelBuffers, samples, paired, scales]() {
 		for(int i = 0; i < M2kInputStream::HW_CHANNELS; ++i) {
 			M2K_CALL(ain, "M2kAnalogIn::enableChannel",
 				 ain->enableChannel(static_cast<unsigned>(i), channels.contains(i)),
@@ -160,8 +161,10 @@ QCoro::Task<CommandResponse<void>> M2kInputStream::openAsync(const component::St
 
 		*scales = probeScales(ain, channels);
 
-		M2K_CALL(ain, "M2kAnalogIn::startAcquisition", ain->startAcquisition(samples),
-			 M2K_ARGN("nb_samples", samples));
+		if(!paired) {
+			M2K_CALL(ain, "M2kAnalogIn::startAcquisition", ain->startAcquisition(samples),
+				 M2K_ARGN("nb_samples", samples));
+		}
 	});
 	component::CommandMonitor::tag(cmd, this);
 
@@ -200,8 +203,12 @@ QCoro::Task<CommandResponse<void>> M2kInputStream::closeAsync()
 	}
 
 	M2kAnalogIn *ain = m_ain;
-	auto *cmd = new M2kCallCommand<void>(
-		m_resource, [ain]() { M2K_CALL(ain, "M2kAnalogIn::stopAcquisition", ain->stopAcquisition()); });
+	const bool paired = m_paired;
+	auto *cmd = new M2kCallCommand<void>(m_resource, [ain, paired]() {
+		if(!paired) {
+			M2K_CALL(ain, "M2kAnalogIn::stopAcquisition", ain->stopAcquisition());
+		}
+	});
 	component::CommandMonitor::tag(cmd, this);
 
 	auto result = co_await component::runCommand(
@@ -226,14 +233,17 @@ QCoro::Task<CommandResponse<void>> M2kInputStream::refillAsync()
 	const unsigned samples = static_cast<unsigned>(m_config.samplesCount);
 	const unsigned kernelBuffers = m_kernelBuffers;
 	const bool restart = m_stale.exchange(false);
+	const bool paired = m_paired;
 	const QList<int> channels = m_config.enabledChannels;
 	auto samplePtr = std::make_shared<const short *>(nullptr);
 	auto scales = std::make_shared<QVector<stream::ChannelScale>>();
 
 	auto *cmd = new M2kCallCommand<void>(
-		m_resource, [ain, samples, kernelBuffers, restart, channels, samplePtr, scales]() {
+		m_resource, [ain, samples, kernelBuffers, restart, paired, channels, samplePtr, scales]() {
 			if(restart) {
 				*scales = probeScales(ain, channels);
+			}
+			if(restart && !paired) {
 				M2K_CALL(ain, "M2kAnalogIn::stopAcquisition", ain->stopAcquisition());
 				M2K_CALL(ain, "M2kAnalogIn::setKernelBuffersCount",
 					 ain->setKernelBuffersCount(kernelBuffers), M2K_ARGN("count", kernelBuffers));
@@ -274,6 +284,14 @@ QCoro::Task<CommandResponse<void>> M2kInputStream::refillAsync()
 						  m_config.enabledChannels, m_scales);
 	Q_EMIT refillSucceeded();
 	co_return result;
+}
+
+QCoro::Task<CommandResponse<void>> M2kInputStream::runAsync(std::function<void()> fn)
+{
+	auto *cmd = new M2kCallCommand<void>(m_resource, std::move(fn));
+	component::CommandMonitor::tag(cmd, this);
+	co_return co_await component::runCommand(
+		m_executor, cmd, [](const Result<void> &) {}, [this](const Error &e) { Q_EMIT streamError(e); });
 }
 
 void M2kInputStream::invalidate()
