@@ -100,24 +100,24 @@ bool Adalm2000Plugin::loadIcon()
 
 void Adalm2000Plugin::loadToolList()
 {
-	m_toolList.append(SCOPY_NEW_TOOLMENUENTRY("adalm2000_dmm", "Voltmeter",
+	m_toolList.append(SCOPY_NEW_TOOLMENUENTRY("adalm2000_osc", "Oscilloscope",
 						  ":/gui/icons/" + Style::getAttribute(json::theme::icon_theme_folder) +
-							  "/icons/tool_voltmeter.svg"));
-	m_toolList.append(SCOPY_NEW_TOOLMENUENTRY("adalm2000_power", "Power Supply",
-						  ":/gui/icons/" + Style::getAttribute(json::theme::icon_theme_folder) +
-							  "/icons/tool_power_supply.svg"));
-	m_toolList.append(SCOPY_NEW_TOOLMENUENTRY("adalm2000_dio", "Digital I/O",
-						  ":/gui/icons/" + Style::getAttribute(json::theme::icon_theme_folder) +
-							  "/icons/tool_io.svg"));
+							  "/icons/tool_oscilloscope.svg"));
 	m_toolList.append(SCOPY_NEW_TOOLMENUENTRY("adalm2000_spectrum", "Spectrum Analyzer",
 						  ":/gui/icons/" + Style::getAttribute(json::theme::icon_theme_folder) +
 							  "/icons/tool_spectrum_analyzer.svg"));
 	m_toolList.append(SCOPY_NEW_TOOLMENUENTRY("adalm2000_logic", "Logic Analyzer",
 						  ":/gui/icons/" + Style::getAttribute(json::theme::icon_theme_folder) +
 							  "/icons/tool_logic_analyzer.svg"));
-	m_toolList.append(SCOPY_NEW_TOOLMENUENTRY("adalm2000_osc", "Oscilloscope",
+	m_toolList.append(SCOPY_NEW_TOOLMENUENTRY("adalm2000_dio", "Digital I/O",
 						  ":/gui/icons/" + Style::getAttribute(json::theme::icon_theme_folder) +
-							  "/icons/tool_oscilloscope.svg"));
+							  "/icons/tool_io.svg"));
+	m_toolList.append(SCOPY_NEW_TOOLMENUENTRY("adalm2000_dmm", "Voltmeter",
+						  ":/gui/icons/" + Style::getAttribute(json::theme::icon_theme_folder) +
+							  "/icons/tool_voltmeter.svg"));
+	m_toolList.append(SCOPY_NEW_TOOLMENUENTRY("adalm2000_power", "Power Supply",
+						  ":/gui/icons/" + Style::getAttribute(json::theme::icon_theme_folder) +
+							  "/icons/tool_power_supply.svg"));
 #ifdef ADALM2000_DEVTEST
 	m_toolList.append(SCOPY_NEW_TOOLMENUENTRY("adalm2000_devtest", "Dev Test (throwaway)",
 						  ":/gui/icons/" + Style::getAttribute(json::theme::icon_theme_folder) +
@@ -146,32 +146,32 @@ bool Adalm2000Plugin::onConnect()
 
 	m_widgetGroup = new IIOWidgetGroup(this);
 
-	auto *tool = new Adalm2000VoltmeterTool(m_toolList[0], m_context.get(), m_param);
-	m_toolList[0]->setTool(tool);
+	auto *tool = new Adalm2000VoltmeterTool(m_toolList[4], m_context.get(), m_param);
+	m_toolList[4]->setTool(tool);
 
 	auto *powerTool = new Adalm2000PowerSupplyTool(m_context.get(), m_widgetGroup);
-	m_toolList[1]->setTool(powerTool);
+	m_toolList[5]->setTool(powerTool);
 
-	auto *dioTool = new Adalm2000DigitalIoTool(m_toolList[2], m_context.get(), m_widgetGroup);
-	m_toolList[2]->setTool(dioTool);
+	auto *dioTool = new Adalm2000DigitalIoTool(m_toolList[3], m_context.get(), m_widgetGroup);
+	m_toolList[3]->setTool(dioTool);
 
 	m_spectrum =
-		new M2kSpectrumController(m_toolList[3], qobject_cast<M2kContext *>(m_context.get()), m_param, this);
-	m_toolList[3]->setTool(m_spectrum->ui());
+		new M2kSpectrumController(m_toolList[1], qobject_cast<M2kContext *>(m_context.get()), m_param, this);
+	m_toolList[1]->setTool(m_spectrum->ui());
 	m_spectrum->init(m_context.get());
 	m_spectrumApi = new Adalm2000Spectrum_API(m_spectrum);
 	m_spectrumApi->setObjectName("spectrum");
 	ScopyJS::GetInstance()->registerApi(m_spectrumApi);
 
-	m_logic = new M2kLogicController(m_toolList[4], qobject_cast<M2kContext *>(m_context.get()), m_param, this);
-	m_toolList[4]->setTool(m_logic->ui());
+	m_logic = new M2kLogicController(m_toolList[2], qobject_cast<M2kContext *>(m_context.get()), m_param, this);
+	m_toolList[2]->setTool(m_logic->ui());
 	m_logic->init(m_context.get());
 	m_logicApi = new Adalm2000Logic_API(m_logic);
 	m_logicApi->setObjectName("logic");
 	ScopyJS::GetInstance()->registerApi(m_logicApi);
 
-	m_osc = new M2kOscController(m_toolList[5], qobject_cast<M2kContext *>(m_context.get()), m_param, this);
-	m_toolList[5]->setTool(m_osc->ui());
+	m_osc = new M2kOscController(m_toolList[0], qobject_cast<M2kContext *>(m_context.get()), m_param, this);
+	m_toolList[0]->setTool(m_osc->ui());
 	m_osc->init(m_context.get());
 	m_oscApi = new Adalm2000Osc_API(m_osc);
 	m_oscApi->setObjectName("osc");
@@ -240,7 +240,7 @@ bool Adalm2000Plugin::onDisconnect()
 	}
 	if(m_spectrum) {
 		// Owns its instrument widget: unhook it so the loop below does not delete it too.
-		m_toolList[3]->setTool(nullptr);
+		m_toolList[1]->setTool(nullptr);
 		delete m_spectrum;
 		m_spectrum = nullptr;
 	}
@@ -250,7 +250,7 @@ bool Adalm2000Plugin::onDisconnect()
 		m_logicApi = nullptr;
 	}
 	if(m_logic) {
-		m_toolList[4]->setTool(nullptr);
+		m_toolList[2]->setTool(nullptr);
 		delete m_logic;
 		m_logic = nullptr;
 	}
@@ -260,7 +260,7 @@ bool Adalm2000Plugin::onDisconnect()
 		m_oscApi = nullptr;
 	}
 	if(m_osc) {
-		m_toolList[5]->setTool(nullptr);
+		m_toolList[0]->setTool(nullptr);
 		delete m_osc;
 		m_osc = nullptr;
 	}
