@@ -23,6 +23,7 @@
 
 #include <QApplication>
 #include <QLoggingCategory>
+#include <QTimer>
 
 Q_LOGGING_CATEGORY(CAT_PREFERENCES, "Preferences");
 
@@ -35,6 +36,13 @@ Preferences::Preferences(QObject *parent)
 	, s(nullptr)
 {
 	connect(qobject_cast<QCoreApplication *>(parent), &QCoreApplication::aboutToQuit, this, &Preferences::save);
+#ifdef __EMSCRIPTEN__
+	QTimer *saveTimer = new QTimer(this);
+	saveTimer->setSingleShot(true);
+	saveTimer->setInterval(1000);
+	connect(saveTimer, &QTimer::timeout, this, &Preferences::save);
+	connect(this, &Preferences::preferenceChanged, saveTimer, qOverload<>(&QTimer::start));
+#endif
 }
 
 Preferences::~Preferences() {}

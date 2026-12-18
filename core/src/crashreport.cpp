@@ -73,6 +73,17 @@ void CrashReport::initSignalHandler()
 		QFile::remove(tmpFilePath_);
 	}
 
+#ifdef __EMSCRIPTEN__
+	// keep only 2 latest dumps, remove the rest;
+	// they get stored locally and eventually loaded into ram together with the preferences
+	const int maxCrashDumps = 2;
+	const QFileInfoList dumps = QDir(qd).entryInfoList({"ScopyCrashDump--*.log"}, QDir::Files, QDir::Time);
+	for(int i = maxCrashDumps; i < dumps.size(); ++i) {
+		qInfo(CAT_CRASH_REPORT) << "Removing old crash dump" << dumps[i].filePath();
+		QFile::remove(dumps[i].filePath());
+	}
+#endif
+
 	signal(SIGILL, &signalHandler);
 	signal(SIGSEGV, &signalHandler);
 	signal(SIGABRT, &signalHandler);

@@ -20,14 +20,18 @@
  */
 
 #include "serialportenumerator.h"
+#include "scopy-iioutil_config.h"
 
+#ifdef WITH_LIBSERIALPORT
 #include <libserialport.h>
+#endif
 
 using namespace scopy;
 
 QMap<QString, QString> SerialPortEnumerator::getSerialPortsName()
 {
 	QMap<QString, QString> serialPortsName;
+#ifdef WITH_LIBSERIALPORT
 	struct sp_port **serialPorts;
 	int retCode = sp_list_ports(&serialPorts);
 	if(retCode == SP_OK) {
@@ -103,5 +107,6 @@ QMap<QString, QString> SerialPortEnumerator::getSerialPortsName()
 		}
 		sp_free_port_list(serialPorts);
 	}
+#endif
 	return serialPortsName;
 }
