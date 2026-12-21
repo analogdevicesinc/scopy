@@ -20,12 +20,16 @@
  */
 
 #include "deviceregistermap.hpp"
+#include "elidedlabel.hpp"
+#include "register/bitfield/bitfieldmodel.hpp"
+#include "register/registermodel.hpp"
 #include "registercontroller.hpp"
 #include "registermaptemplate.hpp"
 #include "registermaptool.hpp"
 #include "registermapvalues.hpp"
 #include "search.hpp"
 #include "templates/registermaptemplateloader.hpp"
+#include "utils.hpp"
 
 #include <QComboBox>
 #include <QFile>
@@ -151,6 +155,9 @@ private Q_SLOTS:
 	void mapDestroyedBeforeTheEventLoop();
 	void removeAndClearDevices();
 	void searchIgnoresCase();
+	void defaultTemplateBitsMatchTheirOffsets();
+	void parseHexRefusesNonHex();
+	void longNamesAreElided();
 
 private:
 	QString writeFile(const QString &name, const QByteArray &content);
@@ -340,6 +347,75 @@ void TstTemplateOnly::searchIgnoresCase()
 	}
 	QVERIFY(Search::searchForRegisters(tmpl->getRegisterList(), "NOT_THERE").isEmpty());
 	delete tmpl;
+}
+
+void TstTemplateOnly::defaultTemplateBitsMatchTheirOffsets()
+{
+	// a register the template does not describe gets "Bit 0".."Bit 7", each on its own bit
+	RegisterMapTemplate *tmpl = loadValid();
+	QVERIFY(tmpl);
+	QVERIFY(!tmpl->getRegisterList()->contains(0x42));
+	RegisterModel *reg = tmpl->getRegisterTemplate(0x42);
+	QVERIFY(reg);
+	QCOMPARE(reg->getWidth(), 8);
+	QVector<BitFieldModel *> *bitFields = reg->getBitFields();
+	QCOMPARE(bitFields->size(), 8);
+	for(int i = 0; i < bitFields->size(); i++) {
+		const BitFieldModel *bf = bitFields->at(i);
+		QCOMPARE(bf->getName(), "Bit " + QString::number(i));
+		QCOMPARE(bf->getRegOffset(), i);
+		QCOMPARE(bf->getWidth(), 1);
+		// the value 1 << i sets this bit only
+		QCOMPARE(Utils::getBitMask(bf->getRegOffset(), bf->getWidth()), 1u << i);
+	}
+	delete tmpl;
+}
+
+void TstTemplateOnly::parseHexRefusesNonHex()
+{
+	QCOMPARE(Utils::parseHex("1f"), std::optional<uint32_t>(0x1f));
+	QCOMPARE(Utils::parseHex("0x1F"), std::optional<uint32_t>(0x1f));
+	QCOMPARE(Utils::parseHex(" 0 "), std::optional<uint32_t>(0));
+	QCOMPARE(Utils::parseHex("ffffffff"), std::optional<uint32_t>(0xffffffff));
+	// these used to become address 0
+	for(const QString &text : {"", "zz", "N/R", "err", "0x", "1g", "100000000"}) {
+		QVERIFY2(!Utils::parseHex(text), qPrintable(text));
+	}
+}
+
+void TstTemplateOnly::longNamesAreElided()
+{
+	const QFont font;
+	const QFontMetrics metrics(font);
+	const QString name = "Rx Clock and Data Delay";
+	const int width = metrics.horizontalAdvance("Rx Clock and");
+
+	// room for everything: the name as it is, on as many lines as it needs
+	const QString wide = ElidedLabel::elide(name, font, metrics.horizontalAdvance(name) + 10, 3);
+	QCOMPARE(wide, name);
+
+	// two lines: the second ends in "…", every line fits the width
+	const QString twoLines = ElidedLabel::elide(name, font, width, 2);
+	const QStringList lines = twoLines.split('\n');
+	QCOMPARE(lines.size(), 2);
+	QVERIFY2(lines.last().endsWith(QChar(0x2026)), qPrintable(twoLines));
+	for(const QString &line : lines) {
+		QVERIFY2(metrics.horizontalAdvance(line) <= width, qPrintable(line));
+	}
+
+	// one line only
+	const QString oneLine = ElidedLabel::elide(name, font, width, 1);
+	QVERIFY2(!oneLine.contains('\n') && oneLine.endsWith(QChar(0x2026)), qPrintable(oneLine));
+
+	// the label shows the elided text in a small box and keeps the whole name
+	ElidedLabel label(name);
+	// a hidden widget gets its resize event only when shown
+	label.show();
+	label.resize(width, metrics.lineSpacing() + 2);
+	QCOMPARE(label.fullText(), name);
+	QVERIFY2(label.text().endsWith(QChar(0x2026)), qPrintable(label.text()));
+	label.resize(metrics.horizontalAdvance(name) + 20, metrics.lineSpacing() * 2);
+	QCOMPARE(label.text(), name);
 }
 
 QTEST_MAIN(TstTemplateOnly)

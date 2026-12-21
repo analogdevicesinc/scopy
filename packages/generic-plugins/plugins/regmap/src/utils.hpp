@@ -22,6 +22,8 @@
 #ifndef UTILS_HPP
 #define UTILS_HPP
 
+#include "scopy-regmap_export.h"
+
 #include <QObject>
 #include <pkg-manager/pkgmanager.h>
 
@@ -33,7 +35,7 @@ class QLayout;
 
 namespace scopy::regmap {
 
-class Utils : public QObject
+class SCOPY_REGMAP_EXPORT Utils : public QObject
 {
 	Q_OBJECT
 public:
@@ -43,6 +45,8 @@ public:
 	// a bitfield default as hex, or "N/A" when the template gives none
 	static QString defaultValueText(std::optional<uint32_t> value, int size);
 	static uint32_t convertQStringToUint32(QString value);
+	// a hex number ("1f", "0x1F", spaces around allowed), or nullopt when the text is not one
+	static std::optional<uint32_t> parseHex(const QString &value);
 	// the bits of a bitfield of this width starting at this offset
 	static uint32_t getBitMask(int offset, int width);
 	static void removeLayoutMargins(QLayout *layout);

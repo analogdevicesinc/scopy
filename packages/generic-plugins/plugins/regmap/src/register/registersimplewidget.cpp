@@ -30,6 +30,8 @@
 #include <qcoreevent.h>
 #include <qdebug.h>
 
+#include "elidedlabel.hpp"
+
 #include <pluginbase/preferences.h>
 #include <regmapstylehelper.hpp>
 #include <src/utils.hpp>
@@ -76,13 +78,13 @@ RegisterSimpleWidget::RegisterSimpleWidget(RegisterModel *registerModel, QVector
 	rightLayout->addWidget(value, Qt::AlignRight);
 
 	QVBoxLayout *leftLayout = new QVBoxLayout();
-	leftLayout->setAlignment(Qt::AlignTop);
-	registerNameLabel = new QLabel(registerModel->getName());
-	registerNameLabel->setWordWrap(true);
+	// a long name ends in "…" in the room the fixed-size box has; the tooltip has all of it
+	registerNameLabel = new ElidedLabel(registerModel->getName());
 	leftLayout->addWidget(registerNameLabel);
 
-	regBaseInfo->addLayout(leftLayout);
-	regBaseInfo->addLayout(rightLayout);
+	// the name takes what the address and the value leave
+	regBaseInfo->addLayout(leftLayout, 1);
+	regBaseInfo->addLayout(rightLayout, 0);
 
 	regBaseInfoWidget->setLayout(regBaseInfo);
 	// to make sure table proportions are good we use a fixed size for this

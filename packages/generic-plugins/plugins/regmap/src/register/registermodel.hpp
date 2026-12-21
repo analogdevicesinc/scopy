@@ -22,13 +22,15 @@
 #ifndef REGISTERMODEL_HPP
 #define REGISTERMODEL_HPP
 
+#include "scopy-regmap_export.h"
+
 #include <QObject>
 #include <registermaptemplate.hpp>
 
 namespace scopy::regmap {
 class BitFieldModel;
 
-class RegisterModel : public QObject
+class SCOPY_REGMAP_EXPORT RegisterModel : public QObject
 {
 	Q_OBJECT
 public:
