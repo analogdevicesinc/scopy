@@ -35,7 +35,7 @@ QCoro::Task<QVector<RegisterResponse<void>>> RegisterWriter::writeEach(QPointer<
 	for(const auto &[addr, value] : std::as_const(values)) {
 		if(!self) {
 			const CommandResponse<void> gone(QUuid(),
-							 Unexpected{Error{-ENODEV, "register writer deleted"}});
+							 Unexpected<Error>{Error{-ENODEV, "register writer deleted"}});
 			results.append(RegisterResponse<void>{addr, gone});
 			continue;
 		}

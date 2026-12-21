@@ -34,8 +34,8 @@ QCoro::Task<QVector<RegisterResponse<uint32_t>>> RegisterReader::readEach(QPoint
 	results.reserve(addrs.size());
 	for(uint32_t addr : std::as_const(addrs)) {
 		if(!self) {
-			const CommandResponse<uint32_t> gone(QUuid(),
-							     Unexpected{Error{-ENODEV, "register reader deleted"}});
+			const CommandResponse<uint32_t> gone(
+				QUuid(), Unexpected<Error>{Error{-ENODEV, "register reader deleted"}});
 			results.append(RegisterResponse<uint32_t>{addr, gone});
 			continue;
 		}

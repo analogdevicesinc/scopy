@@ -29,11 +29,8 @@ setup_scopy_tests(pluginloader)
 set(VALUES_TEST_TARGET ${PROJECT_NAME}_test_registermapvalues)
 file(GLOB FILE_ACCESS_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../src/file/*.cpp)
 add_executable(
-	${VALUES_TEST_TARGET}
-	tst_registermapvalues.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/../src/registermapvalues.cpp
-	${CMAKE_CURRENT_SOURCE_DIR}/../src/logging_categories.cpp
-	${FILE_ACCESS_SOURCES}
+	${VALUES_TEST_TARGET} tst_registermapvalues.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../src/registermapvalues.cpp
+			      ${CMAKE_CURRENT_SOURCE_DIR}/../src/logging_categories.cpp ${FILE_ACCESS_SOURCES}
 )
 target_include_directories(
 	${VALUES_TEST_TARGET} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src ${CMAKE_CURRENT_SOURCE_DIR}/../include/regmap
