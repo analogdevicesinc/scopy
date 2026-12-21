@@ -19,14 +19,15 @@
  *
  */
 
-#pragma once
+#ifndef REGISTERDATA_HPP
+#define REGISTERDATA_HPP
 
-#include "core/result.h"
+#include <core/result.h>
 
 #include <cstdint>
 #include <optional>
 
-namespace scopy::component {
+namespace scopy::regmap {
 
 enum class RegisterAccessStatus
 {
@@ -35,7 +36,7 @@ enum class RegisterAccessStatus
 	Error
 };
 
-// One register access: the input of a read or write strategy and its result.
+// The state of one register in the register map: its latest result, or a call running for it.
 // address is always the template address (no address space bit).
 struct RegisterData
 {
@@ -57,4 +58,6 @@ struct RegisterData
 	bool isError() const { return status == RegisterAccessStatus::Error; }
 };
 
-} // namespace scopy::component
+} // namespace scopy::regmap
+
+#endif // REGISTERDATA_HPP

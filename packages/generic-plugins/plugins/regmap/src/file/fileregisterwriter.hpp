@@ -24,28 +24,29 @@
 #include "file/registervaluesfile.hpp"
 #include "scopy-regmap_export.h"
 
-#include <component/regmap/iregisterwritestrategy.h>
+#include <component/registerwriter.h>
 
 namespace scopy::regmap::file {
 
-using component::IRegisterWriteStrategy;
-using component::RegisterData;
-
 // Writes registers to a register values file: a write replaces the address's line (keeping its format) or
-// appends one as "5,af". A range is one pass over the file, in order; a file that can't be read or written
-// gives -EIO for every register.
-class SCOPY_REGMAP_EXPORT FileRegisterWriteStrategy : public IRegisterWriteStrategy
+// appends one as "5,af". No command runs: every response has a null command id. A range is one pass over the
+// file, in order; a file that can't be read or written gives -EIO for every register.
+class SCOPY_REGMAP_EXPORT FileRegisterWriter : public component::RegisterWriter
 {
 	Q_OBJECT
 public:
-	explicit FileRegisterWriteStrategy(const QString &path, QObject *parent = nullptr);
+	explicit FileRegisterWriter(const QString &path, QObject *parent = nullptr);
 
 	QString path() const;
 
-	QCoro::Task<RegisterData> write(RegisterData data) override;
-	QCoro::Task<QVector<RegisterData>> writeRange(QVector<RegisterData> data) override;
+	QCoro::Task<CommandResponse<void>> writeAsync(uint32_t addr, uint32_t value) override;
+	QCoro::Task<QVector<component::RegisterResponse<void>>>
+	writeRangeAsync(QVector<QPair<uint32_t, uint32_t>> values) override;
 
 private:
+	// synchronous: the file is written once, and nothing is awaited
+	QVector<component::RegisterResponse<void>> writeValues(const QVector<QPair<uint32_t, uint32_t>> &values);
+
 	RegisterValuesFile m_file;
 };
 

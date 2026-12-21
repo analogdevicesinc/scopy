@@ -19,31 +19,28 @@
  *
  */
 
-#pragma once
-
-#include "component/regmap/iregisterreadstrategy.h"
-#include "component/regmap/iregisterwritestrategy.h"
+#ifndef REGISTERACCESS_HPP
+#define REGISTERACCESS_HPP
 
 #include <QPointer>
-#include <QString>
+
+#include <component/registerreader.h>
+#include <component/registerwriter.h>
 
 #include <cstdint>
-#include "component/component_export.h"
 
-namespace scopy::component {
+namespace scopy::regmap {
 
-class Device;
-
-// A read and a write strategy, owned by the device controller. Either can be null.
-struct RegisterStrategies
+// Where a device's register map reads and writes: a reader and a writer leaf (either can be null), and the
+// address space OR-ed into every device call. The leaves belong to someone else (the device controller, or the
+// plugin for a file): they are only held.
+struct RegisterAccess
 {
-	QPointer<IRegisterReadStrategy> read;
-	QPointer<IRegisterWriteStrategy> write;
+	QPointer<component::RegisterReader> reader;
+	QPointer<component::RegisterWriter> writer;
+	uint32_t addressSpace = 0;
 };
 
-// The register strategies of a device, for one address space (OR-ed into the device call only).
-// They are children of the device, one pair per address space, created once and then reused.
-// Empty if the device has no register access.
-COMPONENT_EXPORT RegisterStrategies registerStrategies(Device *device, uint32_t addressSpace = 0);
+} // namespace scopy::regmap
 
-} // namespace scopy::component
+#endif // REGISTERACCESS_HPP

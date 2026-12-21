@@ -21,17 +21,19 @@
 
 #include "registermapvalues.hpp"
 
-#include "file/fileregisterreadstrategy.hpp"
-#include "file/fileregisterwritestrategy.hpp"
+#include "file/fileregisterreader.hpp"
+#include "file/fileregisterwriter.hpp"
 
 #include <QFile>
 #include <QHash>
+#include <QPointer>
 #include <QSet>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <qcoro/qcorotask.h>
 #include <qcoro/qcorotimer.h>
+#include <QUuid>
 
 #include <cerrno>
 #include <chrono>
@@ -47,43 +49,45 @@ struct FakeRegisters
 	QHash<uint32_t, uint32_t> values;
 	QSet<uint32_t> failing;
 	std::chrono::milliseconds delay{0};
-	QList<QVector<uint32_t>> reads; // the addresses of every read call
+	QList<QVector<uint32_t>> reads;	    // the device addresses of every read call
+	QList<QVector<uint32_t>> writes;    // the device addresses of every write call
+	QPointer<QObject> deleteDuringRead; // deleted while the next read runs
 };
 
-RegisterData answer(FakeRegisters *regs, uint32_t address)
+CommandResponse<uint32_t> answer(FakeRegisters *regs, uint32_t address)
 {
 	if(regs->failing.contains(address)) {
-		return RegisterData::failed(address, Error{-EIO, "bad address"});
+		return CommandResponse<uint32_t>(QUuid(), Unexpected{Error{-EIO, "bad address"}});
 	}
-	return RegisterData::ok(address, regs->values.value(address));
+	return CommandResponse<uint32_t>(QUuid(), regs->values.value(address));
 }
 
-class FakeReadStrategy : public IRegisterReadStrategy
+// a single read or a range is one call; both only use copies after the co_await, as the contract says
+class FakeReader : public RegisterReader
 {
 public:
-	explicit FakeReadStrategy(FakeRegisters *regs)
+	explicit FakeReader(FakeRegisters *regs)
 		: m_regs(regs)
 	{}
-	QCoro::Task<RegisterData> read(RegisterData data) override
+	QCoro::Task<CommandResponse<uint32_t>> readAsync(uint32_t addr) override
 	{
-		const QVector<RegisterData> input{data};
-		QVector<RegisterData> results = co_await readRange(input);
-		co_return results.first();
+		const QVector<uint32_t> addrs{addr};
+		QVector<RegisterResponse<uint32_t>> results = co_await readRangeAsync(addrs);
+		co_return results.first().response;
 	}
-	QCoro::Task<QVector<RegisterData>> readRange(QVector<RegisterData> data) override
+	QCoro::Task<QVector<RegisterResponse<uint32_t>>> readRangeAsync(QVector<uint32_t> addrs) override
 	{
 		FakeRegisters *regs = m_regs;
-		QVector<uint32_t> addresses;
-		for(const RegisterData &d : data) {
-			addresses.append(d.address);
+		regs->reads.append(addrs);
+		if(regs->deleteDuringRead) {
+			regs->deleteDuringRead->deleteLater();
 		}
-		regs->reads.append(addresses);
 		if(regs->delay.count()) {
 			co_await QCoro::sleepFor(regs->delay);
 		}
-		QVector<RegisterData> results;
-		for(uint32_t address : addresses) {
-			results.append(answer(regs, address));
+		QVector<RegisterResponse<uint32_t>> results;
+		for(uint32_t addr : std::as_const(addrs)) {
+			results.append(RegisterResponse<uint32_t>{addr, answer(regs, addr)});
 		}
 		co_return results;
 	}
@@ -92,29 +96,33 @@ private:
 	FakeRegisters *m_regs;
 };
 
-class FakeWriteStrategy : public IRegisterWriteStrategy
+class FakeWriter : public RegisterWriter
 {
 public:
-	explicit FakeWriteStrategy(FakeRegisters *regs)
+	explicit FakeWriter(FakeRegisters *regs)
 		: m_regs(regs)
 	{}
-	QCoro::Task<RegisterData> write(RegisterData data) override
+	QCoro::Task<CommandResponse<void>> writeAsync(uint32_t addr, uint32_t value) override
 	{
-		const QVector<RegisterData> input{data};
-		QVector<RegisterData> results = co_await writeRange(input);
-		co_return results.first();
+		const QVector<QPair<uint32_t, uint32_t>> values{{addr, value}};
+		QVector<RegisterResponse<void>> results = co_await writeRangeAsync(values);
+		co_return results.first().response;
 	}
-	QCoro::Task<QVector<RegisterData>> writeRange(QVector<RegisterData> data) override
+	QCoro::Task<QVector<RegisterResponse<void>>> writeRangeAsync(QVector<QPair<uint32_t, uint32_t>> values) override
 	{
-		QVector<RegisterData> results;
-		for(const RegisterData &d : data) {
-			if(m_regs->failing.contains(d.address)) {
-				results.append(RegisterData::failed(d.address, Error{-EIO, "bad address"}));
+		QVector<uint32_t> addrs;
+		QVector<RegisterResponse<void>> results;
+		for(const auto &[addr, value] : std::as_const(values)) {
+			addrs.append(addr);
+			if(m_regs->failing.contains(addr)) {
+				results.append(RegisterResponse<void>{
+					addr, CommandResponse<void>(QUuid(), Unexpected{Error{-EIO, "bad address"}})});
 			} else {
-				m_regs->values.insert(d.address, *d.value);
-				results.append(RegisterData::ok(d.address, *d.value));
+				m_regs->values.insert(addr, value);
+				results.append(RegisterResponse<void>{addr, CommandResponse<void>(QUuid())});
 			}
 		}
+		m_regs->writes.append(addrs);
 		co_return results;
 	}
 
@@ -146,17 +154,19 @@ private Q_SLOTS:
 	void writeOnlyHasNoReadBack();
 	void dumpWritesOkEntries();
 	void dumpReplacesTheFile();
-	void noStrategy();
-	void fileStrategies();
+	void noReaderOrWriter();
+	void fileLeaves();
+	void addressSpaceGoesToTheDeviceOnly();
+	void valuesDeletedWhileReading();
 	void errorText();
 };
 
 void TstRegisterMapValues::rangeRefreshesOnce()
 {
 	FakeRegisters regs;
-	FakeReadStrategy reader(&regs);
-	FakeWriteStrategy writer(&regs);
-	RegisterMapValues values(&reader, &writer, "dev");
+	FakeReader reader(&regs);
+	FakeWriter writer(&regs);
+	RegisterMapValues values({&reader, &writer}, "dev");
 
 	QStringList events;
 	connect(&values, &RegisterMapValues::dataChanged, this,
@@ -166,7 +176,7 @@ void TstRegisterMapValues::rangeRefreshesOnce()
 
 	const QVector<RegisterData> results = QCoro::waitFor(values.readRange(0x0, 0xff));
 	QCOMPARE(results.size(), 256);
-	// one strategy call, one refresh, the value before the buttons
+	// one range call, one refresh, the value before the buttons
 	QCOMPARE(regs.reads.size(), 1);
 	QCOMPARE(events, (QStringList{"pending 256 1", "data 256", "pending 256 0"}));
 }
@@ -176,8 +186,8 @@ void TstRegisterMapValues::errorIsStored()
 	FakeRegisters regs;
 	regs.values.insert(0x1, 0x11);
 	regs.failing.insert(0x2);
-	FakeReadStrategy reader(&regs);
-	RegisterMapValues values(&reader, nullptr, "dev");
+	FakeReader reader(&regs);
+	RegisterMapValues values({&reader, nullptr}, "dev");
 
 	QCoro::waitFor(values.readRange(0x1, 0x3));
 	const RegisterData *ok = values.get(0x1);
@@ -195,8 +205,8 @@ void TstRegisterMapValues::pendingRegisterIsSkipped()
 	FakeRegisters regs;
 	regs.values.insert(0x1, 0x11);
 	regs.delay = std::chrono::milliseconds(50);
-	FakeReadStrategy reader(&regs);
-	RegisterMapValues values(&reader, nullptr, "dev");
+	FakeReader reader(&regs);
+	RegisterMapValues values({&reader, nullptr}, "dev");
 
 	// QCoro tasks start right away: the first read is running
 	QCoro::Task<RegisterData> running = values.read(0x1);
@@ -218,9 +228,9 @@ void TstRegisterMapValues::pendingRegisterIsSkipped()
 void TstRegisterMapValues::writeIsReadBack()
 {
 	FakeRegisters regs;
-	FakeReadStrategy reader(&regs);
-	FakeWriteStrategy writer(&regs);
-	RegisterMapValues values(&reader, &writer, "dev");
+	FakeReader reader(&regs);
+	FakeWriter writer(&regs);
+	RegisterMapValues values({&reader, &writer}, "dev");
 
 	const RegisterData w = QCoro::waitFor(values.writeThenRead(0x5, 0x33));
 	QVERIFY(w.isOk());
@@ -233,9 +243,9 @@ void TstRegisterMapValues::failedWriteRestores()
 {
 	FakeRegisters regs;
 	regs.values.insert(0x9, 0x1);
-	FakeReadStrategy reader(&regs);
-	FakeWriteStrategy writer(&regs);
-	RegisterMapValues values(&reader, &writer, "dev");
+	FakeReader reader(&regs);
+	FakeWriter writer(&regs);
+	RegisterMapValues values({&reader, &writer}, "dev");
 	QCoro::waitFor(values.read(0x9));
 
 	regs.failing.insert(0x9);
@@ -262,9 +272,9 @@ void TstRegisterMapValues::partialWriteFromFile()
 
 	FakeRegisters regs;
 	regs.failing.insert(0x2);
-	FakeReadStrategy reader(&regs);
-	FakeWriteStrategy writer(&regs);
-	RegisterMapValues values(&reader, &writer, "dev");
+	FakeReader reader(&regs);
+	FakeWriter writer(&regs);
+	RegisterMapValues values({&reader, &writer}, "dev");
 	QSignalSpy data(&values, &RegisterMapValues::dataChanged);
 
 	QCoro::waitFor(values.writeFromFile(path));
@@ -289,9 +299,9 @@ void TstRegisterMapValues::writeFromFileKeepsEveryLine()
 	file.close();
 
 	FakeRegisters regs;
-	FakeReadStrategy reader(&regs);
-	FakeWriteStrategy writer(&regs);
-	RegisterMapValues values(&reader, &writer, "dev");
+	FakeReader reader(&regs);
+	FakeWriter writer(&regs);
+	RegisterMapValues values({&reader, &writer}, "dev");
 
 	QCoro::waitFor(values.writeFromFile(path));
 	// every line is written, in file order: the last value of 0x3 is on the device
@@ -303,8 +313,8 @@ void TstRegisterMapValues::writeFromFileKeepsEveryLine()
 void TstRegisterMapValues::writeOnlyHasNoReadBack()
 {
 	FakeRegisters regs;
-	FakeWriteStrategy writer(&regs);
-	RegisterMapValues values(nullptr, &writer, "dev");
+	FakeWriter writer(&regs);
+	RegisterMapValues values({nullptr, &writer}, "dev");
 
 	const RegisterData w = QCoro::waitFor(values.writeThenRead(0x5, 0x33));
 	QVERIFY(w.isOk());
@@ -321,8 +331,8 @@ void TstRegisterMapValues::dumpWritesOkEntries()
 	regs.values.insert(0x1, 0xab);
 	regs.values.insert(0x10, 0x5);
 	regs.failing.insert(0x2);
-	FakeReadStrategy reader(&regs);
-	RegisterMapValues values(&reader, nullptr, "dev");
+	FakeReader reader(&regs);
+	RegisterMapValues values({&reader, nullptr}, "dev");
 	QCoro::waitFor(values.read(0x10));
 
 	QTemporaryDir dir;
@@ -336,8 +346,8 @@ void TstRegisterMapValues::dumpReplacesTheFile()
 {
 	FakeRegisters regs;
 	regs.values.insert(0x7, 0x1);
-	FakeReadStrategy reader(&regs);
-	RegisterMapValues values(&reader, nullptr, "dev");
+	FakeReader reader(&regs);
+	RegisterMapValues values({&reader, nullptr}, "dev");
 	QCoro::waitFor(values.read(0x7));
 
 	QTemporaryDir dir;
@@ -351,9 +361,9 @@ void TstRegisterMapValues::dumpReplacesTheFile()
 	QCOMPARE(readText(path), QString("7,1\n"));
 }
 
-void TstRegisterMapValues::noStrategy()
+void TstRegisterMapValues::noReaderOrWriter()
 {
-	RegisterMapValues values(nullptr, nullptr, "dev");
+	RegisterMapValues values({nullptr, nullptr}, "dev");
 	const RegisterData r = QCoro::waitFor(values.read(0x1));
 	QVERIFY(r.isError());
 	QCOMPARE(r.error->code, -ENOTSUP);
@@ -362,7 +372,7 @@ void TstRegisterMapValues::noStrategy()
 	QVERIFY(!values.get(0x1));
 }
 
-void TstRegisterMapValues::fileStrategies()
+void TstRegisterMapValues::fileLeaves()
 {
 	// a device whose registers live in a file (Access::File): the real file pair, no fake
 	QTemporaryDir dir;
@@ -372,9 +382,9 @@ void TstRegisterMapValues::fileStrategies()
 	file.write("1,11\n");
 	file.close();
 
-	file::FileRegisterReadStrategy reader(path);
-	file::FileRegisterWriteStrategy writer(path);
-	RegisterMapValues values(&reader, &writer, "file");
+	file::FileRegisterReader reader(path);
+	file::FileRegisterWriter writer(path);
+	RegisterMapValues values({&reader, &writer}, "file");
 
 	const RegisterData inFile = QCoro::waitFor(values.read(0x1));
 	QVERIFY(inFile.isOk());
@@ -390,6 +400,55 @@ void TstRegisterMapValues::fileStrategies()
 	QVERIFY(written.isOk());
 	QCOMPARE(*values.get(0x2)->value, 0x22u);
 	QCOMPARE(readText(path), QString("1,11\n2,22\n"));
+}
+
+void TstRegisterMapValues::addressSpaceGoesToTheDeviceOnly()
+{
+	constexpr uint32_t AXI = 0x80000000;
+	FakeRegisters regs;
+	regs.values.insert(AXI | 0x4, 0x44);
+	regs.values.insert(AXI | 0x5, 0x55);
+	FakeReader reader(&regs);
+	FakeWriter writer(&regs);
+	RegisterMapValues values({&reader, &writer, AXI}, "dev");
+
+	// a single read and a range: the device sees the space, the values keep the template address
+	const RegisterData one = QCoro::waitFor(values.read(0x4));
+	QCOMPARE(one.address, 0x4u);
+	QCOMPARE(*one.value, 0x44u);
+	const QVector<RegisterData> range = QCoro::waitFor(values.readRange(0x4, 0x5));
+	QCOMPARE(range.size(), 2);
+	QCOMPARE(range[1].address, 0x5u);
+	QCOMPARE(*range[1].value, 0x55u);
+	QVERIFY(values.get(0x5));
+	QVERIFY(!values.get(AXI | 0x5));
+
+	// a write and its read-back
+	const RegisterData w = QCoro::waitFor(values.writeThenRead(0x8, 0x1));
+	QCOMPARE(w.address, 0x8u);
+	QVERIFY(w.isOk());
+	QCOMPARE(*w.value, 0x1u);
+	QCOMPARE(regs.values.value(AXI | 0x8), 0x1u);
+	QCOMPARE(*values.get(0x8)->value, 0x1u);
+
+	QCOMPARE(regs.reads, (QList<QVector<uint32_t>>{{AXI | 0x4}, {AXI | 0x4, AXI | 0x5}, {AXI | 0x8}}));
+	QCOMPARE(regs.writes, (QList<QVector<uint32_t>>{{AXI | 0x8}}));
+}
+
+void TstRegisterMapValues::valuesDeletedWhileReading()
+{
+	FakeRegisters regs;
+	regs.values.insert(0x1, 0x11);
+	regs.delay = std::chrono::milliseconds(10);
+	FakeReader reader(&regs);
+	QPointer<RegisterMapValues> values = new RegisterMapValues({&reader, nullptr}, "dev");
+	regs.deleteDuringRead = values.data();
+
+	// the call still answers, and nothing is stored on the deleted values
+	const RegisterData r = QCoro::waitFor(values->read(0x1));
+	QVERIFY(!values);
+	QVERIFY(r.isOk());
+	QCOMPARE(*r.value, 0x11u);
 }
 
 void TstRegisterMapValues::errorText()

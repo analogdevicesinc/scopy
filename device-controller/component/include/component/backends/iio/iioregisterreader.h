@@ -52,6 +52,8 @@ public:
 			  QObject *parent = nullptr);
 
 	QCoro::Task<CommandResponse<uint32_t>> readAsync(uint32_t addr) override;
+	// one read per address: libiio has no batch register access
+	QCoro::Task<QVector<RegisterResponse<uint32_t>>> readRangeAsync(QVector<uint32_t> addrs) override;
 
 private:
 	scopy::iio::IDeviceOps *m_ops;

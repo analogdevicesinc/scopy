@@ -24,14 +24,12 @@ file(
 	GLOB
 	COMPONENT_HEADERS
 	include/component/*.h
-	include/component/regmap/*.h
 	include/component/backends/iio/*.h
 )
 file(
 	GLOB
 	COMPONENT_SOURCES
 	src/*.cpp
-	src/regmap/*.cpp
 	src/backends/iio/*.cpp
 )
 

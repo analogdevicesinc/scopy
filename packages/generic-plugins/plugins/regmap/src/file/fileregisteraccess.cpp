@@ -19,40 +19,43 @@
  *
  */
 
-#include "file/fileregisterstrategies.hpp"
+#include "file/fileregisteraccess.hpp"
 
-#include "file/fileregisterreadstrategy.hpp"
-#include "file/fileregisterwritestrategy.hpp"
+#include "file/fileregisterreader.hpp"
+#include "file/fileregisterwriter.hpp"
 
 #include <QObject>
 
 using namespace scopy;
+using namespace scopy::regmap;
 
 namespace {
-template <typename Strategy>
-Strategy *findByPath(QObject *owner, const QString &path)
+
+template <typename Leaf>
+Leaf *findByPath(QObject *owner, const QString &path)
 {
-	for(Strategy *s : owner->findChildren<Strategy *>(Qt::FindDirectChildrenOnly)) {
-		if(s->path() == path) {
-			return s;
+	for(Leaf *leaf : owner->findChildren<Leaf *>(Qt::FindDirectChildrenOnly)) {
+		if(leaf->path() == path) {
+			return leaf;
 		}
 	}
 	return nullptr;
 }
+
 } // namespace
 
-component::RegisterStrategies regmap::file::fileRegisterStrategies(const QString &path, QObject *owner)
+RegisterAccess regmap::file::fileRegisterAccess(const QString &path, QObject *owner)
 {
 	if(path.isEmpty() || !owner) {
 		return {};
 	}
-	auto *read = findByPath<FileRegisterReadStrategy>(owner, path);
-	if(!read) {
-		read = new FileRegisterReadStrategy(path, owner);
+	auto *reader = findByPath<FileRegisterReader>(owner, path);
+	if(!reader) {
+		reader = new FileRegisterReader(path, owner);
 	}
-	auto *write = findByPath<FileRegisterWriteStrategy>(owner, path);
-	if(!write) {
-		write = new FileRegisterWriteStrategy(path, owner);
+	auto *writer = findByPath<FileRegisterWriter>(owner, path);
+	if(!writer) {
+		writer = new FileRegisterWriter(path, owner);
 	}
-	return {read, write};
+	return {reader, writer, 0};
 }

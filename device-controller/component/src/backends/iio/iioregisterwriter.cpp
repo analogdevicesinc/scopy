@@ -59,3 +59,9 @@ QCoro::Task<CommandResponse<void>> IIORegisterWriter::writeAsync(uint32_t addr, 
 			}
 		});
 }
+
+QCoro::Task<QVector<component::RegisterResponse<void>>>
+IIORegisterWriter::writeRangeAsync(QVector<QPair<uint32_t, uint32_t>> values)
+{
+	return writeEach(this, std::move(values));
+}

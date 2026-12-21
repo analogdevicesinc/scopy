@@ -58,7 +58,7 @@ public:
 	void toggleAutoread(bool toggled);
 	void applyFilters(QString filter);
 	bool hasTemplate();
-	// false for a template-only device: no read/write strategy is set
+	// false for a template-only device: no register read/write
 	bool hasReadWrite() const;
 	bool getAutoread();
 	void startTutorial();

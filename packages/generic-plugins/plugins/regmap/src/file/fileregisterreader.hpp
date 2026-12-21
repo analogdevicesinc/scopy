@@ -24,28 +24,28 @@
 #include "file/registervaluesfile.hpp"
 #include "scopy-regmap_export.h"
 
-#include <component/regmap/iregisterreadstrategy.h>
+#include <component/registerreader.h>
 
 namespace scopy::regmap::file {
 
-using component::IRegisterReadStrategy;
-using component::RegisterData;
-
-// Reads registers from a register values file, as if it were a device.
-// A range is one pass over the file; an address with no line in the file gets -ENOENT, a file
-// that can't be read gives -EIO for every register.
-class SCOPY_REGMAP_EXPORT FileRegisterReadStrategy : public IRegisterReadStrategy
+// Reads registers from a register values file, as if it were a device. No command runs: every response has a
+// null command id. A range is one pass over the file; an address with no line in the file gets -ENOENT (the
+// first line of an address wins), a file that can't be read gives -EIO for every register.
+class SCOPY_REGMAP_EXPORT FileRegisterReader : public component::RegisterReader
 {
 	Q_OBJECT
 public:
-	explicit FileRegisterReadStrategy(const QString &path, QObject *parent = nullptr);
+	explicit FileRegisterReader(const QString &path, QObject *parent = nullptr);
 
 	QString path() const;
 
-	QCoro::Task<RegisterData> read(RegisterData data) override;
-	QCoro::Task<QVector<RegisterData>> readRange(QVector<RegisterData> data) override;
+	QCoro::Task<CommandResponse<uint32_t>> readAsync(uint32_t addr) override;
+	QCoro::Task<QVector<component::RegisterResponse<uint32_t>>> readRangeAsync(QVector<uint32_t> addrs) override;
 
 private:
+	// synchronous: the file is read once, and nothing is awaited
+	QVector<component::RegisterResponse<uint32_t>> readValues(const QVector<uint32_t> &addrs);
+
 	RegisterValuesFile m_file;
 };
 
