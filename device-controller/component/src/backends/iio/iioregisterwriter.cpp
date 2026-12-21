@@ -26,6 +26,7 @@
 #include "core/icmdexecutor.h"
 #include "iioutil/commands/regwritecommand.h"
 
+#include <QPointer>
 #include <qcoro/qcorofuture.h>
 
 using namespace scopy;
@@ -43,7 +44,18 @@ QCoro::Task<CommandResponse<void>> IIORegisterWriter::writeAsync(uint32_t addr, 
 {
 	auto *cmd = new scopy::iio::RegWriteCommand(m_ops, m_handle, addr, value);
 	CommandMonitor::tag(cmd, this);
+	// see IIORegisterReader::readAsync: no emit on a leaf deleted while the command runs
+	QPointer<IIORegisterWriter> self(this);
 	return runCommand(
-		m_executor, cmd, [this, addr](Result<void> &) { Q_EMIT writeSucceeded(addr); },
-		[this](const scopy::Error &error) { Q_EMIT writeFailed(error); });
+		m_executor, cmd,
+		[self, addr](Result<void> &) {
+			if(self) {
+				Q_EMIT self->writeSucceeded(addr);
+			}
+		},
+		[self](const scopy::Error &error) {
+			if(self) {
+				Q_EMIT self->writeFailed(error);
+			}
+		});
 }
