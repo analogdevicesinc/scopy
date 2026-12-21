@@ -28,6 +28,7 @@
 namespace scopy::datamonitor {
 
 class DataLoggerPlugin;
+class DatamonitorTool;
 
 class SCOPY_DATALOGGER_EXPORT DataLogger_API : public ApiObject
 {
@@ -71,6 +72,9 @@ public:
 	Q_INVOKABLE void setToolName(const QString &currentToolName, const QString &newToolName);
 
 private:
+	// Calls fail(fn, ...) and returns nullptr on a miss, so every function reports the same message.
+	DatamonitorTool *requireMonitorTool(const QString &fn, const QString &toolName);
+
 	DataLoggerPlugin *m_dataLoggerPlugin;
 	QString m_activeTool;
 };

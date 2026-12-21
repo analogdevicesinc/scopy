@@ -21,62 +21,111 @@ How Script Execution Works
 - The scripting tool provides a code editor, console, and run control.
 - Scripts can be run from the editor or loaded from file.
 
+Error Handling
+--------------
+
+Most calls to the ``scopy``, ``acq``, ``regmap`` and ``datalogger`` APIs throw a JavaScript ``Error`` when
+they cannot do what was asked: an unknown device, tool or register map, an invalid argument, a running
+acquisition. Some older calls still only log a warning and return false or an empty value; they will be
+converted to throw over time.
+Getters, list functions and yes/no queries don't throw; they return an empty value, 0 or false.
+The exception is ``regmap.readRegister()``, which reads from the device and throws like a write.
+The text in brackets at the end of the message is the system error text and depends on the platform.
+
+The error has two extra properties:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Property
+     - Description
+   * - e.function
+     - The call that failed, for example ``scopy.connectDevice``.
+   * - e.errno
+     - The reason, as a standard errno number:
+
+       - 2 (ENOENT): unknown device, tool, block, plot, decoder, monitor or register map
+       - 5 (EIO): the device or a file refused the request
+       - 16 (EBUSY): the acquisition is running, call ``acq.stop()`` first
+       - 19 (ENODEV): no device or instrument is connected
+       - 22 (EINVAL): invalid argument
+
+The message has the form ``<function>: <reason> (<errno text>)``, for example:
+
+.. code-block:: text
+
+    scopy.connectDevice: no device 'abc', see scopy.getDevicesName() (No such file or directory)
+
+An uncaught error stops the script and is printed with the file and line of the failing call. A script
+run with ``--script`` then exits with status 1.
+
+To handle an error and continue, catch it and check ``e.errno``:
+
+.. code-block:: javascript
+
+    const EBUSY = 16;
+    try {
+        acq.setMode("triggered");
+    } catch (e) {
+        if (e.errno !== EBUSY) {
+            throw e;
+        }
+        acq.stop();
+        acq.setMode("triggered");
+    }
+
 Scripting Examples
 --------------------------
+
+The examples use an ADALM-Pluto at ``ip:192.168.2.1``. ``scopy.addDevice()`` returns an empty id when
+the device is already added, so its id is then taken from ``scopy.getDevicesName()``.
 
 1. Connect to a device and iterate through its tools
 
 .. code-block:: javascript
 
-    // Find and connect to the first available device
-    let devices = scopy.getDevicesName();
-    if (devices.length !== 0) {
-        let devID = scopy.addDevice(devices[0], "");
-        let connected = scopy.connectDevice(devID);
-        if (connected) {
-            let tools = scopy.getTools();
-            for (let i = 0; i < tools.length; i++) {
-                // Tool iteration
-            }
-            scopy.disconnectDevice(devID);
-        }
+    let uri = "ip:192.168.2.1";
+    let devID = scopy.addDevice(uri) || scopy.getDevicesName().find(d => d.includes(uri));
+    scopy.connectDevice(devID);
+    for (let t = 0; t < 40 && scopy.getTools().length === 0; t++) {
+        msleep(250);
     }
+    let tools = scopy.getTools();
+    for (let i = 0; i < tools.length; i++) {
+        printToConsole(tools[i]);
+    }
+    scopy.disconnectDevice(devID);
 
-2. Connect to a device, switch to regmap, and read register 0x00
+2. Connect to a device, switch to the register map, and read register 0x0
 
 .. code-block:: javascript
 
-    // Find and connect to the first available device, switch to RegMap, and read register 0x00
-    let devices = scopy.getDevicesName();
-    if (devices.length !== 0) {
-        let devID = scopy.addDevice(devices[0], "");
-        let connected = scopy.connectDevice(devID);
-        if (connected) {
-            let switched = scopy.switchTool(devID, "RegMap");
-            if (switched) {
-                let value = regmap.read(0x00);
-                // Register value read
-            }
-            scopy.disconnectDevice(devID);
-        }
+    let uri = "ip:192.168.2.1";
+    let devID = scopy.addDevice(uri) || scopy.getDevicesName().find(d => d.includes(uri));
+    scopy.connectDevice(devID);
+    for (let t = 0; t < 40 && scopy.getTools().length === 0; t++) {
+        msleep(250);
     }
+    scopy.switchTool(devID, "Register map");
+    let value = regmap.readRegister("0x0");
+    scopy.disconnectDevice(devID);
 
 3. With a connected device: in the register map, read the first register, change its value to 1, read again, then restore the original value (with msleep)
 
 .. code-block:: javascript
 
-    // Assumes device is already connected and RegMap tool is active
-    let originalValue = regmap.read(0x00);
+    let originalValue = regmap.readRegister("0x0");
 
-    regmap.write(0x00, 1);
-    scopy.msleep(1000);
+    regmap.write("0x0", "0x1");
+    msleep(1000);
 
-    let newValue = regmap.read(0x00);
+    let newValue = regmap.readRegister("0x0");
 
-    regmap.write(0x00, originalValue);
-    scopy.msleep(1000);
+    regmap.write("0x0", originalValue);
+    msleep(1000);
 
-    let restoredValue = regmap.read(0x00);
+    let restoredValue = regmap.readRegister("0x0");
 
 Command Line Scripting
 ----------------------

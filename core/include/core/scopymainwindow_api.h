@@ -28,6 +28,8 @@
 #include <QFile>
 
 namespace scopy {
+class ToolMenuEntry;
+
 class SCOPY_CORE_EXPORT ScopyMainWindow_API : public ApiObject
 {
 	Q_OBJECT
@@ -86,6 +88,10 @@ private:
 	const QString getScriptContent(QFile *file);
 	QStringList availablePlugins(QString param, QString cat, Device *dev);
 	Device *getDevice(int idx);
+	// Each calls fail(fn, ...) and returns nullptr on a miss, so every function reports the same message.
+	Device *requireDevice(const QString &fn, const QString &id);
+	Device *requireConnected(const QString &fn);
+	ToolMenuEntry *requireTool(const QString &fn, Device *dev, const QString &name);
 	ScopyMainWindow *m_w;
 };
 

@@ -21,6 +21,8 @@
 
 #include "cmdlinehandler.h"
 
+#include <pluginbase/scopyjs.h>
+
 using namespace scopy;
 
 FILE *CmdLineHandler::logFile_{nullptr};
@@ -37,10 +39,13 @@ int CmdLineHandler::handle(QCommandLineParser &parser, ScopyMainWindow_API &scop
 	if(!param.isEmpty()) {
 		QString deviceID = "";
 		deviceID = scopyApi.addDevice(param);
+		ScopyJS::GetInstance()->logPendingError();
 		scopyApi.connectDevice(deviceID);
+		ScopyJS::GetInstance()->logPendingError();
 		QString tool = parser.value("tool");
 		if(!tool.isEmpty()) {
 			scopyApi.switchTool(deviceID, tool);
+			ScopyJS::GetInstance()->logPendingError();
 		}
 	}
 
