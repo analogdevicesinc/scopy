@@ -27,15 +27,28 @@ setup_scopy_tests(pluginloader)
 
 # RegisterMapValues against fake strategies
 set(VALUES_TEST_TARGET ${PROJECT_NAME}_test_registermapvalues)
+file(GLOB FILE_STRATEGY_SOURCES ${CMAKE_CURRENT_SOURCE_DIR}/../src/file/*.cpp)
 add_executable(
-	${VALUES_TEST_TARGET} tst_registermapvalues.cpp ${CMAKE_CURRENT_SOURCE_DIR}/../src/registermapvalues.cpp
-			      ${CMAKE_CURRENT_SOURCE_DIR}/../src/logging_categories.cpp
+	${VALUES_TEST_TARGET}
+	tst_registermapvalues.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/../src/registermapvalues.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/../src/logging_categories.cpp
+	${FILE_STRATEGY_SOURCES}
 )
 target_include_directories(
 	${VALUES_TEST_TARGET} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src ${CMAKE_CURRENT_SOURCE_DIR}/../include/regmap
 )
 target_link_libraries(${VALUES_TEST_TARGET} Qt${QT_VERSION_MAJOR}::Test component scopy-pluginbase)
 add_test(NAME ${VALUES_TEST_TARGET} COMMAND ${VALUES_TEST_TARGET})
+
+# the register values file and its read/write strategies
+set(FILE_TEST_TARGET ${PROJECT_NAME}_test_fileregister)
+add_executable(${FILE_TEST_TARGET} tst_fileregister.cpp ${FILE_STRATEGY_SOURCES})
+target_include_directories(
+	${FILE_TEST_TARGET} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../src ${CMAKE_CURRENT_SOURCE_DIR}/../include/regmap
+)
+target_link_libraries(${FILE_TEST_TARGET} Qt${QT_VERSION_MAJOR}::Test component)
+add_test(NAME ${FILE_TEST_TARGET} COMMAND ${FILE_TEST_TARGET})
 
 # template-only mode and the template load errors, on the plugin library
 set(TEMPLATE_ONLY_TEST_TARGET ${PROJECT_NAME}_test_templateonly)

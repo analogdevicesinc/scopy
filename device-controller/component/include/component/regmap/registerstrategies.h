@@ -46,8 +46,4 @@ struct RegisterStrategies
 // Empty if the device has no register access.
 COMPONENT_EXPORT RegisterStrategies registerStrategies(Device *device, uint32_t addressSpace = 0);
 
-// Strategies on a register values file ("<address>,<value>" lines), one pair per path, created once and then
-// reused. They are owned by the device controller and live until it goes.
-COMPONENT_EXPORT RegisterStrategies fileRegisterStrategies(const QString &path);
-
 } // namespace scopy::component

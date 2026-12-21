@@ -27,8 +27,8 @@
 #include <QSet>
 #include <QStringList>
 
-#include <component/backends/file/regmap/fileregisterwritestrategy.h>
-#include <component/backends/file/regmap/registervaluesfile.h>
+#include "file/fileregisterwritestrategy.hpp"
+#include "file/registervaluesfile.hpp"
 #include <pluginbase/statusbarmanager.h>
 #include <qcoro/qcorotimer.h>
 

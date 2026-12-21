@@ -42,6 +42,7 @@
 #include <component/device.h>
 #include <component/registerreader.h>
 #include <component/regmap/registerstrategies.h>
+#include "file/fileregisterstrategies.hpp"
 #include <pluginbase/preferences.h>
 #include <pluginbase/statusbarmanager.h>
 #include <gui/preferenceshelper.h>
@@ -411,7 +412,8 @@ bool RegmapPlugin::findStrategies(const RegisterMapToolConfig &entry, component:
 				<< "Register values file" << entry.filePath << "not found for device" << entry.target;
 			return false;
 		}
-		strategies = component::fileRegisterStrategies(entry.filePath);
+		// one pair per file, owned by the plugin
+		strategies = file::fileRegisterStrategies(entry.filePath, this);
 		return true;
 	case RegisterMapToolConfig::None:
 		return true;

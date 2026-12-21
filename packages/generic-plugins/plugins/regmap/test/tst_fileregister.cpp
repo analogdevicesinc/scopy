@@ -19,11 +19,12 @@
  *
  */
 
-#include "component/backends/file/regmap/fileregisterreadstrategy.h"
-#include "component/backends/file/regmap/fileregisterwritestrategy.h"
-#include "component/regmap/registerstrategies.h"
+#include "file/fileregisterreadstrategy.hpp"
+#include "file/fileregisterwritestrategy.hpp"
+#include "file/fileregisterstrategies.hpp"
 
 #include <QFile>
+#include <QPointer>
 #include <QTemporaryDir>
 #include <QTest>
 #include <qcoro/qcorotask.h>
@@ -32,7 +33,7 @@
 
 using namespace scopy;
 using namespace scopy::component;
-using namespace scopy::component::file;
+using namespace scopy::regmap::file;
 
 namespace {
 void writeText(const QString &path, const QString &text)
@@ -52,7 +53,7 @@ QString readText(const QString &path)
 }
 } // namespace
 
-class TstComponentFileRegister : public QObject
+class TstFileRegister : public QObject
 {
 	Q_OBJECT
 private Q_SLOTS:
@@ -67,7 +68,7 @@ private:
 	QTemporaryDir m_dir;
 };
 
-void TstComponentFileRegister::readRangeFromFile()
+void TstFileRegister::readRangeFromFile()
 {
 	const QString path = m_dir.filePath("read.csv");
 	writeText(path, "# comment\n0x01,0x0A\n5,ff\n0x01,0x0B\n");
@@ -85,7 +86,7 @@ void TstComponentFileRegister::readRangeFromFile()
 	QCOMPARE(*results[2].value, 0xau);
 }
 
-void TstComponentFileRegister::writeRangeInOrder()
+void TstFileRegister::writeRangeInOrder()
 {
 	const QString path = m_dir.filePath("write.csv");
 	writeText(path, "0x001,0x00000001\n");
@@ -102,7 +103,7 @@ void TstComponentFileRegister::writeRangeInOrder()
 }
 
 // a register dump: new lines in an empty file are "<address>,<value>" in hex, no prefix, no padding
-void TstComponentFileRegister::newLinesPlainFormat()
+void TstFileRegister::newLinesPlainFormat()
 {
 	const QString path = m_dir.filePath("dump.csv");
 	writeText(path, "");
@@ -115,7 +116,7 @@ void TstComponentFileRegister::newLinesPlainFormat()
 	QCOMPARE(readText(path), QString("5,af\n10,1\n"));
 }
 
-void TstComponentFileRegister::rewriteKeepsPlainFormat()
+void TstFileRegister::rewriteKeepsPlainFormat()
 {
 	const QString path = m_dir.filePath("plain.csv");
 	writeText(path, "5,ff\n");
@@ -125,7 +126,7 @@ void TstComponentFileRegister::rewriteKeepsPlainFormat()
 	QCOMPARE(readText(path), QString("5,1\n"));
 }
 
-void TstComponentFileRegister::missingFile()
+void TstFileRegister::missingFile()
 {
 	const QString path = m_dir.filePath("missing.csv");
 	FileRegisterReadStrategy read(path);
@@ -140,19 +141,29 @@ void TstComponentFileRegister::missingFile()
 	QCOMPARE(w.error->code, -EIO);
 }
 
-void TstComponentFileRegister::strategiesPerPath()
+void TstFileRegister::strategiesPerPath()
 {
 	const QString a = m_dir.filePath("a.csv");
 	const QString b = m_dir.filePath("b.csv");
-	const RegisterStrategies first = fileRegisterStrategies(a);
+	QObject owner;
+	const RegisterStrategies first = fileRegisterStrategies(a, &owner);
 	QVERIFY(first.read && first.write);
-	const RegisterStrategies again = fileRegisterStrategies(a);
+	const RegisterStrategies again = fileRegisterStrategies(a, &owner);
 	QCOMPARE(again.read.data(), first.read.data());
 	QCOMPARE(again.write.data(), first.write.data());
-	const RegisterStrategies other = fileRegisterStrategies(b);
+	const RegisterStrategies other = fileRegisterStrategies(b, &owner);
 	QVERIFY(other.read && other.read != first.read);
-	QVERIFY(!fileRegisterStrategies(QString()).read);
+	QVERIFY(!fileRegisterStrategies(QString(), &owner).read);
+	QVERIFY(!fileRegisterStrategies(a, nullptr).read);
+	// the pair goes with its owner
+	QPointer<component::IRegisterReadStrategy> read = first.read;
+	{
+		QObject shortLived;
+		read = fileRegisterStrategies(a, &shortLived).read;
+		QVERIFY(read && read != first.read);
+	}
+	QVERIFY(!read);
 }
 
-QTEST_MAIN(TstComponentFileRegister)
-#include "tst_component_fileregister.moc"
+QTEST_MAIN(TstFileRegister)
+#include "tst_fileregister.moc"

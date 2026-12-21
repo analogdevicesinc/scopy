@@ -21,6 +21,8 @@
 
 #pragma once
 
+#include "scopy-regmap_export.h"
+
 #include "core/result.h"
 
 #include <QPair>
@@ -28,13 +30,12 @@
 #include <QVector>
 
 #include <cstdint>
-#include "component/component_export.h"
 
-namespace scopy::component::file {
+namespace scopy::regmap::file {
 
 // "<address>,<value>" text file (hex, "0x" optional, '#' comments) that stands in for a device.
 // It is read again on every access, so it can be edited while Scopy runs.
-class COMPONENT_EXPORT RegisterValuesFile
+class SCOPY_REGMAP_EXPORT RegisterValuesFile
 {
 public:
 	explicit RegisterValuesFile(const QString &path);
@@ -54,4 +55,4 @@ private:
 	QString m_path;
 };
 
-} // namespace scopy::component::file
+} // namespace scopy::regmap::file

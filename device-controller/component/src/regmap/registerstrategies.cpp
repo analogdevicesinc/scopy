@@ -21,9 +21,6 @@
 
 #include "component/regmap/registerstrategies.h"
 
-#include "component/backends/file/regmap/fileregisterreadstrategy.h"
-#include "component/backends/file/regmap/fileregisterwritestrategy.h"
-#include "component/controller.h"
 #include "component/device.h"
 #include "component/registerreader.h"
 #include "component/registerwriter.h"
@@ -38,17 +35,6 @@ Strategy *findByAddressSpace(QObject *owner, uint32_t addressSpace)
 {
 	for(Strategy *s : owner->findChildren<Strategy *>(Qt::FindDirectChildrenOnly)) {
 		if(s->addressSpace() == addressSpace) {
-			return s;
-		}
-	}
-	return nullptr;
-}
-
-template <typename Strategy>
-Strategy *findByPath(QObject *owner, const QString &path)
-{
-	for(Strategy *s : owner->findChildren<Strategy *>(Qt::FindDirectChildrenOnly)) {
-		if(s->path() == path) {
 			return s;
 		}
 	}
@@ -74,24 +60,6 @@ RegisterStrategies scopy::component::registerStrategies(Device *device, uint32_t
 		if(auto *writer = device->findChild<RegisterWriter *>(QString(), Qt::FindDirectChildrenOnly)) {
 			write = new RegisterWriteStrategy(writer, addressSpace, device);
 		}
-	}
-	return {read, write};
-}
-
-RegisterStrategies scopy::component::fileRegisterStrategies(const QString &path)
-{
-	if(path.isEmpty()) {
-		return {};
-	}
-	// there is no Device for a file: the controller owns them, until it goes
-	Controller *owner = Controller::GetInstance();
-	auto *read = findByPath<file::FileRegisterReadStrategy>(owner, path);
-	if(!read) {
-		read = new file::FileRegisterReadStrategy(path, owner);
-	}
-	auto *write = findByPath<file::FileRegisterWriteStrategy>(owner, path);
-	if(!write) {
-		write = new file::FileRegisterWriteStrategy(path, owner);
 	}
 	return {read, write};
 }

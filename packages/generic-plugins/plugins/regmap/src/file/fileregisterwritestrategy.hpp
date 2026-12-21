@@ -21,17 +21,20 @@
 
 #pragma once
 
-#include "component/backends/file/regmap/registervaluesfile.h"
-#include "component/regmap/iregisterwritestrategy.h"
+#include "file/registervaluesfile.hpp"
+#include "scopy-regmap_export.h"
 
-#include "component/component_export.h"
+#include <component/regmap/iregisterwritestrategy.h>
 
-namespace scopy::component::file {
+namespace scopy::regmap::file {
+
+using component::IRegisterWriteStrategy;
+using component::RegisterData;
 
 // Writes registers to a register values file: a write replaces the address's line (keeping its format) or
 // appends one as "5,af". A range is one pass over the file, in order; a file that can't be read or written
 // gives -EIO for every register.
-class COMPONENT_EXPORT FileRegisterWriteStrategy : public IRegisterWriteStrategy
+class SCOPY_REGMAP_EXPORT FileRegisterWriteStrategy : public IRegisterWriteStrategy
 {
 	Q_OBJECT
 public:
@@ -46,4 +49,4 @@ private:
 	RegisterValuesFile m_file;
 };
 
-} // namespace scopy::component::file
+} // namespace scopy::regmap::file
