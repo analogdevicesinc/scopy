@@ -38,7 +38,9 @@
 
 class QAbstractButton;
 class QLabel;
+class QComboBox;
 class QScrollArea;
+class QStackedWidget;
 class QTimer;
 
 namespace scopy {
@@ -221,7 +223,9 @@ private:
 	QWidget *buildTriggerPage();
 	QWidget *buildCursorsPage();
 	QWidget *buildTracePage(Trace *t);
-	QWidget *buildMeasureSection(Trace *t);
+	QWidget *buildMeasurePage();
+	void addMeasureSource(Trace *t);
+	void removeMeasureSource(Trace *t);
 
 	Trace *addTrace(Kind kind, const QString &name, const scopy::acq::DataKey &key,
 			scopy::acq::MathProcessor *math = nullptr);
@@ -238,6 +242,7 @@ private:
 	void applyViews();
 	void applyAxes();
 	void scaleHistogram();
+	void fillHistogram(scopy::adc::AcqCurveChannel *c);
 	void setupViews();
 	void rebuildXY();
 	void refreshXYSources();
@@ -344,6 +349,8 @@ private:
 	scopy::acq::MeasureProcessor *m_measure{nullptr};
 	scopy::acq::MeasureMarksItem *m_marks{nullptr};
 	QPointer<QScrollArea> m_measureArea;
+	QPointer<QComboBox> m_measureSource;
+	QPointer<QStackedWidget> m_measureStack;
 	QWidget *m_measureFlow{nullptr};
 	QWidget *m_statsFlow{nullptr};
 	QMap<int, MeasurementLabel *> m_labels;
@@ -357,7 +364,5 @@ private:
 	int m_autosetStep{-1};
 	bool m_autosetResume{false};
 	QMetaObject::Connection m_autosetConn;
-
-	QPointer<QLabel> m_trigStatus;
 };
 } // namespace scopy::adalm2000

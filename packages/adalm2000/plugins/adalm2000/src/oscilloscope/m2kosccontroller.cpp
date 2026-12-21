@@ -87,6 +87,7 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QStackedWidget>
 #include <QTextStream>
 #include <QTimer>
 #include <QUrl>
@@ -367,13 +368,13 @@ void M2kOscController::setupPlots()
 	MenuControlButton *trig = it->addChannelRow(group, tr("Trigger"), QColor(), QStringLiteral("trigger"));
 	m_trigUi.enable = trig->checkBox();
 	m_trigUi.enable->setChecked(m_trigger.enabled);
-	m_trigStatus = addRowStatus(trig);
 	m_trigWaitTimer = new QTimer(this);
 	m_trigWaitTimer->setSingleShot(true);
 	connect(m_trigWaitTimer, &QTimer::timeout, this, [this]() { setTriggerStatus(tr("Waiting")); });
 	setTriggerStatus(tr("Stop"));
 	it->addMenuPage(QStringLiteral("trigger"), buildTriggerPage());
 	addHoverButton(tr("Cursors"), buildCursorsPage());
+	addHoverButton(tr("Measure"), buildMeasurePage());
 	setupMixed();
 
 	MenuSectionCollapseWidget *refs = it->addChannelGroup(kReferencesGroup);
@@ -618,6 +619,7 @@ M2kOscController::Trace *M2kOscController::addTrace(Kind kind, const QString &na
 
 	t->row = it->addChannelRow(it->addChannelGroup(groupFor(kind)), name, t->curve->color(), t->menuId);
 	it->addMenuPage(t->menuId, buildTracePage(t));
+	addMeasureSource(t);
 	t->row->checkBox()->setChecked(true);
 	connect(t->row->checkBox(), &QAbstractButton::toggled, this, [this, t](bool on) { applyEnabled(t, on); });
 	connect(t->row, &QAbstractButton::clicked, this, [this, t]() {
@@ -661,6 +663,20 @@ scopy::adc::AcqCurveChannel *M2kOscController::newCurve(scopy::adc::AcqPlot *plo
 	return c;
 }
 
+void M2kOscController::fillHistogram(scopy::adc::AcqCurveChannel *c)
+{
+	PlotChannel *pc = c->plotChannel();
+	pc->setStyle(PlotChannel::PCS_STEPS);
+	pc->curve()->setBaseline(0.0);
+	auto fill = [pc]() {
+		QColor color = pc->pen().color();
+		color.setAlphaF(color.alphaF() * 0.45);
+		pc->curve()->setBrush(color);
+	};
+	fill();
+	connect(pc, &PlotChannel::penChanged, this, fill);
+}
+
 void M2kOscController::setupViews()
 {
 	ViewState &hist = m_views[ViewHistogram];
@@ -673,6 +689,7 @@ void M2kOscController::setupViews()
 		h->plotChannel()->xAxis()->setColor(h->color());
 		h->plotChannel()->yAxis()->setColor(h->color());
 		h->yAxis()->setUnit(QString());
+		fillHistogram(h);
 		auto *f = newCurve(fft.plot, fftKey(ch, "fft"), fftKey(ch, "fftf"), fftKey(ch, "fft"), ch,
 				   m_sweep.bufferSize / 2 + 1, m_uid++);
 		f->xAxis()->setUnit(QStringLiteral("Hz"));
@@ -737,9 +754,7 @@ void M2kOscController::refreshXYSources()
 		const QSignalBlocker block(combo);
 		combo->clear();
 		for(const Trace *t : std::as_const(m_traces)) {
-			if(t->kind != Kind::Reference) {
-				combo->addItem(t->name, t->uid);
-			}
+			combo->addItem(t->name, t->uid);
 		}
 		const int i = combo->findData(m_xyUid[axis]);
 		if(i < 0) {
@@ -754,7 +769,7 @@ void M2kOscController::setXYSources(int x, int y)
 {
 	const Trace *tx = trace(x);
 	const Trace *ty = trace(y);
-	if(!tx || !ty || tx->kind == Kind::Reference || ty->kind == Kind::Reference) {
+	if(!tx || !ty) {
 		return;
 	}
 	m_xyUid[0] = tx->uid;
@@ -946,9 +961,6 @@ QWidget *M2kOscController::buildTracePage(Trace *t)
 		connect(remove, &QPushButton::clicked, this, [this, t]() { removeTrace(m_traces.indexOf(t)); });
 	}
 	sections.append(actions);
-	if(t->kind != Kind::Reference) {
-		sections.append(buildMeasureSection(t));
-	}
 	return page(sections);
 }
 
@@ -964,7 +976,7 @@ QWidget *M2kOscController::buildGeneralPage()
 		[this](int n) { m_limits.timeBaseSamples = n; });
 
 	MenuSectionCollapseWidget *view = m_plot->createViewSection(m_ui->shell());
-	m_allYAxes = new MenuOnOffSwitch(tr("Show all Y axes"), view, false);
+	m_allYAxes = new MenuOnOffSwitch(tr("All Y axes"), view, false);
 	view->add(m_allYAxes);
 	connect(m_allYAxes->onOffswitch(), &QAbstractButton::toggled, this, &M2kOscController::applyAxes);
 	connect(m_plot, &scopy::adc::AcqPlot::showLabelsChanged, this, &M2kOscController::applyAxes);
@@ -1119,12 +1131,8 @@ QWidget *M2kOscController::buildCursorsPage()
 	settings->getYEn()->setChecked(false);
 	m_plot->setShowCursors(true);
 	section->add(settings);
-	m_gateSwitch = new MenuOnOffSwitch(tr("Gate measurements"), section, false);
-	m_gateSwitch->setToolTip(tr("Measure only between the X cursors"));
-	section->add(m_gateSwitch);
 	m_cursorXEn = settings->getXEn();
 	m_cursorYEn = settings->getYEn();
-	connect(m_gateSwitch->onOffswitch(), &QAbstractButton::toggled, this, &M2kOscController::setGated);
 	connect(m_cursorXEn, &QAbstractButton::toggled, this, &M2kOscController::applyGate);
 	PlotCursors *cursors = m_plot->cursors()->getPlotCursors();
 	for(PlotAxisHandle *h : {cursors->getX1Cursor(), cursors->getX2Cursor()}) {
@@ -1289,6 +1297,7 @@ void M2kOscController::removeTrace(int i)
 		setMeasured(i, static_cast<Measure>(m), false);
 		setStatsShown(i, static_cast<Measure>(m), false);
 	}
+	removeMeasureSource(t);
 	m_traces.removeOne(t);
 	if(t->math) {
 		restartIfRunning([this, t]() { m_ui->engine()->removeProcessor(t->math); });
@@ -1349,6 +1358,10 @@ void M2kOscController::onCycleComplete()
 	for(Trace *t : std::as_const(m_traces)) {
 		applyXTransform(t);
 		t->curve->pull(m_sweep.plotWindow);
+	}
+	m_plot->stampAcquisition();
+	for(const ViewState &v : std::as_const(m_views)) {
+		v.plot->stampAcquisition();
 	}
 	if(m_mixedOn) {
 		m_logic->setTiming(m_sweep.sampleRate, m_sweep.plotWindow, xOffset());
@@ -1803,16 +1816,6 @@ void M2kOscController::setupMeasurements()
 	auto *lay = new QVBoxLayout(box);
 	lay->setContentsMargins(0, 0, 0, 0);
 	lay->setSpacing(6);
-	auto *header = new QHBoxLayout();
-	QPushButton *reset = button(tr("Reset statistics"), box);
-	QPushButton *clear = button(tr("Clear all"), box);
-	for(QPushButton *b : {reset, clear}) {
-		Style::setStyle(b, style::properties::button::transparentButton);
-	}
-	header->addStretch();
-	header->addWidget(reset);
-	header->addWidget(clear);
-	lay->addLayout(header);
 	for(QWidget **flow : {&m_measureFlow, &m_statsFlow}) {
 		*flow = new QWidget(box);
 		new FlowLayout(*flow);
@@ -1821,15 +1824,6 @@ void M2kOscController::setupMeasurements()
 	m_measureArea->setWidget(box);
 	m_measureArea->viewport()->installEventFilter(this);
 	it->addToSlot(PS_BOTTOM, m_measureArea);
-	connect(reset, &QPushButton::clicked, m_measure, &scopy::acq::MeasureProcessor::clearStats);
-	connect(clear, &QPushButton::clicked, this, [this]() {
-		for(Trace *t : std::as_const(m_traces)) {
-			if(t->selector) {
-				t->selector->toggleAllMeasurement(false);
-				t->selector->toggleAllStats(false);
-			}
-		}
-	});
 	m_marks = new scopy::acq::MeasureMarksItem();
 	m_marks->attach(m_plot->plot()->plot());
 }
@@ -1851,10 +1845,51 @@ bool M2kOscController::eventFilter(QObject *watched, QEvent *event)
 	return M2kInstrumentController::eventFilter(watched, event);
 }
 
-QWidget *M2kOscController::buildMeasureSection(Trace *t)
+QWidget *M2kOscController::buildMeasurePage()
 {
 	MenuSectionCollapseWidget *section = m_ui->shell()->createMenuSection(tr("MEASUREMENTS"), SO_VIEW);
-	t->selector = new MeasurementSelector(section);
+	auto *source = new MenuCombo(tr("Source"), section);
+	m_measureSource = source->combo();
+	section->add(source);
+	m_measureStack = new QStackedWidget(section);
+	m_measureStack->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+	section->add(m_measureStack);
+	connect(m_measureSource, &QComboBox::currentIndexChanged, m_measureStack, &QStackedWidget::setCurrentIndex);
+
+	m_gateSwitch = new MenuOnOffSwitch(tr("Gate measurements"), section, false);
+	m_gateSwitch->setToolTip(tr("Measure only between the X cursors"));
+	section->add(m_gateSwitch);
+	connect(m_gateSwitch->onOffswitch(), &QAbstractButton::toggled, this, &M2kOscController::setGated);
+
+	auto *buttons = new QWidget(section);
+	auto *lay = new QHBoxLayout(buttons);
+	lay->setContentsMargins(0, 0, 0, 0);
+	QPushButton *reset = button(tr("Reset statistics"), buttons);
+	QPushButton *clear = button(tr("Clear all"), buttons);
+	lay->addWidget(reset);
+	lay->addWidget(clear);
+	section->add(buttons);
+	connect(reset, &QPushButton::clicked, m_measure, &scopy::acq::MeasureProcessor::clearStats);
+	connect(clear, &QPushButton::clicked, this, [this]() {
+		for(Trace *t : std::as_const(m_traces)) {
+			if(t->selector) {
+				t->selector->toggleAllMeasurement(false);
+				t->selector->toggleAllStats(false);
+			}
+		}
+	});
+	for(Trace *t : std::as_const(m_traces)) {
+		addMeasureSource(t);
+	}
+	return page({section});
+}
+
+void M2kOscController::addMeasureSource(Trace *t)
+{
+	if(!m_measureStack || t->kind == Kind::Reference) {
+		return;
+	}
+	t->selector = new MeasurementSelector(m_measureStack);
 	for(int i = 0; i < scopy::acq::MEASURE_COUNT; ++i) {
 		const Measure m = static_cast<Measure>(i);
 		const QString name = scopy::acq::measureName(m);
@@ -1866,15 +1901,33 @@ QWidget *M2kOscController::buildMeasureSection(Trace *t)
 		connect(item->statsCheckbox(), &QAbstractButton::toggled, this,
 			[this, t, m](bool on) { setStatsShown(m_traces.indexOf(t), m, on); });
 	}
-	auto *scroll = new QScrollArea(section);
+	auto *scroll = new QScrollArea(m_measureStack);
 	scroll->setWidgetResizable(true);
 	scroll->setFrameShape(QFrame::NoFrame);
 	scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
 	scroll->setWidget(t->selector);
-	scroll->setFixedHeight(kMeasureListPx);
-	section->add(scroll);
-	section->setCollapsed(true);
-	return section;
+	scroll->setMinimumHeight(kMeasureListPx);
+	m_measureStack->addWidget(scroll);
+	QSignalBlocker block(m_measureSource);
+	const bool first = m_measureSource->count() == 0;
+	m_measureSource->addItem(t->name, t->uid);
+	if(first) {
+		m_measureSource->setCurrentIndex(0);
+	}
+}
+
+void M2kOscController::removeMeasureSource(Trace *t)
+{
+	if(!m_measureStack || !t->selector) {
+		return;
+	}
+	QWidget *scroll = t->selector->parentWidget()->parentWidget();
+	const int i = m_measureStack->indexOf(scroll);
+	m_measureStack->removeWidget(scroll);
+	delete scroll;
+	if(i >= 0) {
+		m_measureSource->removeItem(i);
+	}
 }
 
 void M2kOscController::setMeasured(int i, Measure m, bool on) { showLabel(i, m, on, false); }
@@ -2174,7 +2227,7 @@ void M2kOscController::finishAutoset()
 
 void M2kOscController::setTriggerStatus(const QString &status)
 {
-	m_trigStatus->setText(m_trigger.enabled ? status : tr("Disabled"));
+	m_plot->setTriggerStatus(m_trigger.enabled ? status : QString());
 }
 
 void M2kOscController::refreshPlotInfo()

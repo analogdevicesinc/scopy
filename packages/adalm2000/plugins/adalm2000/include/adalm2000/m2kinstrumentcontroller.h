@@ -60,7 +60,6 @@ protected:
 	virtual bool canRun() const { return true; }
 
 	void addHoverButton(const QString &label, QWidget *content);
-	static QLabel *addRowStatus(MenuControlButton *row);
 	void restartIfRunning(const std::function<void()> &change);
 	void setExtraResources(const QStringList &keys) { m_extraKeys = keys; }
 

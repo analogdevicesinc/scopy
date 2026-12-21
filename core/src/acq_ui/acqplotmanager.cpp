@@ -535,6 +535,9 @@ void AcqPlotManager::onCycleComplete()
 	for(AcqChannel *ch : std::as_const(m_channels)) {
 		ch->pull(m_plotSize);
 	}
+	for(AcqPlot *p : std::as_const(m_plots)) {
+		p->stampAcquisition();
+	}
 	// Deliberately no replot here — the frame timer owns repainting.
 	markDirty();
 }
@@ -543,6 +546,9 @@ void AcqPlotManager::onTriggerFired(const QMap<QString, scopy::acq::SampleVarian
 {
 	for(AcqChannel *ch : std::as_const(m_channels)) {
 		ch->pull(m_plotSize, &snap);
+	}
+	for(AcqPlot *p : std::as_const(m_plots)) {
+		p->stampAcquisition();
 	}
 	markDirty();
 	// Only while stopped: the trigger's single-shot stops the engine on the fire, so a Single

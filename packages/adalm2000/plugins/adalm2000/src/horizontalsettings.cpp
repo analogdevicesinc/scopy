@@ -82,24 +82,19 @@ HorizontalSettings::HorizontalSettings(const sweep::Limits &limits, int divs, Ta
 			limits.maxBuffer, gui::MenuSpinbox::IS_125);
 	m_windowSwitch = new MenuOnOffSwitch(tr("Custom plot window"), this, false);
 	m_windowSwitch->setToolTip(tr("Off: the plot window follows the buffer size. On: a wider plot window "
-				      "streams consecutive buffers."));
+				      "streams consecutive buffers. The delay applies to triggered buffers only."));
 	m_window = spin(tr("Plot Window"), m_sweep.plotWindow, QStringLiteral("samples"), limits.minSamples,
 			std::max(limits.maxWindow, limits.maxBuffer), gui::MenuSpinbox::IS_125);
 	m_window->setEnabled(false);
 	m_delay = spin(tr("Delay"), m_sweep.delay, QStringLiteral("samples"), limits.delayMin, limits.delayMax,
 		       gui::MenuSpinbox::IS_FIXED);
 	static_cast<gui::IncrementStrategyFixed *>(m_delay->incrementStrategy())->setK(4);
-	auto *hint = new QLabel(tr("A plot window wider than the buffer streams: it triggers once, then joins "
-				   "consecutive buffers. The delay applies to triggered buffers only."),
-				this);
-	hint->setWordWrap(true);
-	Style::setStyle(hint, style::properties::label::subtle);
 
 	for(gui::MenuSpinbox *s : {m_timeBase, m_position, m_rate, m_delay}) {
 		s->setCircleEnabled(true);
 	}
 	QWidget *pages[] = {page(this, {m_timeBase, m_points, m_position}),
-			    page(this, {m_rate, m_buffer, m_windowSwitch, m_window, m_delay, hint})};
+			    page(this, {m_rate, m_buffer, m_windowSwitch, m_window, m_delay})};
 	for(QWidget *p : pages) {
 		lay->addWidget(p);
 	}

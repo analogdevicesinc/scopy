@@ -200,6 +200,15 @@ QWidget *M2kLogicView::buildPinPage(int pin)
 		[this, pin, name]() { setPinName(pin, name->edit()->text()); });
 	connect(m_dio[pin], &scopy::adc::AcqChannel::nameChanged, name->edit(), &QLineEdit::setText);
 
+	auto *nameRow = new QWidget(section);
+	auto *nameLay = new QHBoxLayout(nameRow);
+	nameLay->setContentsMargins(0, 0, 0, 0);
+	auto *hint = new QLabel(defaultPinName(pin), nameRow);
+	Style::setStyle(hint, style::properties::label::subtle);
+	nameLay->addWidget(new QLabel(tr("Name:"), nameRow));
+	nameLay->addWidget(name, 1);
+	nameLay->addWidget(hint);
+
 	auto *color = new QPushButton(tr("Color"), section);
 	Style::setStyle(color, style::properties::button::borderButton);
 	connect(color, &QAbstractButton::clicked, this, [this, pin]() {
@@ -217,7 +226,7 @@ QWidget *M2kLogicView::buildPinPage(int pin)
 		[this, pin](double v) { setTraceHeight(pin, qRound(v)); });
 	m_heightSpin[pin] = height;
 
-	section->add(name);
+	section->add(nameRow);
 	section->add(color);
 	section->add(height);
 	return M2kInstrumentController::page(section);
@@ -385,8 +394,10 @@ bool M2kLogicView::isPinEnabled(int pin) const { return m_pinOn[pin]; }
 
 void M2kLogicView::setPinName(int pin, const QString &name)
 {
-	m_dio[pin]->setName(name.isEmpty() ? QStringLiteral("DIO %1").arg(pin) : name);
+	m_dio[pin]->setName(name.isEmpty() ? defaultPinName(pin) : name);
 }
+
+QString M2kLogicView::defaultPinName(int pin) { return QStringLiteral("DIO %1").arg(pin); }
 
 QString M2kLogicView::pinName(int pin) const { return m_dio[pin]->name(); }
 

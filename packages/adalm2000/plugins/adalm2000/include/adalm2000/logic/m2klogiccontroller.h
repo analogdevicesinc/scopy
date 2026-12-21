@@ -153,7 +153,6 @@ private:
 	QPointer<MenuCombo> m_autoCombo;
 	QPointer<MenuOnOffSwitch> m_extSwitch;
 	QPointer<MenuCombo> m_extConditionCombo;
-	QPointer<QLabel> m_trigStatus;
 	QPointer<QLabel> m_continuityWarning;
 	QTimer *m_trigWaitTimer{nullptr};
 };

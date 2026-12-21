@@ -184,6 +184,12 @@ public:
 
 	// The top-right summary of the acquisition; a rate of 0 is left out as unknown.
 	void setAcqInfo(int samples, double sampleRate, bool running);
+	// The wall-clock time of the newest acquisition, under the status; call once per new one.
+	void stampAcquisition();
+	void setShowTimestamp(bool on);
+	bool showTimestamp() const { return m_showTimestamp; }
+	// A trigger state under the status; empty hides it.
+	void setTriggerStatus(const QString &status);
 
 	// A VIEW menu section with one switch per row in `rows`, bound both ways to the
 	// toggles above. Any tool showing this plot can put it on a menu page.
@@ -248,6 +254,9 @@ private:
 	// Owned by the plot widget's PlotInfo.
 	scopy::TimeSamplingInfo *m_samplingInfo{nullptr};
 	QLabel *m_statusInfo{nullptr};
+	QLabel *m_triggerInfo{nullptr};
+	QLabel *m_timestampInfo{nullptr};
+	bool m_showTimestamp{true};
 };
 
 } // namespace adc

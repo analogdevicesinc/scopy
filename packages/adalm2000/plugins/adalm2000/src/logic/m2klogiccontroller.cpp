@@ -190,7 +190,6 @@ void M2kLogicController::setupPlots()
 	MenuControlButton *trig = it->addChannelRow(group, tr("Trigger"), QColor(), QStringLiteral("trigger"));
 	m_trigEnable = trig->checkBox();
 	m_trigEnable->setChecked(true);
-	m_trigStatus = addRowStatus(trig);
 	m_trigWaitTimer = new QTimer(this);
 	m_trigWaitTimer->setSingleShot(true);
 	connect(m_trigWaitTimer, &QTimer::timeout, this, [this]() { setTriggerStatus(tr("Waiting")); });
@@ -419,6 +418,7 @@ void M2kLogicController::onStarted()
 
 void M2kLogicController::onCycleComplete()
 {
+	m_plot->stampAcquisition();
 	if(m_ui->engine()->isRunning()) {
 		setTriggerStatus(m_source->lastTimedOut(M2kSource::Digital) ? tr("Auto") : tr("Triggered"));
 		const double bufferMs = 1000.0 * m_bufferSize / m_sampleRate;
@@ -580,7 +580,7 @@ void M2kLogicController::applyXTransform()
 
 void M2kLogicController::setTriggerStatus(const QString &status)
 {
-	m_trigStatus->setText(m_trigEnable->isChecked() ? status : tr("Disabled"));
+	m_view->plot()->setTriggerStatus(m_trigEnable->isChecked() ? status : QString());
 }
 
 void M2kLogicController::refreshPlotInfo()

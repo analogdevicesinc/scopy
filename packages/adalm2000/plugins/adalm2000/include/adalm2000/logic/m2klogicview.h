@@ -89,6 +89,7 @@ public:
 	bool isPinEnabled(int pin) const;
 	void setPinName(int pin, const QString &name);
 	QString pinName(int pin) const;
+	static QString defaultPinName(int pin);
 	void setPinColor(int pin, const QColor &color);
 	QColor pinColor(int pin) const;
 	void setTraceHeight(int pin, int px);

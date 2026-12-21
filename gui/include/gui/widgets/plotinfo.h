@@ -44,8 +44,9 @@ public:
 	PlotInfo(QWidget *parent = nullptr);
 	virtual ~PlotInfo();
 
-	void addCustomInfo(QWidget *info, InfoPosition hpos = IP_LEFT, InfoPosition vpos = IP_TOP);
-	QLabel *addLabelInfo(InfoPosition hpos = IP_LEFT, InfoPosition vpos = IP_TOP);
+	// `index` places a top entry within its column; -1 appends.
+	void addCustomInfo(QWidget *info, InfoPosition hpos = IP_LEFT, InfoPosition vpos = IP_TOP, int index = -1);
+	QLabel *addLabelInfo(InfoPosition hpos = IP_LEFT, InfoPosition vpos = IP_TOP, int index = -1);
 
 	void removeInfo(uint index, InfoPosition pos);
 	QWidget *getInfo(uint index, InfoPosition pos);

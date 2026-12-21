@@ -20,6 +20,7 @@
  */
 
 #include "acqplot.h"
+#include <QDateTime>
 
 #include "acqaxis.h"
 #include "acqchannel.h"
@@ -102,6 +103,10 @@ AcqPlot::AcqPlot(const QString &name, AcqPlotKind kind, quint32 uuid, QWidget *p
 		m_samplingInfo = new TimeSamplingInfo();
 		info->addCustomInfo(m_samplingInfo, IP_RIGHT);
 		m_statusInfo = info->addLabelInfo(IP_RIGHT);
+		m_triggerInfo = info->addLabelInfo(IP_RIGHT);
+		m_triggerInfo->hide();
+		m_timestampInfo = info->addLabelInfo(IP_LEFT, IP_TOP, 0);
+		m_timestampInfo->hide();
 	}
 }
 
@@ -497,6 +502,30 @@ void AcqPlot::setAcqInfo(int samples, double sampleRate, bool running)
 	m_statusInfo->setText(running ? tr("Running") : tr("Stopped"));
 }
 
+void AcqPlot::stampAcquisition()
+{
+	if(m_timestampInfo) {
+		m_timestampInfo->setText(QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")));
+		m_timestampInfo->setVisible(m_showTimestamp);
+	}
+}
+
+void AcqPlot::setShowTimestamp(bool on)
+{
+	m_showTimestamp = on;
+	if(m_timestampInfo) {
+		m_timestampInfo->setVisible(on && !m_timestampInfo->text().isEmpty());
+	}
+}
+
+void AcqPlot::setTriggerStatus(const QString &status)
+{
+	if(m_triggerInfo) {
+		m_triggerInfo->setText(status);
+		m_triggerInfo->setVisible(!status.isEmpty());
+	}
+}
+
 MenuSectionCollapseWidget *AcqPlot::createViewSection(InstrumentTemplate *shell, ViewOptions rows, QWidget *parent)
 {
 	MenuSectionCollapseWidget *section = shell->createMenuSection(tr("VIEW"), SO_VIEW, parent);
@@ -516,20 +545,19 @@ MenuSectionCollapseWidget *AcqPlot::createViewSection(InstrumentTemplate *shell,
 	};
 
 	if(rows & ViewLabels) {
-		addSwitch(tr("Show plot labels"), showLabels(), &AcqPlot::setShowLabels, &AcqPlot::showLabelsChanged);
+		addSwitch(tr("Plot labels"), showLabels(), &AcqPlot::setShowLabels, &AcqPlot::showLabelsChanged);
 	}
 	if(rows & ViewLegend) {
-		addSwitch(tr("Show legend"), showLegend(), &AcqPlot::setShowLegend, &AcqPlot::showLegendChanged);
+		addSwitch(tr("Legend"), showLegend(), &AcqPlot::setShowLegend, &AcqPlot::showLegendChanged);
 	}
 	if(rows & ViewGrid) {
-		addSwitch(tr("Show grid"), showGrid(), &AcqPlot::setShowGrid, &AcqPlot::showGridChanged);
+		addSwitch(tr("Grid"), showGrid(), &AcqPlot::setShowGrid, &AcqPlot::showGridChanged);
 	}
 	if(rows & ViewGraticule) {
-		addSwitch(tr("Show graticule"), showGraticule(), &AcqPlot::setShowGraticule,
-			  &AcqPlot::showGraticuleChanged);
+		addSwitch(tr("Graticule"), showGraticule(), &AcqPlot::setShowGraticule, &AcqPlot::showGraticuleChanged);
 	}
 	if(rows & ViewBuffers) {
-		addSwitch(tr("Show buffers"), showBufferStarts(), &AcqPlot::setShowBufferStarts,
+		addSwitch(tr("Buffers"), showBufferStarts(), &AcqPlot::setShowBufferStarts,
 			  &AcqPlot::showBufferStartsChanged);
 	}
 	return section;

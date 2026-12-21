@@ -52,7 +52,7 @@ PlotInfo::PlotInfo(QWidget *parent)
 
 PlotInfo::~PlotInfo() {}
 
-void PlotInfo::addCustomInfo(QWidget *info, InfoPosition hpos, InfoPosition vpos)
+void PlotInfo::addCustomInfo(QWidget *info, InfoPosition hpos, InfoPosition vpos, int index)
 {
 	QVBoxLayout *targetLayout = nullptr;
 	QWidget *targetParent = nullptr;
@@ -75,7 +75,7 @@ void PlotInfo::addCustomInfo(QWidget *info, InfoPosition hpos, InfoPosition vpos
 			targetLayout = m_rightLayout;
 			targetParent = m_rightInfo;
 		}
-		targetLayout->addWidget(info, 0, alignRight ? Qt::AlignRight : Qt::Alignment());
+		targetLayout->insertWidget(index, info, 0, alignRight ? Qt::AlignRight : Qt::Alignment());
 	}
 
 	info->setParent(targetParent);
@@ -91,10 +91,10 @@ void PlotInfo::addCustomInfo(QWidget *info, InfoPosition hpos, InfoPosition vpos
 	info->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
 }
 
-QLabel *PlotInfo::addLabelInfo(InfoPosition hpos, InfoPosition vpos)
+QLabel *PlotInfo::addLabelInfo(InfoPosition hpos, InfoPosition vpos, int index)
 {
 	QLabel *label = new QLabel();
-	addCustomInfo(label, hpos, vpos);
+	addCustomInfo(label, hpos, vpos, index);
 
 	return label;
 }
