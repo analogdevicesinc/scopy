@@ -387,14 +387,6 @@ identify them in the .ini files, can be found in the table below.</p>
 </tr>
 </thead>
 <tbody>
-<tr class="row-even"><td><p>dataloggerplugin_data_storage_size</p></td>
-<td><p>Maximum data stored for each monitor</p></td>
-<td><p>Select the maximum data storage size for each monitor in the datalogger.</p></td>
-</tr>
-<tr class="row-odd"><td><p>regmap_color_by_value</p></td>
-<td><p>Use color to reflect value</p></td>
-<td><p>Select from various configurations available which elements in the Register Map  are color coded for better visual interpretation.</p></td>
-</tr>
 <tr class="row-even"><td><p>key</p></td>
 <td><p>Enable  + name +  view</p></td>
 <td><p>Show the  + name +  view in the node panel. Applies to panels opened afterwards.</p></td>
@@ -402,14 +394,6 @@ identify them in the .ini files, can be found in the table below.</p>
 <tr class="row-odd"><td><p>ReadPolicy::PREF</p></td>
 <td><p>Read attributes on selection</p></td>
 <td><p>Choose when selecting a node or expanding a group reads its attributes from the device. First selection onlyreads an attribute once, if it has no cached value yet; On every selectionreads them each time. The Refresh button and the per-attribute read buttons always read.</p></td>
-</tr>
-<tr class="row-even"><td><p>plugins_use_debugger_v2</p></td>
-<td><p>Use Debugger V2 plugin</p></td>
-<td><p>Switch between the old style debugger instrument, having     just basic controls over attributes or the new instrument     type, IIO Explorer, having a tree-like structure.</p></td>
-</tr>
-<tr class="row-odd"><td><p>debugger_v2_include_debugfs</p></td>
-<td><p>Include debug attributes in IIO Explorer</p></td>
-<td><p>Enable/disable the use of advanced debug attributes in the instrument.</p></td>
 </tr>
 <tr class="row-even"><td><p>adc_plot_labels</p></td>
 <td><p>Default state for plot labels</p></td>
@@ -450,6 +434,22 @@ identify them in the .ini files, can be found in the table below.</p>
 <tr class="row-odd"><td><p>dac_reset_dds_on_disconnect</p></td>
 <td><p>Reset DDS on disconnect</p></td>
 <td><p>Reset all DDS settings when disconnecting from the device.       Disable if another application needs the DDS to keep running.</p></td>
+</tr>
+<tr class="row-even"><td><p>regmap_color_by_value</p></td>
+<td><p>Use color to reflect value</p></td>
+<td><p>Select from various configurations available which elements in the Register Map  are color coded for better visual interpretation.</p></td>
+</tr>
+<tr class="row-odd"><td><p>dataloggerplugin_data_storage_size</p></td>
+<td><p>Maximum data stored for each monitor</p></td>
+<td><p>Select the maximum data storage size for each monitor in the datalogger.</p></td>
+</tr>
+<tr class="row-even"><td><p>plugins_use_debugger_v2</p></td>
+<td><p>Use Debugger V2 plugin</p></td>
+<td><p>Switch between the old style debugger instrument, having     just basic controls over attributes or the new instrument     type, IIO Explorer, having a tree-like structure.</p></td>
+</tr>
+<tr class="row-odd"><td><p>debugger_v2_include_debugfs</p></td>
+<td><p>Include debug attributes in IIO Explorer</p></td>
+<td><p>Enable/disable the use of advanced debug attributes in the instrument.</p></td>
 </tr>
 <tr class="row-even"><td><p>m2k_instrument_notes_active</p></td>
 <td><p>Instrument Notes</p></td>
