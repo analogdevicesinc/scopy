@@ -45,7 +45,8 @@ QString PkgManager::packagesPath_{};
 PkgManager::PkgManager(QObject *parent)
 	: QObject(parent)
 {
-	packagesPath_ = Preferences::get("packages_path").toString();
+	packagesPath_ = Preferences::get("packages_path_custom").toBool() ? Preferences::get("packages_path").toString()
+									  : config::pkgFolderPath();
 	if(packagesPath_.isEmpty()) {
 		packagesPath_ = scopy::config::pkgFolderPath();
 		qInfo(CAT_PKGMANAGER) << "Packages path not set, using default:" << packagesPath_;
@@ -63,13 +64,20 @@ PkgManager *PkgManager::GetInstance()
 	return pinstance_;
 }
 
-void PkgManager::init(QSet<QString> paths)
+void PkgManager::init(QStringList paths)
 {
-	paths.insert(packagesPath_);
+	// Earlier paths take precedence: a custom path replaces the bundled packages,
+	// the default one only adds packages the instance doesn't bundle
+	if(Preferences::get("packages_path_custom").toBool()) {
+		paths.prepend(packagesPath_);
+	} else {
+		paths.append(packagesPath_);
+	}
+	paths.removeDuplicates();
 	pinstance_->_init(paths);
 }
 
-void PkgManager::_init(const QSet<QString> &paths)
+void PkgManager::_init(const QStringList &paths)
 {
 	for(const QString &p : paths) {
 		QDirIterator it(p, {"MANIFEST.json"}, QDir::Files, QDirIterator::Subdirectories);
@@ -170,7 +178,12 @@ void PkgManager::loadPkg(const QFileInfo &fileInfo)
 		qWarning(CAT_PKGMANAGER) << "MANIFEST file validation failed:" << metadataPath;
 		return;
 	}
-	validPackages_.insert(metadata[PkgManifest::PKG_ID].toString(), metadata.toVariantMap());
+	const QString pkgId = metadata[PkgManifest::PKG_ID].toString();
+	if(validPackages_.contains(pkgId)) {
+		qWarning(CAT_PKGMANAGER) << "Package" << pkgId << "already loaded, skipping:" << metadataPath;
+		return;
+	}
+	validPackages_.insert(pkgId, metadata.toVariantMap());
 }
 
 void PkgManager::createPkgDirectory()
