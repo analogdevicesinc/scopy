@@ -26,6 +26,7 @@
 #include "core/icmdexecutor.h"
 #include "iioutil/commands/regreadcommand.h"
 
+#include <QPointer>
 #include <qcoro/qcorofuture.h>
 
 using namespace scopy;
@@ -43,7 +44,19 @@ QCoro::Task<CommandResponse<uint32_t>> IIORegisterReader::readAsync(uint32_t add
 {
 	auto *cmd = new scopy::iio::RegReadCommand(m_ops, m_handle, addr);
 	CommandMonitor::tag(cmd, this);
+	// The leaf can be deleted while the command runs (disconnect); the guard is nullptr then, so the result is
+	// returned but not emitted on a freed object.
+	QPointer<IIORegisterReader> self(this);
 	return runCommand(
-		m_executor, cmd, [this, addr](Result<uint32_t> &r) { Q_EMIT readSucceeded(addr, r.value()); },
-		[this](const scopy::Error &error) { Q_EMIT readFailed(error); });
+		m_executor, cmd,
+		[self, addr](Result<uint32_t> &r) {
+			if(self) {
+				Q_EMIT self->readSucceeded(addr, r.value());
+			}
+		},
+		[self](const scopy::Error &error) {
+			if(self) {
+				Q_EMIT self->readFailed(error);
+			}
+		});
 }
