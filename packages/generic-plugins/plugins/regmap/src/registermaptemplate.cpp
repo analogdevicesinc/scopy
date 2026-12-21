@@ -57,11 +57,12 @@ RegisterModel *RegisterMapTemplate::getDefaultTemplate(uint32_t address)
 {
 	QVector<BitFieldModel *> *bitFieldsList = new QVector<BitFieldModel *>();
 
+	// "Bit i" is bit i of the value: the widgets decode and encode each bitfield by its RegOffset
 	for(int i = 0; i < 8; ++i) {
-		bitFieldsList->push_back(new BitFieldModel("Bit " + QString::number(i), 1, 8 - i, ""));
+		bitFieldsList->push_back(new BitFieldModel("Bit " + QString::number(i), 1, i, ""));
 	}
 
-	return new RegisterModel("Register Name", address, "Register Description", true, 8, "Reigster Notes",
+	return new RegisterModel("Register Name", address, "Register Description", true, 8, "Register Notes",
 				 bitFieldsList, this);
 }
 

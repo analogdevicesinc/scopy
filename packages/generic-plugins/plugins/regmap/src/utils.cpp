@@ -55,6 +55,16 @@ uint32_t Utils::convertQStringToUint32(QString value)
 	return convertedValue;
 }
 
+std::optional<uint32_t> Utils::parseHex(const QString &value)
+{
+	bool ok = false;
+	const uint32_t converted = value.trimmed().toUInt(&ok, 16);
+	if(!ok) {
+		return std::nullopt;
+	}
+	return converted;
+}
+
 uint32_t Utils::getBitMask(int offset, int width)
 {
 	// unsigned all the way: a bitfield ending at bit 31 must not overflow

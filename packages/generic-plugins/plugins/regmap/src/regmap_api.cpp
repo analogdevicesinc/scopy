@@ -30,6 +30,19 @@ Q_LOGGING_CATEGORY(CAT_REGMAP_API, "RegMap_API")
 namespace {
 // a template-only device has no read/write on purpose: this is not an error
 QString noReadWrite(const QString &device) { return QString("Device %1: no read/write strategy is set").arg(device); }
+
+// "err", "N/R" or a typo must not become 0: the call is skipped and the user is told why
+std::optional<uint32_t> parseHexOrWarn(const QString &text, const QString &what, const QString &call)
+{
+	const std::optional<uint32_t> value = Utils::parseHex(text);
+	if(!value) {
+		qWarning(CAT_REGMAP_API).noquote()
+			<< QString("\"%1\" is not a hex %2, %3 skipped").arg(text, what, call);
+		scopy::StatusBarManager::pushMessage(
+			QString("Register map: \"%1\" is not a hex %2, %3 skipped").arg(text, what, call));
+	}
+	return value;
+}
 } // namespace
 
 RegMap_API::RegMap_API(RegmapPlugin *regMapPlugin)
@@ -50,18 +63,16 @@ void RegMap_API::write(const QString &addr, const QString &val)
 		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice()) + ", write ignored";
 		return;
 	}
-	uint32_t address = Utils::convertQStringToUint32(addr);
-	// "err", "N/R" or a typo would be written as 0
-	bool ok = false;
-	const uint32_t value = val.trimmed().toUInt(&ok, 16);
-	if(!ok) {
-		qWarning(CAT_REGMAP_API) << val << "is not a hex value, write skipped";
-		scopy::StatusBarManager::pushMessage(
-			QString("Register map: \"%1\" is not a hex value, write skipped").arg(val));
+	const std::optional<uint32_t> address = parseHexOrWarn(addr, "address", "write");
+	if(!address) {
+		return;
+	}
+	const std::optional<uint32_t> value = parseHexOrWarn(val, "value", "write");
+	if(!value) {
 		return;
 	}
 	// a real sync call: waits for a busy register, then writes and reads back
-	QCoro::waitFor(devRegMap->registerMapValues->writeThenReadWhenIdle(address, value));
+	QCoro::waitFor(devRegMap->registerMapValues->writeThenReadWhenIdle(*address, *value));
 }
 
 void RegMap_API::writeBitField(const QString &addr, const QString &val)
@@ -80,8 +91,11 @@ void RegMap_API::writeBitField(const QString &addr, const QString &val)
 		qWarning(CAT_REGMAP_API) << "Device" << getDevice() << "has no template, writeBitField ignored";
 		return;
 	}
-	uint32_t address = Utils::convertQStringToUint32(addr);
-	devRegMap->registerController->registerChanged(address);
+	const std::optional<uint32_t> address = parseHexOrWarn(addr, "address", "writeBitField");
+	if(!address) {
+		return;
+	}
+	devRegMap->registerController->registerChanged(*address);
 	Q_EMIT devRegMap->registerDetailedWidget->bitFieldValueChanged(val);
 	write(addr, devRegMap->registerController->regValue->text());
 }
@@ -145,10 +159,13 @@ void RegMap_API::readInterval(QString startAddr, QString stopAddr)
 		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice()) + ", readInterval ignored";
 		return;
 	}
-	uint32_t start = Utils::convertQStringToUint32(startAddr);
-	uint32_t stop = Utils::convertQStringToUint32(stopAddr);
+	const std::optional<uint32_t> start = parseHexOrWarn(startAddr, "address", "readInterval");
+	const std::optional<uint32_t> stop = parseHexOrWarn(stopAddr, "address", "readInterval");
+	if(!start || !stop) {
+		return;
+	}
 	// a real sync call: waits for busy registers, then reads the range in one strategy call
-	QCoro::waitFor(devRegMap->registerMapValues->readRange(start, stop, true));
+	QCoro::waitFor(devRegMap->registerMapValues->readRange(*start, *stop, true));
 }
 
 bool RegMap_API::enableAutoread(bool enable)
@@ -237,9 +254,12 @@ QString RegMap_API::readRegister(const QString &addr)
 		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice());
 		return noReadWrite(getDevice());
 	}
+	const std::optional<uint32_t> address = parseHexOrWarn(addr, "address", "readRegister");
+	if(!address) {
+		return "ERROR: \"" + addr + "\" is not a hex address";
+	}
 	// a real sync call: returns the value just read, in the value field's format
-	const component::RegisterData r =
-		QCoro::waitFor(devRegMap->registerMapValues->readWhenIdle(Utils::convertQStringToUint32(addr)));
+	const component::RegisterData r = QCoro::waitFor(devRegMap->registerMapValues->readWhenIdle(*address));
 	if(r.isOk() && r.value) {
 		return Utils::convertToHexa(*r.value, devRegMap->registerWidth());
 	}
@@ -260,8 +280,11 @@ QString RegMap_API::getValueOfRegister(const QString &addr)
 		qWarning(CAT_REGMAP_API).noquote() << noReadWrite(getDevice());
 		return noReadWrite(getDevice());
 	}
-	uint32_t address = Utils::convertQStringToUint32(addr);
-	const component::RegisterData *entry = devRegMap->registerMapValues->get(address);
+	const std::optional<uint32_t> address = parseHexOrWarn(addr, "address", "getValueOfRegister");
+	if(!address) {
+		return "ERROR: \"" + addr + "\" is not a hex address";
+	}
+	const component::RegisterData *entry = devRegMap->registerMapValues->get(*address);
 	if(entry && entry->value) {
 		return Utils::convertToHexa(*entry->value, 16);
 	}
@@ -289,8 +312,11 @@ QStringList RegMap_API::getRegisterInfo(const QString &addr)
 		return {};
 	}
 	QStringList regInfo;
-	RegisterModel *regModel =
-		devRegMap->registerMapTableWidget->registerModels->value(Utils::convertQStringToUint32(addr));
+	const std::optional<uint32_t> address = parseHexOrWarn(addr, "address", "register info");
+	if(!address) {
+		return {};
+	}
+	RegisterModel *regModel = devRegMap->registerMapTableWidget->registerModels->value(*address);
 	if(regModel != nullptr) {
 		regInfo.append("Name:" + regModel->getName());
 		regInfo.append("Address:" + Utils::convertToHexa(regModel->getAddress(), 16));
@@ -308,8 +334,11 @@ QStringList RegMap_API::getRegisterBitFieldsInfo(const QString &addr)
 		return {};
 	}
 	QStringList bitFieldsDetails;
-	RegisterModel *regModel =
-		devRegMap->registerMapTableWidget->registerModels->value(Utils::convertQStringToUint32(addr));
+	const std::optional<uint32_t> address = parseHexOrWarn(addr, "address", "register info");
+	if(!address) {
+		return {};
+	}
+	RegisterModel *regModel = devRegMap->registerMapTableWidget->registerModels->value(*address);
 	if(!regModel) {
 		qWarning(CAT_REGMAP_API) << "Register model not found for address " << addr;
 		return {};
@@ -337,8 +366,11 @@ QStringList RegMap_API::getBitFieldInfo(const QString &addr, const QString &bitN
 		return {};
 	}
 	QStringList bitDetails;
-	RegisterModel *regModel =
-		devRegMap->registerMapTableWidget->registerModels->value(Utils::convertQStringToUint32(addr));
+	const std::optional<uint32_t> address = parseHexOrWarn(addr, "address", "register info");
+	if(!address) {
+		return {};
+	}
+	RegisterModel *regModel = devRegMap->registerMapTableWidget->registerModels->value(*address);
 	if(!regModel) {
 		qWarning(CAT_REGMAP_API) << "Register model not found for address " << addr;
 		return {};

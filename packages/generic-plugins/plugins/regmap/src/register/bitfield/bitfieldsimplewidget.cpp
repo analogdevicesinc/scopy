@@ -28,6 +28,8 @@
 #include <QVariant>
 #include <qlabel.h>
 
+#include "elidedlabel.hpp"
+
 #include <pluginbase/preferences.h>
 #include <regmapstylehelper.hpp>
 #include <src/utils.hpp>
@@ -63,14 +65,13 @@ BitFieldSimpleWidget::BitFieldSimpleWidget(QString name, std::optional<uint32_t>
 	rightLayout->addWidget(value);
 
 	QVBoxLayout *leftLayout = new QVBoxLayout();
-	leftLayout->setAlignment(Qt::AlignTop);
-	descriptionLabel = new QLabel(name);
-	descriptionLabel->setWordWrap(true);
-	descriptionLabel->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+	// a long name ends in "…" in the room the tile has; the tooltip has all of it
+	descriptionLabel = new ElidedLabel(name);
 	leftLayout->addWidget(descriptionLabel);
 
-	layout->addLayout(leftLayout);
-	layout->addLayout(rightLayout);
+	// the name takes what the bit range and the value leave
+	layout->addLayout(leftLayout, 1);
+	layout->addLayout(rightLayout, 0);
 
 	QString toolTip = "Name : " + name + "\n" + QString::number(regOffset + width - 1) + ":" +
 		QString::number(regOffset) + "\n" + "Description : " + description + "\n" + "Notes : " + notes + "\n" +

@@ -23,6 +23,7 @@
 #define BITFIELDMODEL_HPP
 
 #include "bitfieldoption.hpp"
+#include "scopy-regmap_export.h"
 
 #include <QMap>
 #include <QObject>
@@ -31,7 +32,7 @@
 #include <optional>
 
 namespace scopy::regmap {
-class BitFieldModel : public QObject
+class SCOPY_REGMAP_EXPORT BitFieldModel : public QObject
 {
 	Q_OBJECT
 public:
