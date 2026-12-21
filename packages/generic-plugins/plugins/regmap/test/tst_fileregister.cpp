@@ -19,9 +19,9 @@
  *
  */
 
-#include "file/fileregisterreadstrategy.hpp"
-#include "file/fileregisterwritestrategy.hpp"
-#include "file/fileregisterstrategies.hpp"
+#include "file/fileregisteraccess.hpp"
+#include "file/fileregisterreader.hpp"
+#include "file/fileregisterwriter.hpp"
 
 #include <QFile>
 #include <QPointer>
@@ -33,6 +33,7 @@
 
 using namespace scopy;
 using namespace scopy::component;
+using namespace scopy::regmap;
 using namespace scopy::regmap::file;
 
 namespace {
@@ -58,11 +59,12 @@ class TstFileRegister : public QObject
 	Q_OBJECT
 private Q_SLOTS:
 	void readRangeFromFile();
+	void singleRead();
 	void writeRangeInOrder();
 	void newLinesPlainFormat();
 	void rewriteKeepsPlainFormat();
 	void missingFile();
-	void strategiesPerPath();
+	void leavesPerPath();
 
 private:
 	QTemporaryDir m_dir;
@@ -72,31 +74,48 @@ void TstFileRegister::readRangeFromFile()
 {
 	const QString path = m_dir.filePath("read.csv");
 	writeText(path, "# comment\n0x01,0x0A\n5,ff\n0x01,0x0B\n");
-	FileRegisterReadStrategy strategy(path);
+	FileRegisterReader reader(path);
 
-	const QVector<RegisterData> results =
-		QCoro::waitFor(strategy.readRange({RegisterData{0x5}, RegisterData{0x7}, RegisterData{0x1}}));
+	const QVector<uint32_t> addrs{0x5, 0x7, 0x1};
+	const auto results = QCoro::waitFor(reader.readRangeAsync(addrs));
 	QCOMPARE(results.size(), 3);
 	QCOMPARE(results[0].address, 0x5u);
-	QCOMPARE(*results[0].value, 0xffu);
+	QCOMPARE(results[0].response.value(), 0xffu);
 	QCOMPARE(results[1].address, 0x7u);
-	QVERIFY(results[1].isError());
-	QCOMPARE(results[1].error->code, -ENOENT);
+	QVERIFY(!results[1].response);
+	QCOMPARE(results[1].response.error().code, -ENOENT);
 	// the first line of an address wins
-	QCOMPARE(*results[2].value, 0xau);
+	QCOMPARE(results[2].address, 0x1u);
+	QCOMPARE(results[2].response.value(), 0xau);
+	// no command runs for a file
+	QVERIFY(results[0].response.commandId().isNull());
+}
+
+void TstFileRegister::singleRead()
+{
+	const QString path = m_dir.filePath("single.csv");
+	writeText(path, "0x01,0x0A\n0x01,0x0B\n");
+	FileRegisterReader reader(path);
+
+	const auto r = QCoro::waitFor(reader.readAsync(0x1));
+	QVERIFY(r);
+	QCOMPARE(r.value(), 0xau);
+	const auto missing = QCoro::waitFor(reader.readAsync(0x2));
+	QCOMPARE(missing.error().code, -ENOENT);
 }
 
 void TstFileRegister::writeRangeInOrder()
 {
 	const QString path = m_dir.filePath("write.csv");
 	writeText(path, "0x001,0x00000001\n");
-	FileRegisterWriteStrategy strategy(path);
+	FileRegisterWriter writer(path);
 
-	const QVector<RegisterData> results = QCoro::waitFor(
-		strategy.writeRange({RegisterData{0x1, 0x2}, RegisterData{0x9, 0x3}, RegisterData{0x1, 0x4}}));
+	const QVector<QPair<uint32_t, uint32_t>> values{{0x1, 0x2}, {0x9, 0x3}, {0x1, 0x4}};
+	const auto results = QCoro::waitFor(writer.writeRangeAsync(values));
 	QCOMPARE(results.size(), 3);
-	for(const RegisterData &r : results) {
-		QVERIFY(r.isOk());
+	QCOMPARE(results[1].address, 0x9u);
+	for(const auto &r : results) {
+		QVERIFY(r.response);
 	}
 	// the replaced line keeps its format, a new line is "5,af"; the last write of an address wins
 	QCOMPARE(readText(path), QString("0x001,0x00000004\n9,3\n"));
@@ -107,12 +126,12 @@ void TstFileRegister::newLinesPlainFormat()
 {
 	const QString path = m_dir.filePath("dump.csv");
 	writeText(path, "");
-	FileRegisterWriteStrategy strategy(path);
+	FileRegisterWriter writer(path);
 
-	const QVector<RegisterData> results =
-		QCoro::waitFor(strategy.writeRange({RegisterData{0x5, 0xaf}, RegisterData{0x10, 0x1}}));
+	const QVector<QPair<uint32_t, uint32_t>> values{{0x5, 0xaf}, {0x10, 0x1}};
+	const auto results = QCoro::waitFor(writer.writeRangeAsync(values));
 	QCOMPARE(results.size(), 2);
-	QVERIFY(results[0].isOk() && results[1].isOk());
+	QVERIFY(results[0].response && results[1].response);
 	QCOMPARE(readText(path), QString("5,af\n10,1\n"));
 }
 
@@ -120,49 +139,52 @@ void TstFileRegister::rewriteKeepsPlainFormat()
 {
 	const QString path = m_dir.filePath("plain.csv");
 	writeText(path, "5,ff\n");
-	FileRegisterWriteStrategy strategy(path);
+	FileRegisterWriter writer(path);
 
-	QVERIFY(QCoro::waitFor(strategy.write(RegisterData{0x5, 0x1})).isOk());
+	QVERIFY(QCoro::waitFor(writer.writeAsync(0x5, 0x1)));
 	QCOMPARE(readText(path), QString("5,1\n"));
 }
 
 void TstFileRegister::missingFile()
 {
 	const QString path = m_dir.filePath("missing.csv");
-	FileRegisterReadStrategy read(path);
-	FileRegisterWriteStrategy write(path);
+	FileRegisterReader reader(path);
+	FileRegisterWriter writer(path);
 
-	const QVector<RegisterData> r = QCoro::waitFor(read.readRange({RegisterData{0x1}, RegisterData{0x2}}));
+	const QVector<uint32_t> addrs{0x1, 0x2};
+	const auto r = QCoro::waitFor(reader.readRangeAsync(addrs));
 	QCOMPARE(r.size(), 2);
-	QVERIFY(r[0].isError() && r[1].isError());
-	QCOMPARE(r[0].error->code, -EIO);
-	const RegisterData w = QCoro::waitFor(write.write(RegisterData{0x1, 0x1}));
-	QVERIFY(w.isError());
-	QCOMPARE(w.error->code, -EIO);
+	QVERIFY(!r[0].response && !r[1].response);
+	QCOMPARE(r[0].response.error().code, -EIO);
+	QCOMPARE(r[1].address, 0x2u);
+	const auto w = QCoro::waitFor(writer.writeAsync(0x1, 0x1));
+	QVERIFY(!w);
+	QCOMPARE(w.error().code, -EIO);
 }
 
-void TstFileRegister::strategiesPerPath()
+void TstFileRegister::leavesPerPath()
 {
 	const QString a = m_dir.filePath("a.csv");
 	const QString b = m_dir.filePath("b.csv");
 	QObject owner;
-	const RegisterStrategies first = fileRegisterStrategies(a, &owner);
-	QVERIFY(first.read && first.write);
-	const RegisterStrategies again = fileRegisterStrategies(a, &owner);
-	QCOMPARE(again.read.data(), first.read.data());
-	QCOMPARE(again.write.data(), first.write.data());
-	const RegisterStrategies other = fileRegisterStrategies(b, &owner);
-	QVERIFY(other.read && other.read != first.read);
-	QVERIFY(!fileRegisterStrategies(QString(), &owner).read);
-	QVERIFY(!fileRegisterStrategies(a, nullptr).read);
+	const RegisterAccess first = fileRegisterAccess(a, &owner);
+	QVERIFY(first.reader && first.writer);
+	QCOMPARE(first.addressSpace, 0u);
+	const RegisterAccess again = fileRegisterAccess(a, &owner);
+	QCOMPARE(again.reader.data(), first.reader.data());
+	QCOMPARE(again.writer.data(), first.writer.data());
+	const RegisterAccess other = fileRegisterAccess(b, &owner);
+	QVERIFY(other.reader && other.reader != first.reader);
+	QVERIFY(!fileRegisterAccess(QString(), &owner).reader);
+	QVERIFY(!fileRegisterAccess(a, nullptr).reader);
 	// the pair goes with its owner
-	QPointer<component::IRegisterReadStrategy> read = first.read;
+	QPointer<RegisterReader> reader = first.reader;
 	{
 		QObject shortLived;
-		read = fileRegisterStrategies(a, &shortLived).read;
-		QVERIFY(read && read != first.read);
+		reader = fileRegisterAccess(a, &shortLived).reader;
+		QVERIFY(reader && reader != first.reader);
 	}
-	QVERIFY(!read);
+	QVERIFY(!reader);
 }
 
 QTEST_MAIN(TstFileRegister)

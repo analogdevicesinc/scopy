@@ -21,18 +21,18 @@
 
 #pragma once
 
+#include "registeraccess.hpp"
 #include "scopy-regmap_export.h"
 
 #include <QString>
-
-#include <component/regmap/registerstrategies.h>
 
 class QObject;
 
 namespace scopy::regmap::file {
 
-// Strategies on a register values file ("<address>,<value>" lines), one pair per path, created once and then
-// reused. There is no Device for a file: they are children of owner and live until it goes.
-SCOPY_REGMAP_EXPORT component::RegisterStrategies fileRegisterStrategies(const QString &path, QObject *owner);
+// A reader and a writer on a register values file ("<address>,<value>" lines), one pair per path, created once
+// and then reused. There is no Device for a file: they are children of owner and live until it goes. A file has
+// no address space. Empty for an empty path or no owner.
+SCOPY_REGMAP_EXPORT RegisterAccess fileRegisterAccess(const QString &path, QObject *owner);
 
 } // namespace scopy::regmap::file

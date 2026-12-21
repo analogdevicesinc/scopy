@@ -27,7 +27,7 @@
 #include <QSet>
 #include <QStringList>
 
-#include "file/fileregisterwritestrategy.hpp"
+#include "file/fileregisterwriter.hpp"
 #include "file/registervaluesfile.hpp"
 #include <pluginbase/statusbarmanager.h>
 #include <qcoro/qcorotimer.h>
@@ -40,28 +40,19 @@ using namespace scopy::component;
 using namespace scopy::regmap;
 
 namespace {
+
 constexpr std::chrono::milliseconds BUSY_POLL_INTERVAL{10};
 
 QString hex(uint32_t address) { return QString("0x%1").arg(address, 0, 16); }
 
-QVector<uint32_t> addressesOf(const QVector<RegisterData> &data)
+QVector<uint32_t> addressesOf(const QVector<QPair<uint32_t, uint32_t>> &values)
 {
 	QVector<uint32_t> addresses;
-	addresses.reserve(data.size());
-	for(const RegisterData &d : data) {
-		addresses.append(d.address);
+	addresses.reserve(values.size());
+	for(const auto &value : values) {
+		addresses.append(value.first);
 	}
 	return addresses;
-}
-
-QVector<RegisterData> toData(const QVector<uint32_t> &addresses)
-{
-	QVector<RegisterData> data;
-	data.reserve(addresses.size());
-	for(uint32_t address : addresses) {
-		data.append(RegisterData{address});
-	}
-	return data;
 }
 
 QVector<RegisterData> failAll(const QVector<uint32_t> &addresses, const Error &error)
@@ -87,13 +78,103 @@ QList<uint32_t> unique(const QVector<uint32_t> &addresses)
 	}
 	return out;
 }
+
+// The device gets the address with the space; the results keep the template address it was asked for.
+class AddressSpace
+{
+public:
+	AddressSpace(uint32_t space, const QVector<uint32_t> &addresses)
+		: m_space(space)
+	{
+		for(uint32_t address : addresses) {
+			m_templateOf.insert(address | space, address);
+		}
+	}
+	uint32_t device(uint32_t address) const { return address | m_space; }
+	uint32_t templateAddress(uint32_t deviceAddress) const
+	{
+		return m_templateOf.value(deviceAddress, deviceAddress & ~m_space);
+	}
+
+private:
+	uint32_t m_space;
+	QHash<uint32_t, uint32_t> m_templateOf;
+};
+
+RegisterData toData(uint32_t address, const CommandResponse<uint32_t> &response)
+{
+	return response ? RegisterData::ok(address, response.value()) : RegisterData::failed(address, response.error());
+}
+
+// One call to the reader: a single read, or a range. Copies only: the values and the leaf can be deleted while
+// it runs. The caller checks the reader first.
+QCoro::Task<QVector<RegisterData>> readFrom(QPointer<RegisterReader> reader, uint32_t space,
+					    QVector<uint32_t> addresses)
+{
+	const AddressSpace map(space, addresses);
+	QVector<RegisterData> results;
+	results.reserve(addresses.size());
+	if(addresses.size() == 1) {
+		const CommandResponse<uint32_t> response = co_await reader->readAsync(map.device(addresses.first()));
+		results.append(toData(addresses.first(), response));
+		co_return results;
+	}
+	QVector<uint32_t> deviceAddresses;
+	deviceAddresses.reserve(addresses.size());
+	for(uint32_t address : std::as_const(addresses)) {
+		deviceAddresses.append(map.device(address));
+	}
+	const auto responses = co_await reader->readRangeAsync(deviceAddresses);
+	for(const auto &r : responses) {
+		results.append(toData(map.templateAddress(r.address), r.response));
+	}
+	co_return results;
+}
+
+// One call to the writer, as readFrom. An Ok result carries the value sent.
+QCoro::Task<QVector<RegisterData>> writeTo(QPointer<RegisterWriter> writer, uint32_t space,
+					   QVector<QPair<uint32_t, uint32_t>> values)
+{
+	const AddressSpace map(space, addressesOf(values));
+	QVector<RegisterResponse<void>> responses;
+	if(values.size() == 1) {
+		const auto &[address, value] = values.first();
+		CommandResponse<void> response = co_await writer->writeAsync(map.device(address), value);
+		responses.append(RegisterResponse<void>{map.device(address), response});
+	} else {
+		QVector<QPair<uint32_t, uint32_t>> deviceValues;
+		deviceValues.reserve(values.size());
+		for(const auto &[address, value] : std::as_const(values)) {
+			deviceValues.append({map.device(address), value});
+		}
+		responses = co_await writer->writeRangeAsync(deviceValues);
+	}
+	QVector<RegisterData> results;
+	results.reserve(responses.size());
+	for(qsizetype i = 0; i < responses.size(); i++) {
+		const RegisterResponse<void> &r = responses[i];
+		const uint32_t address = map.templateAddress(r.address);
+		if(!r.response) {
+			results.append(RegisterData::failed(address, r.response.error()));
+			continue;
+		}
+		// the value sent: a range answers in the order it was given
+		std::optional<uint32_t> sent;
+		if(i < values.size() && values[i].first == address) {
+			sent = values[i].second;
+		}
+		results.append(RegisterData{address, sent, RegisterAccessStatus::Ok, std::nullopt});
+	}
+	co_return results;
+}
+
 } // namespace
 
-RegisterMapValues::RegisterMapValues(IRegisterReadStrategy *reader, IRegisterWriteStrategy *writer,
-				     const QString &deviceName, QObject *parent)
+RegisterMapValues::RegisterMapValues(const RegisterAccess &access, const QString &deviceName, QObject *parent)
 	: QObject(parent)
-	, m_reader(reader)
-	, m_writer(writer)
+	, m_reader(access.reader)
+	, m_writer(access.writer)
+	, m_addressSpace(access.addressSpace)
 	, m_deviceName(deviceName)
 {}
 
@@ -238,11 +319,10 @@ QCoro::Task<QVector<RegisterData>> RegisterMapValues::readAll(QVector<uint32_t> 
 	if(!self) {
 		co_return failAll(addresses, Error{-ECANCELED, "register map deleted"});
 	}
-
-	// from here to the strategy call there is no suspension, so the registers are still free
-	QPointer<IRegisterReadStrategy> reader = m_reader;
+	// from here to the reader call there is no suspension, so the registers are still free
+	QPointer<RegisterReader> reader = m_reader;
 	if(!reader) {
-		QVector<RegisterData> results = failAll(addresses, Error{-ENOTSUP, "no read strategy"});
+		QVector<RegisterData> results = failAll(addresses, Error{-ENOTSUP, "no register reader"});
 		reportErrors("read", results);
 		co_return results;
 	}
@@ -250,19 +330,12 @@ QCoro::Task<QVector<RegisterData>> RegisterMapValues::readAll(QVector<uint32_t> 
 		qInfo(CAT_REGMAP) << m_deviceName << "register busy, read skipped:" << addresses;
 		co_return failAll(addresses, Error{-EBUSY, "register busy"});
 	}
-
-	const QVector<RegisterData> request = toData(addresses);
-	QVector<RegisterData> results;
-	if(request.size() == 1) {
-		results.append(co_await reader->read(request.first()));
-	} else {
-		results = co_await reader->readRange(request);
-	}
+	QVector<RegisterData> results = co_await readFrom(reader, m_addressSpace, addresses);
 	if(!self) {
 		co_return results;
 	}
 	store(results);
-	// no register stays pending, even if the strategy answered for fewer than it was asked
+	// no register stays pending, even if the reader answered for fewer than it was asked
 	restore(addresses);
 	reportErrors("read", results);
 	co_return results;
@@ -270,19 +343,20 @@ QCoro::Task<QVector<RegisterData>> RegisterMapValues::readAll(QVector<uint32_t> 
 
 QCoro::Task<RegisterData> RegisterMapValues::writeThenRead(uint32_t address, uint32_t value)
 {
-	const QVector<RegisterData> values{RegisterData{address, value}};
+	const QVector<QPair<uint32_t, uint32_t>> values{{address, value}};
 	QVector<RegisterData> results = co_await writeAll(values, false);
 	co_return results.first();
 }
 
 QCoro::Task<RegisterData> RegisterMapValues::writeThenReadWhenIdle(uint32_t address, uint32_t value)
 {
-	const QVector<RegisterData> values{RegisterData{address, value}};
+	const QVector<QPair<uint32_t, uint32_t>> values{{address, value}};
 	QVector<RegisterData> results = co_await writeAll(values, true);
 	co_return results.first();
 }
 
-QCoro::Task<QVector<RegisterData>> RegisterMapValues::writeAll(QVector<RegisterData> values, bool waitWhenBusy)
+QCoro::Task<QVector<RegisterData>> RegisterMapValues::writeAll(QVector<QPair<uint32_t, uint32_t>> values,
+							       bool waitWhenBusy)
 {
 	QPointer<RegisterMapValues> self(this);
 	const QVector<uint32_t> addresses = addressesOf(values);
@@ -292,11 +366,11 @@ QCoro::Task<QVector<RegisterData>> RegisterMapValues::writeAll(QVector<RegisterD
 	if(!self) {
 		co_return failAll(addresses, Error{-ECANCELED, "register map deleted"});
 	}
-
-	QPointer<IRegisterWriteStrategy> writer = m_writer;
-	QPointer<IRegisterReadStrategy> reader = m_reader;
+	QPointer<RegisterWriter> writer = m_writer;
+	QPointer<RegisterReader> reader = m_reader;
+	const uint32_t space = m_addressSpace;
 	if(!writer) {
-		QVector<RegisterData> results = failAll(addresses, Error{-ENOTSUP, "no write strategy"});
+		QVector<RegisterData> results = failAll(addresses, Error{-ENOTSUP, "no register writer"});
 		reportErrors("write", results);
 		co_return results;
 	}
@@ -305,39 +379,26 @@ QCoro::Task<QVector<RegisterData>> RegisterMapValues::writeAll(QVector<RegisterD
 		qInfo(CAT_REGMAP) << m_deviceName << "register busy, write skipped:" << addresses;
 		co_return failAll(addresses, Error{-EBUSY, "register busy"});
 	}
-
-	QVector<RegisterData> written;
-	if(values.size() == 1) {
-		written.append(co_await writer->write(values.first()));
-	} else {
-		written = co_await writer->writeRange(values);
-	}
+	const QVector<RegisterData> written = co_await writeTo(writer, space, values);
 	if(!self) {
 		co_return written;
 	}
-
-	// a write isn't stored: each register written Ok is read back, when there is a read strategy
+	// a write isn't stored: each register written Ok is read back, when there is a reader
 	QVector<uint32_t> writtenOk;
-	for(const RegisterData &w : std::as_const(written)) {
+	for(const RegisterData &w : written) {
 		if(w.isOk()) {
 			writtenOk.append(w.address);
 		}
 	}
 	if(reader && !writtenOk.isEmpty()) {
-		const QVector<RegisterData> request = toData(writtenOk);
-		QVector<RegisterData> readResults;
-		if(request.size() == 1) {
-			readResults.append(co_await reader->read(request.first()));
-		} else {
-			readResults = co_await reader->readRange(request);
-		}
+		const QVector<RegisterData> readResults = co_await readFrom(reader, space, writtenOk);
 		if(!self) {
 			co_return written;
 		}
 		store(readResults);
 		reportErrors("read", readResults);
 	}
-	// what wasn't read back goes back to what it was: the failed writes, or all of them with no read strategy
+	// what wasn't read back goes back to what it was: the failed writes, or all of them with no reader
 	restore(addresses);
 	reportErrors("write", written);
 	co_return written;
@@ -351,10 +412,7 @@ QCoro::Task<void> RegisterMapValues::writeFromFile(QString path, bool waitWhenBu
 		co_return;
 	}
 	// every line, in file order, which can matter on a device; the addresses don't have to be contiguous
-	QVector<RegisterData> values;
-	for(const auto &entry : entries.value()) {
-		values.append(RegisterData{entry.first, entry.second});
-	}
+	const QVector<QPair<uint32_t, uint32_t>> values = entries.value();
 	if(values.isEmpty()) {
 		co_return;
 	}
@@ -371,17 +429,15 @@ QCoro::Task<void> RegisterMapValues::dump(QString path, std::optional<QPair<uint
 			co_return;
 		}
 	}
-
 	// the Ok values only, in address order: an error or a register never read has no value to dump
-	QVector<RegisterData> entries;
+	QVector<QPair<uint32_t, uint32_t>> entries;
 	for(uint32_t address : addresses()) {
 		const RegisterData *entry = get(address);
 		if(entry && entry->value && entry->status != RegisterAccessStatus::Error) {
-			entries.append(RegisterData{address, *entry->value});
+			entries.append({address, *entry->value});
 		}
 	}
-
-	// a new file each time; the file write strategy then appends every value as a new line
+	// a new file each time; the file writer then appends every value as a new line
 	QFile file(path);
 	if(!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
 		StatusBarManager::pushMessage("Can't open file!", 3000);
@@ -391,8 +447,8 @@ QCoro::Task<void> RegisterMapValues::dump(QString path, std::optional<QPair<uint
 	if(entries.isEmpty()) {
 		co_return;
 	}
-	file::FileRegisterWriteStrategy writer(path);
-	const QVector<RegisterData> results = co_await writer.writeRange(entries);
+	file::FileRegisterWriter writer(path);
+	const QVector<RegisterData> results = co_await writeTo(&writer, 0, entries);
 	if(!self) {
 		co_return;
 	}

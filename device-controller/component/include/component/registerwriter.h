@@ -21,9 +21,13 @@
 
 #pragma once
 
+#include "component/registerresponse.h"
 #include "core/result.h"
 
 #include <QObject>
+#include <QPair>
+#include <QPointer>
+#include <QVector>
 #include <cstdint>
 #include <qcoro/qcorotask.h>
 #include "component/component_export.h"
@@ -31,6 +35,8 @@
 namespace scopy::component {
 
 // Register-write capability (abstract base); see RegisterReader. Tag "capability:register-write".
+// Every writer has a single write and a range write, with the contract of RegisterReader: one result per
+// (address, value), in order, every write attempted, `this` never touched after a co_await.
 class COMPONENT_EXPORT RegisterWriter : public QObject
 {
 	Q_OBJECT
@@ -46,10 +52,19 @@ public:
 	virtual int valueBits() const { return 32; }
 
 	Q_INVOKABLE virtual QCoro::Task<CommandResponse<void>> writeAsync(uint32_t addr, uint32_t value) = 0;
+	// (address, value) pairs; the addresses don't have to be contiguous, the order is kept
+	virtual QCoro::Task<QVector<RegisterResponse<void>>>
+	writeRangeAsync(QVector<QPair<uint32_t, uint32_t>> values) = 0;
 
 Q_SIGNALS:
 	void writeSucceeded(uint32_t addr);
 	void writeFailed(const scopy::Error &error);
+
+protected:
+	// A range as one writeAsync per pair, in order, for a leaf with no batch access. If the leaf is deleted
+	// during the range, the pairs not written yet get -ENODEV.
+	static QCoro::Task<QVector<RegisterResponse<void>>> writeEach(QPointer<RegisterWriter> self,
+								      QVector<QPair<uint32_t, uint32_t>> values);
 };
 
 } // namespace scopy::component

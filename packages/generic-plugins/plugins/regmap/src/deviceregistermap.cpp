@@ -183,7 +183,7 @@ DeviceRegisterMap::DeviceRegisterMap(RegisterMapTemplate *registerMapTemplate, R
 				 [this](uint32_t address) {
 					 registerController->setBusy(this->registerMapValues->isPending(address));
 				 });
-		// one signal per strategy result: a range refreshes the table once
+		// one signal per call result: a range refreshes the table once
 		QObject::connect(registerMapValues, &RegisterMapValues::dataChanged, this,
 				 [this](QList<uint32_t> addresses) {
 					 for(uint32_t address : addresses) {
@@ -297,7 +297,7 @@ void DeviceRegisterMap::registerChanged(RegisterModel *regModel)
 		uint32_t address = regModel->getAddress();
 		// a table selection blocks the controller's signals, so the pending state is set here
 		registerController->setBusy(registerMapValues->isPending(address));
-		const component::RegisterData *entry = registerMapValues->get(address);
+		const RegisterData *entry = registerMapValues->get(address);
 		if(entry && entry->value) {
 			registerDetailedWidget->updateBitFieldsValue(*entry->value);
 			registerController->registerValueChanged(
@@ -310,7 +310,7 @@ void DeviceRegisterMap::registerChanged(RegisterModel *regModel)
 
 void DeviceRegisterMap::showRegisterData(uint32_t address)
 {
-	const component::RegisterData *entry = registerMapValues->get(address);
+	const RegisterData *entry = registerMapValues->get(address);
 	if(!entry) {
 		return;
 	}

@@ -21,33 +21,19 @@
 
 #pragma once
 
-#include "component/regmap/iregisterreadstrategy.h"
+#include "core/result.h"
 
-#include <QPointer>
-
-#include "component/component_export.h"
+#include <cstdint>
 
 namespace scopy::component {
 
-class RegisterReader;
-
-// Reads through a device's RegisterReader leaf, whatever its backend. The address space is fixed at creation and
-// OR-ed into the device call only; the results keep the template address.
-// A range is one readAsync per register, in order, and the range carries on after an error.
-class COMPONENT_EXPORT RegisterReadStrategy : public IRegisterReadStrategy
+// One register of a range call: the address it was asked for, as given, and the response for it. The response
+// has the id of its own command, or a null id when no command ran (a file, a deleted leaf).
+template <typename T>
+struct RegisterResponse
 {
-	Q_OBJECT
-public:
-	RegisterReadStrategy(RegisterReader *reader, uint32_t addressSpace, QObject *parent = nullptr);
-
-	uint32_t addressSpace() const;
-
-	QCoro::Task<RegisterData> read(RegisterData data) override;
-	QCoro::Task<QVector<RegisterData>> readRange(QVector<RegisterData> data) override;
-
-private:
-	QPointer<RegisterReader> m_reader;
-	const uint32_t m_addressSpace;
+	uint32_t address;
+	CommandResponse<T> response;
 };
 
 } // namespace scopy::component

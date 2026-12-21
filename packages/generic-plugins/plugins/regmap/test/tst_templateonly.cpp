@@ -35,6 +35,7 @@
 #include <QFile>
 #include <QLineEdit>
 #include <QTemporaryDir>
+#include <QUuid>
 #include <QTest>
 #include <smallOnOffSwitch.h>
 #include <widgets/toolbuttons.h>
@@ -100,25 +101,30 @@ const char *VALID_TEMPLATE = R"(<dev>
 )";
 
 // a device that answers every read with 0 and accepts every write
-class FakeReadStrategy : public IRegisterReadStrategy
+class FakeReader : public RegisterReader
 {
 public:
-	QCoro::Task<RegisterData> read(RegisterData data) override { co_return RegisterData::ok(data.address, 0); }
-	QCoro::Task<QVector<RegisterData>> readRange(QVector<RegisterData> data) override
+	QCoro::Task<CommandResponse<uint32_t>> readAsync(uint32_t) override
 	{
-		QVector<RegisterData> results;
-		for(const RegisterData &d : data) {
-			results.append(RegisterData::ok(d.address, 0));
-		}
-		co_return results;
+		co_return CommandResponse<uint32_t>(QUuid(), 0u);
+	}
+	QCoro::Task<QVector<RegisterResponse<uint32_t>>> readRangeAsync(QVector<uint32_t> addrs) override
+	{
+		return readEach(this, std::move(addrs));
 	}
 };
 
-class FakeWriteStrategy : public IRegisterWriteStrategy
+class FakeWriter : public RegisterWriter
 {
 public:
-	QCoro::Task<RegisterData> write(RegisterData data) override { co_return data; }
-	QCoro::Task<QVector<RegisterData>> writeRange(QVector<RegisterData> data) override { co_return data; }
+	QCoro::Task<CommandResponse<void>> writeAsync(uint32_t, uint32_t) override
+	{
+		co_return CommandResponse<void>(QUuid());
+	}
+	QCoro::Task<QVector<RegisterResponse<void>>> writeRangeAsync(QVector<QPair<uint32_t, uint32_t>> values) override
+	{
+		return writeEach(this, std::move(values));
+	}
 };
 
 // the bitfield editors the user can see: combo boxes, switches and line edits outside the read/write row
@@ -164,8 +170,8 @@ private:
 	RegisterMapTemplate *loadValid();
 
 	QTemporaryDir *m_dir = nullptr;
-	FakeReadStrategy m_reader;
-	FakeWriteStrategy m_writer;
+	FakeReader m_reader;
+	FakeWriter m_writer;
 };
 
 void TstTemplateOnly::init() { m_dir = new QTemporaryDir(); }
@@ -258,7 +264,7 @@ void TstTemplateOnly::readWriteBitfieldsCanBeEdited()
 {
 	RegisterMapTemplate *tmpl = loadValid();
 	QVERIFY(tmpl);
-	RegisterMapValues *values = new RegisterMapValues(&m_reader, &m_writer, "dev");
+	RegisterMapValues *values = new RegisterMapValues({&m_reader, &m_writer}, "dev");
 	DeviceRegisterMap map(tmpl, values);
 	tmpl->setParent(&map);
 	values->setParent(&map);
@@ -285,7 +291,7 @@ void TstTemplateOnly::gearFollowsTheActiveDevice()
 	QVERIFY(!gear->isEnabled());
 	QVERIFY(!gear->isChecked());
 
-	tool.addDevice("read-write", loadValid(), new RegisterMapValues(&m_reader, &m_writer, "read-write"));
+	tool.addDevice("read-write", loadValid(), new RegisterMapValues({&m_reader, &m_writer}, "read-write"));
 	// the first device stays active
 	QVERIFY(!gear->isEnabled());
 
@@ -313,8 +319,8 @@ void TstTemplateOnly::removeAndClearDevices()
 	// what clearToolConfiguration(device) and clearToolConfiguration() do; a reconfigure is remove, then add
 	RegisterMapTool tool;
 	tool.addDevice("a", loadValid(), nullptr);
-	tool.addDevice("b", loadValid(), new RegisterMapValues(&m_reader, &m_writer, "b"));
-	tool.addDevice("c", nullptr, new RegisterMapValues(&m_reader, &m_writer, "c"));
+	tool.addDevice("b", loadValid(), new RegisterMapValues({&m_reader, &m_writer}, "b"));
+	tool.addDevice("c", nullptr, new RegisterMapValues({&m_reader, &m_writer}, "c"));
 	QCOMPARE(tool.deviceCount(), 3);
 
 	// one device goes, the others stay
@@ -327,7 +333,7 @@ void TstTemplateOnly::removeAndClearDevices()
 
 	// replaced: same name, new configuration
 	QVERIFY(tool.removeDevice("a"));
-	tool.addDevice("a", nullptr, new RegisterMapValues(&m_reader, &m_writer, "a"));
+	tool.addDevice("a", nullptr, new RegisterMapValues({&m_reader, &m_writer}, "a"));
 	QCOMPARE(tool.deviceCount(), 2);
 
 	tool.clear();

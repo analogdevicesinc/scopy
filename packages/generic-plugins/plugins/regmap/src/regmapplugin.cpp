@@ -41,8 +41,7 @@
 #include <component/context.h>
 #include <component/device.h>
 #include <component/registerreader.h>
-#include <component/regmap/registerstrategies.h>
-#include "file/fileregisterstrategies.hpp"
+#include "file/fileregisteraccess.hpp"
 #include <pluginbase/preferences.h>
 #include <pluginbase/statusbarmanager.h>
 #include <gui/preferenceshelper.h>
@@ -279,8 +278,8 @@ bool RegmapPlugin::configureTool(const RegisterMapToolConfig &entry)
 	if(!registerMapTool) {
 		return false;
 	}
-	component::RegisterStrategies strategies;
-	if(!findStrategies(entry, strategies)) {
+	RegisterAccess access;
+	if(!findAccess(entry, access)) {
 		return false;
 	}
 	if(entry.provider == name()) {
@@ -288,7 +287,7 @@ bool RegmapPlugin::configureTool(const RegisterMapToolConfig &entry)
 	} else {
 		qInfo(CAT_REGMAP) << entry.target << "configured by" << entry.provider;
 	}
-	return setupDevice(entry, strategies);
+	return setupDevice(entry, access);
 }
 
 void RegmapPlugin::clearToolConfiguration(const QString &device)
@@ -386,9 +385,9 @@ QList<RegisterMapToolConfig> RegmapPlugin::inContextOrder(QList<RegisterMapToolC
 	return entries;
 }
 
-bool RegmapPlugin::findStrategies(const RegisterMapToolConfig &entry, component::RegisterStrategies &strategies)
+bool RegmapPlugin::findAccess(const RegisterMapToolConfig &entry, RegisterAccess &access)
 {
-	strategies = {};
+	access = {};
 
 	switch(entry.access) {
 	case RegisterMapToolConfig::Component: {
@@ -398,9 +397,14 @@ bool RegmapPlugin::findStrategies(const RegisterMapToolConfig &entry, component:
 		}
 		for(component::Device *dev : ctx->findChildren<component::Device *>(Qt::FindDirectChildrenOnly)) {
 			if(dev->name() == entry.target) {
-				// the device's pair for this address space; the device controller owns it
-				strategies = component::registerStrategies(dev, entry.addressSpace.value_or(0));
-				return strategies.read != nullptr;
+				// the device's leaves, owned by the device controller; a write-only device has no
+				// register map
+				access.reader = dev->findChild<component::RegisterReader *>(QString(),
+											    Qt::FindDirectChildrenOnly);
+				access.writer = dev->findChild<component::RegisterWriter *>(QString(),
+											    Qt::FindDirectChildrenOnly);
+				access.addressSpace = entry.addressSpace.value_or(0);
+				return access.reader != nullptr;
 			}
 		}
 		qWarning(CAT_REGMAP) << "No device" << entry.target << "for the register map";
@@ -413,7 +417,7 @@ bool RegmapPlugin::findStrategies(const RegisterMapToolConfig &entry, component:
 			return false;
 		}
 		// one pair per file, owned by the plugin
-		strategies = file::fileRegisterStrategies(entry.filePath, this);
+		access = file::fileRegisterAccess(entry.filePath, this);
 		return true;
 	case RegisterMapToolConfig::None:
 		return true;
@@ -422,7 +426,7 @@ bool RegmapPlugin::findStrategies(const RegisterMapToolConfig &entry, component:
 	return false;
 }
 
-bool RegmapPlugin::setupDevice(const RegisterMapToolConfig &entry, const component::RegisterStrategies &strategies)
+bool RegmapPlugin::setupDevice(const RegisterMapToolConfig &entry, const RegisterAccess &access)
 {
 	if(registerMapTool->hasDevice(entry.target)) {
 		registerMapTool->removeDevice(entry.target);
@@ -441,15 +445,15 @@ bool RegmapPlugin::setupDevice(const RegisterMapToolConfig &entry, const compone
 		}
 	}
 
-	// no strategy (Access::None) is deliberate: the device has no read/write, only its template
-	const bool hasReadWrite = strategies.read || strategies.write;
+	// no reader or writer (Access::None) is deliberate: the device has no read/write, only its template
+	const bool hasReadWrite = access.reader || access.writer;
 	if(!registerMapTemplate && !hasReadWrite) {
-		qWarning(CAT_REGMAP) << entry.target << ": no template and no read/write strategy, nothing to show";
+		qWarning(CAT_REGMAP) << entry.target
+				     << ": no template and no register reader or writer, nothing to show";
 		return false;
 	}
 
-	RegisterMapValues *registerMapValues =
-		hasReadWrite ? new RegisterMapValues(strategies.read, strategies.write, entry.target) : nullptr;
+	RegisterMapValues *registerMapValues = hasReadWrite ? new RegisterMapValues(access, entry.target) : nullptr;
 
 	registerMapTool->addDevice(entry.target, registerMapTemplate, registerMapValues);
 	return true;

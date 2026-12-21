@@ -52,6 +52,9 @@ public:
 			  QObject *parent = nullptr);
 
 	QCoro::Task<CommandResponse<void>> writeAsync(uint32_t addr, uint32_t value) override;
+	// one write per pair: libiio has no batch register access
+	QCoro::Task<QVector<RegisterResponse<void>>>
+	writeRangeAsync(QVector<QPair<uint32_t, uint32_t>> values) override;
 
 private:
 	scopy::iio::IDeviceOps *m_ops;

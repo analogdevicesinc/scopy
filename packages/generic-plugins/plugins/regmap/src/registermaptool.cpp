@@ -217,7 +217,7 @@ void RegisterMapTool::toggleReadWriteSettings(bool enabled)
 		settingsMenu->setChecked(false);
 	}
 	settingsMenu->setEnabled(enabled);
-	settingsMenu->setToolTip(enabled ? QString() : "No read/write strategy is set");
+	settingsMenu->setToolTip(enabled ? QString() : "No register read/write for this device");
 }
 
 void RegisterMapTool::toggleSettingsMenu(QString registerName, bool toggle)

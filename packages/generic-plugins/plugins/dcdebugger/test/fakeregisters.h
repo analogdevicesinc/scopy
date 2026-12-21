@@ -63,6 +63,10 @@ public:
 		Q_EMIT readSucceeded(addr, v);
 		co_return CommandResponse<uint32_t>(QUuid(), v);
 	}
+	QCoro::Task<QVector<component::RegisterResponse<uint32_t>>> readRangeAsync(QVector<uint32_t> addrs) override
+	{
+		return readEach(this, std::move(addrs));
+	}
 
 private:
 	FakeRegisterFile *m_file;
@@ -91,6 +95,11 @@ public:
 		m_file->regs[addr] = value;
 		Q_EMIT writeSucceeded(addr);
 		co_return CommandResponse<void>(QUuid());
+	}
+	QCoro::Task<QVector<component::RegisterResponse<void>>>
+	writeRangeAsync(QVector<QPair<uint32_t, uint32_t>> values) override
+	{
+		return writeEach(this, std::move(values));
 	}
 
 private:

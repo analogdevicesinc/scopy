@@ -29,7 +29,7 @@ Q_LOGGING_CATEGORY(CAT_REGMAP_API, "RegMap_API")
 
 namespace {
 // a template-only device has no read/write on purpose: this is not an error
-QString noReadWrite(const QString &device) { return QString("Device %1: no read/write strategy is set").arg(device); }
+QString noReadWrite(const QString &device) { return QString("Device %1: no register read/write").arg(device); }
 
 // "err", "N/R" or a typo must not become 0: the call is skipped and the user is told why
 std::optional<uint32_t> parseHexOrWarn(const QString &text, const QString &what, const QString &call)
@@ -164,7 +164,7 @@ void RegMap_API::readInterval(QString startAddr, QString stopAddr)
 	if(!start || !stop) {
 		return;
 	}
-	// a real sync call: waits for busy registers, then reads the range in one strategy call
+	// a real sync call: waits for busy registers, then reads the range in one range call
 	QCoro::waitFor(devRegMap->registerMapValues->readRange(*start, *stop, true));
 }
 
@@ -259,7 +259,7 @@ QString RegMap_API::readRegister(const QString &addr)
 		return "ERROR: \"" + addr + "\" is not a hex address";
 	}
 	// a real sync call: returns the value just read, in the value field's format
-	const component::RegisterData r = QCoro::waitFor(devRegMap->registerMapValues->readWhenIdle(*address));
+	const RegisterData r = QCoro::waitFor(devRegMap->registerMapValues->readWhenIdle(*address));
 	if(r.isOk() && r.value) {
 		return Utils::convertToHexa(*r.value, devRegMap->registerWidth());
 	}
@@ -284,7 +284,7 @@ QString RegMap_API::getValueOfRegister(const QString &addr)
 	if(!address) {
 		return "ERROR: \"" + addr + "\" is not a hex address";
 	}
-	const component::RegisterData *entry = devRegMap->registerMapValues->get(*address);
+	const RegisterData *entry = devRegMap->registerMapValues->get(*address);
 	if(entry && entry->value) {
 		return Utils::convertToHexa(*entry->value, 16);
 	}

@@ -135,7 +135,7 @@ void RegisterMapTable::generateWidget(int index)
 
 	registersMap->insert(index, registerSimpleWidget);
 	// a new row shows what is stored; no entry, nothing changes (N/R)
-	const component::RegisterData *entry = m_values ? m_values->get(index) : nullptr;
+	const RegisterData *entry = m_values ? m_values->get(index) : nullptr;
 	if(entry && entry->value) {
 		registerSimpleWidget->valueUpdated(*entry->value);
 	} else if(entry && entry->error) {

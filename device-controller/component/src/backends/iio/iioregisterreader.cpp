@@ -60,3 +60,8 @@ QCoro::Task<CommandResponse<uint32_t>> IIORegisterReader::readAsync(uint32_t add
 			}
 		});
 }
+
+QCoro::Task<QVector<component::RegisterResponse<uint32_t>>> IIORegisterReader::readRangeAsync(QVector<uint32_t> addrs)
+{
+	return readEach(this, std::move(addrs));
+}

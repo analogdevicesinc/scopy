@@ -39,13 +39,11 @@
 namespace Ui {}
 
 namespace scopy {
-namespace component {
-struct RegisterStrategies;
-} // namespace component
 namespace regmap {
 
 class RegisterMapTool;
 class RegMap_API;
+struct RegisterAccess;
 
 class SCOPY_REGMAP_EXPORT RegmapPlugin : public QObject, public PluginBase, public IRegisterMapTool
 {
@@ -100,9 +98,10 @@ private:
 	// Context device order, devices only a provider knows last
 	QList<RegisterMapToolConfig> inContextOrder(QList<RegisterMapToolConfig> entries);
 	int providerPriority(const QString &provider);
-	// The strategies of the entry's access, from the device controller. None gives no strategies.
-	bool findStrategies(const RegisterMapToolConfig &entry, component::RegisterStrategies &strategies);
-	bool setupDevice(const RegisterMapToolConfig &entry, const component::RegisterStrategies &strategies);
+	// The reader and writer of the entry's access (the device's leaves, or a file's) and its address space.
+	// None gives no reader or writer.
+	bool findAccess(const RegisterMapToolConfig &entry, RegisterAccess &access);
+	bool setupDevice(const RegisterMapToolConfig &entry, const RegisterAccess &access);
 	// the first template, in file name order, whose lower-case file name without suffix contains the device
 	// name; empty if there is none
 	static QString genericTemplatePath(const QString &deviceName, const QFileInfoList &files);
