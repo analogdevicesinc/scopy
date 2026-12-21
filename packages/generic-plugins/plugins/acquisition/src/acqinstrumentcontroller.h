@@ -63,8 +63,8 @@ class AcqInstrument;
 class AcqPlotManager;
 
 // Composition root for one AcqInstrument: builds its blocks, plots, trigger and decoders
-// and wires them together. Sources come from AcqSourceRegistry, so which ones appear is
-// decided by the opened context.
+// and wires them together. Sources come from scopy::acq::BlockRegistry, so which ones appear
+// is decided by the opened context.
 class AcqInstrumentController : public QObject
 {
 	Q_OBJECT

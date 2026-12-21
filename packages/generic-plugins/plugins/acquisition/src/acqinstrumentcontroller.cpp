@@ -25,10 +25,10 @@
 #include "acqplotmanager.h"
 #include "filesourceblock.h"
 #include "logview.h"
-#include "sourceregistry.h"
 
 #include <core/acq_engine/acquisitionengine.h>
 #include <core/acq_engine/block.h>
+#include <core/acq_engine/blockregistry.h>
 #include <core/acq_engine/datastore.h>
 #include <core/acq_engine/genalyzerfftprocessor.h>
 #include <core/acq_engine/pipelineinspector.h>
@@ -151,14 +151,19 @@ void AcqInstrumentController::setupBlocks(scopy::component::Context *ctx)
 	scopy::acq::AcquisitionEngine *engine = m_ui->engine();
 	MenuSectionCollapseWidget *sources = m_ui->shell()->addChannelGroup("Sources");
 
-	for(const AcqSourceFactory &make : AcqSourceRegistry::instance().all()) {
+	for(const scopy::acq::BlockType &type : scopy::acq::BlockRegistry::instance().all()) {
+		if(type.kind != scopy::acq::BlockType::Source || !type.atInit) {
+			continue;
+		}
 		// Built to be asked: each source decides whether its device is in the context.
-		std::unique_ptr<scopy::acq::SourceBlock> src(make(ctx, engine));
+		std::unique_ptr<scopy::acq::Block> block(type.make({.ctx = ctx, .engine = engine, .name = type.id}));
+		auto *src = qobject_cast<scopy::acq::SourceBlock *>(block.get());
 		if(!src || !src->isAvailable()) {
 			continue;
 		}
-		addBlockRow(sources, src.get(), src->id(), src->id().toUpper(), src->id());
-		engine->addSource(src.release());
+		addBlockRow(sources, src, src->id(), src->id().toUpper(), src->id());
+		// The engine owns it from here.
+		engine->addSource(static_cast<scopy::acq::SourceBlock *>(block.release()));
 	}
 }
 

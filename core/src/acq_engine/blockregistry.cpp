@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2024 Analog Devices Inc.
+ * Copyright (c) 2026 Analog Devices Inc.
  *
  * This file is part of Scopy
  * (see https://www.github.com/analogdevicesinc/scopy).
@@ -19,25 +19,42 @@
  *
  */
 
-#include "sourceregistry.h"
+#include "blockregistry.h"
 
-using namespace scopy::adc;
+#include <QLoggingCategory>
 
-AcqSourceRegistry &AcqSourceRegistry::instance()
+Q_LOGGING_CATEGORY(CAT_BLOCKREGISTRY, "BlockRegistry")
+
+namespace scopy {
+namespace acq {
+
+BlockRegistry &BlockRegistry::instance()
 {
 	// Function-local, so it is constructed on the first add() rather than in an
-	// unspecified position among the sources' own static initializers.
-	static AcqSourceRegistry registry;
+	// unspecified position among the blocks' own static initializers.
+	static BlockRegistry registry;
 	return registry;
 }
 
-bool AcqSourceRegistry::add(AcqSourceFactory f)
+bool BlockRegistry::add(BlockType t)
 {
-	if(!f) {
+	if(t.id.isEmpty()) {
+		qWarning(CAT_BLOCKREGISTRY) << "Block type rejected: empty id";
 		return false;
 	}
-	m_sources.append(std::move(f));
+	if(!t.make) {
+		qWarning(CAT_BLOCKREGISTRY) << "Block type" << t.id << "rejected: no factory";
+		return false;
+	}
+	if(m_types.contains(t.id)) {
+		qWarning(CAT_BLOCKREGISTRY) << "Block type" << t.id << "rejected: id already taken";
+		return false;
+	}
+	m_types.insert(t.id, std::move(t));
 	return true;
 }
 
-const QList<AcqSourceFactory> &AcqSourceRegistry::all() const { return m_sources; }
+QList<BlockType> BlockRegistry::all() const { return m_types.values(); }
+
+} // namespace acq
+} // namespace scopy

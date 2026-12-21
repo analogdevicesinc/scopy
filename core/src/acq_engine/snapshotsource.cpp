@@ -22,6 +22,7 @@
 #include "snapshotsource.h"
 
 #include "acquisitionengine.h"
+#include "blockregistry.h"
 #include "datastore.h"
 #include "snapshotsourcewidget.h"
 
@@ -363,6 +364,20 @@ QWidget *SnapshotSource::createSettingsWidget(QWidget *parent)
 		new SnapshotSourceWidget(this, m_srcStore, qobject_cast<AcquisitionEngine *>(QObject::parent())),
 		parent);
 }
+
+// No isAvailable() override on the block: this source freezes streams that already exist, so it
+// needs no device and ignores the context.
+static const bool s_snapshotSourceRegistered = BlockRegistry::instance().add({
+	.id = QStringLiteral("snapshot"),
+	.kind = BlockType::Source,
+	.atInit = true,
+	.make = [](const BlockArgs &a) -> Block * {
+		auto *src = new SnapshotSource(a.name, a.engine);
+		// One empty slot, so the panel opens on something to configure.
+		src->addSlot();
+		return src;
+	},
+});
 
 } // namespace acq
 } // namespace scopy

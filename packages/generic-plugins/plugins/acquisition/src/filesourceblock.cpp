@@ -22,8 +22,9 @@
 #include "filesourceblock.h"
 
 #include "filesourcewidget.h"
-#include "sourceregistry.h"
 
+#include <core/acq_engine/acquisitionengine.h>
+#include <core/acq_engine/blockregistry.h>
 #include <core/acq_engine/datakey.h>
 #include <core/acq_engine/datastore.h>
 #include <core/acq_engine/snapshotsource.h>
@@ -465,13 +466,17 @@ QWidget *FileSourceBlock::createSettingsWidget(QWidget *parent)
 
 // No isAvailable() override: this source reads files, so it is there whether or not a context was
 // opened, and it ignores the one it is handed.
-static const bool s_fileSourceRegistered = AcqSourceRegistry::instance().add(
-	[](scopy::component::Context *, QObject *parent) -> scopy::acq::SourceBlock * {
-		auto *src = new FileSourceBlock(QStringLiteral("file"), parent);
+static const bool s_fileSourceRegistered = scopy::acq::BlockRegistry::instance().add({
+	.id = QStringLiteral("file"),
+	.kind = scopy::acq::BlockType::Source,
+	.atInit = true,
+	.make = [](const scopy::acq::BlockArgs &a) -> scopy::acq::Block * {
+		auto *src = new FileSourceBlock(a.name, a.engine);
 		// One empty slot, so the panel opens on something to configure rather than on a
 		// bare "add" button.
 		src->addSlot();
 		return src;
-	});
+	},
+});
 
 #include "moc_filesourceblock.cpp"

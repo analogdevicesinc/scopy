@@ -21,8 +21,8 @@
 
 #include "dcsource.h"
 
-#include "sourceregistry.h"
-
+#include <core/acq_engine/acquisitionengine.h>
+#include <core/acq_engine/blockregistry.h>
 #include <core/acq_engine/datakey.h>
 #include <core/acq_engine/datastore.h>
 
@@ -376,9 +376,13 @@ QWidget *DcSource::createSettingsWidget(QWidget *parent)
 
 // Discovery is the constructor's, and isAvailable() answers from it, so this is the constructor
 // alone — the same shape every other source registers with.
-static const bool s_dcRegistered = AcqSourceRegistry::instance().add(
-	[](scopy::component::Context *ctx, QObject *parent) -> scopy::acq::SourceBlock * {
-		return new DcSource(ctx, QStringLiteral("dc"), parent);
-	});
+static const bool s_dcRegistered = scopy::acq::BlockRegistry::instance().add({
+	.id = QStringLiteral("dc"),
+	.kind = scopy::acq::BlockType::Source,
+	.atInit = true,
+	.make = [](const scopy::acq::BlockArgs &a) -> scopy::acq::Block * {
+		return new DcSource(a.ctx, a.name, a.engine);
+	},
+});
 
 #include "moc_dcsource.cpp"
