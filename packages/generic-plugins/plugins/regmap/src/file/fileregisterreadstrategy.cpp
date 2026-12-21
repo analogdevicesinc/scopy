@@ -19,7 +19,7 @@
  *
  */
 
-#include "component/backends/file/regmap/fileregisterreadstrategy.h"
+#include "file/fileregisterreadstrategy.hpp"
 
 #include <QHash>
 
@@ -27,7 +27,7 @@
 
 using namespace scopy;
 using namespace scopy::component;
-using namespace scopy::component::file;
+using namespace scopy::regmap::file;
 
 FileRegisterReadStrategy::FileRegisterReadStrategy(const QString &path, QObject *parent)
 	: IRegisterReadStrategy(parent)

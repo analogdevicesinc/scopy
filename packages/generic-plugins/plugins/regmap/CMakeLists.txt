@@ -60,6 +60,8 @@ file(
 	src/recyclerview/*.hpp
 	src/templates/*.cpp
 	src/templates/*.hpp
+	src/file/*.cpp
+	src/file/*.hpp
 )
 file(GLOB HEADER_LIST include/${SCOPY_MODULE}/*.h include/${SCOPY_MODULE}/*.hpp)
 file(GLOB UI_LIST ui/*.ui)

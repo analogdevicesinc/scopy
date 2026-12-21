@@ -19,13 +19,13 @@
  *
  */
 
-#include "component/backends/file/regmap/fileregisterwritestrategy.h"
+#include "file/fileregisterwritestrategy.hpp"
 
 #include <cerrno>
 
 using namespace scopy;
 using namespace scopy::component;
-using namespace scopy::component::file;
+using namespace scopy::regmap::file;
 
 FileRegisterWriteStrategy::FileRegisterWriteStrategy(const QString &path, QObject *parent)
 	: IRegisterWriteStrategy(parent)

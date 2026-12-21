@@ -21,8 +21,8 @@
 
 #include "registermapvalues.hpp"
 
-#include <component/backends/file/regmap/fileregisterreadstrategy.h>
-#include <component/backends/file/regmap/fileregisterwritestrategy.h>
+#include "file/fileregisterreadstrategy.hpp"
+#include "file/fileregisterwritestrategy.hpp"
 
 #include <QFile>
 #include <QHash>

@@ -19,7 +19,7 @@
  *
  */
 
-#include "component/backends/file/regmap/registervaluesfile.h"
+#include "file/registervaluesfile.hpp"
 
 #include <QDebug>
 #include <QFile>
@@ -29,7 +29,7 @@
 #include <cerrno>
 
 using namespace scopy;
-using namespace scopy::component::file;
+using namespace scopy::regmap::file;
 
 namespace {
 Error fileError(const QString &path, const QString &what)

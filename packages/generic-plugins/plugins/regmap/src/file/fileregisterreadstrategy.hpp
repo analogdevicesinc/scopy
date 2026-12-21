@@ -21,17 +21,20 @@
 
 #pragma once
 
-#include "component/backends/file/regmap/registervaluesfile.h"
-#include "component/regmap/iregisterreadstrategy.h"
+#include "file/registervaluesfile.hpp"
+#include "scopy-regmap_export.h"
 
-#include "component/component_export.h"
+#include <component/regmap/iregisterreadstrategy.h>
 
-namespace scopy::component::file {
+namespace scopy::regmap::file {
+
+using component::IRegisterReadStrategy;
+using component::RegisterData;
 
 // Reads registers from a register values file, as if it were a device.
 // A range is one pass over the file; an address with no line in the file gets -ENOENT, a file
 // that can't be read gives -EIO for every register.
-class COMPONENT_EXPORT FileRegisterReadStrategy : public IRegisterReadStrategy
+class SCOPY_REGMAP_EXPORT FileRegisterReadStrategy : public IRegisterReadStrategy
 {
 	Q_OBJECT
 public:
@@ -46,4 +49,4 @@ private:
 	RegisterValuesFile m_file;
 };
 
-} // namespace scopy::component::file
+} // namespace scopy::regmap::file

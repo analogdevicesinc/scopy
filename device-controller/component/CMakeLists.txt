@@ -26,7 +26,6 @@ file(
 	include/component/*.h
 	include/component/regmap/*.h
 	include/component/backends/iio/*.h
-	include/component/backends/file/regmap/*.h
 )
 file(
 	GLOB
@@ -34,7 +33,6 @@ file(
 	src/*.cpp
 	src/regmap/*.cpp
 	src/backends/iio/*.cpp
-	src/backends/file/regmap/*.cpp
 )
 
 add_library(component SHARED ${COMPONENT_HEADERS} ${COMPONENT_SOURCES})
