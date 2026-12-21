@@ -43,7 +43,7 @@ namespace scopy {
 namespace {
 
 // Padding inside a rectangular annotation block before text (px).
-constexpr double kTextPadding = 6.0;
+constexpr double kTextPadding = 2.0;
 // Minimum ratio of block width the label + "..." needs, else no text drawn.
 constexpr double kMinLabelRatio = 0.35;
 // Row spacing (vertical px between rows within the band). Tight packing.
@@ -400,12 +400,10 @@ void AnnotationCurve::drawAnnotation(QPainter *painter, const AnnotationSpan &an
 	if(!ann.text.isEmpty()) {
 		const QFontMetrics fm = painter->fontMetrics();
 		const double innerW = widthPx - kTextPadding * 2;
-		if(innerW >= fm.horizontalAdvance(QStringLiteral("X"))) {
-			const QString shown = elideText(ann.text, innerW, fm);
-			if(!shown.isEmpty()) {
-				painter->setPen(Style::getColor(json::theme::content_inverse));
-				painter->drawText(rect, Qt::AlignCenter, shown);
-			}
+		const QString shown = elideText(ann.text, innerW, fm);
+		if(!shown.isEmpty()) {
+			painter->setPen(Style::getColor(json::theme::content_inverse));
+			painter->drawText(rect, Qt::AlignCenter, shown);
 		}
 	}
 
