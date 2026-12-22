@@ -40,12 +40,8 @@
 #include <core/decoder/idecoderbackend.h>
 #include <core/decoder/idecodercatalog.h>
 
-class QButtonGroup;
 class QDoubleSpinBox;
-class QGroupBox;
-class QLabel;
 class QLineEdit;
-class QRadioButton;
 class QSpinBox;
 
 namespace scopy {
@@ -63,8 +59,8 @@ class SCOPY_CORE_EXPORT DecoderEditor : public QWidget
 {
 	Q_OBJECT
 public:
-	DecoderEditor(const QString &uid, const DecoderInfo &info, DecoderManager *mgr, scopy::acq::DataStore *store,
-		      QWidget *parent = nullptr);
+	DecoderEditor(const QString &uid, const DecoderInfo &info, DecoderManager *mgr, IDecoderCatalog *catalog,
+		      scopy::acq::DataStore *store, QWidget *parent = nullptr);
 
 	QString uid() const { return m_uid; }
 
@@ -75,10 +71,11 @@ public:
 	void refreshAnnotationSources();
 
 	// Set through the widgets, which apply on change, so the editor and the manager stay in
-	// step. Root stage only, and live: a running engine picks the edit up on its next cycle.
-	// False for an unknown role/option, a key not offered by the combo, or a value it rejects.
+	// step. Channels are the root stage's; options are `stage`'s. Live: a running engine picks
+	// the edit up on its next cycle. False for an unknown role/option, a key not offered by the
+	// combo, or a value it rejects.
 	bool setChannel(const QString &role, const QString &key);
-	bool setOption(const QString &id, const QString &value);
+	bool setOption(const QString &id, const QString &value, int stage = 0);
 	bool setSampleRate(double hz);
 
 Q_SIGNALS:
@@ -116,17 +113,13 @@ private:
 	QWidget *buildInputModeGroup(QWidget *parent);
 	QWidget *buildAnnotationInputGroup(QWidget *parent);
 
-	// Toggle raw-channels vs annotation-input group based on radio.
-	void applyInputModeVisibility();
-
 	void rebuildStackButtonState();
-
-	bool isAnnotationMode() const;
 
 	void collect(DecoderConfig &cfg, QList<scopy::acq::DataKey> &orderedRawKeys) const;
 
 	QString m_uid;
 	DecoderManager *m_mgr;
+	IDecoderCatalog *m_catalog;
 	QPointer<scopy::acq::DataStore> m_store;
 
 	QDoubleSpinBox *m_sampleRateSpin{nullptr};
@@ -136,18 +129,13 @@ private:
 	QPushButton *m_stackBtn{nullptr};
 	QList<Stage> m_stages;
 
-	// Input-mode radios: Raw channels vs Annotations from another decoder.
-	QGroupBox *m_inputModeBox{nullptr};
-	QRadioButton *m_radioRaw{nullptr};
-	QRadioButton *m_radioAnn{nullptr};
-	QButtonGroup *m_inputModeGroup{nullptr};
+	// Annotation input when the root decoder does not read logic samples.
+	bool m_annMode{false};
 
 	// Annotation-source combo: currentData() = source stage outKey string.
-	QLabel *m_annSourceLabel{nullptr};
 	QComboBox *m_annSourceCombo{nullptr};
 
 	// annIn.* codec options (samplerate, bitrate, frameformat, radix).
-	QWidget *m_annInBox{nullptr};
 	QDoubleSpinBox *m_annInSampleRate{nullptr};
 	QDoubleSpinBox *m_annInBitrate{nullptr};
 	QLineEdit *m_annInFrameFormat{nullptr};
@@ -184,8 +172,10 @@ public:
 	// Wired to decoderAdded/Removed; refreshes annotation-source combos.
 	void refreshAnnotationSources();
 
-	// What "+ Add…" and an editor's remove button do. addDecoder returns the uid, "" on failure.
+	// What "+ Add…", "+ Stack…" and an editor's remove button do. addDecoder returns the uid,
+	// "" on failure; stackDecoder the new stage index, -1 on failure.
 	QString addDecoder(const QString &decoderId);
+	int stackDecoder(const QString &uid, const QString &decoderId);
 	void removeDecoder(const QString &uid);
 	DecoderEditor *editor(const QString &uid) const;
 
@@ -193,7 +183,7 @@ public:
 	IDecoderCatalog *catalog() const { return m_catalog; }
 
 private Q_SLOTS:
-	void onAddClicked();
+	void onAddClicked(bool annotationInput);
 	void onEditorRemoveRequested(const QString &uid);
 	void onStackPickerRequested(DecoderEditor *editor, const QStringList &acceptedInputIds);
 
@@ -202,7 +192,7 @@ private:
 
 	// Shared filtered picker for "+ Add…" and "+ Stack…".
 	void openPicker(const QString &title, std::function<bool(const QString &)> filter,
-			std::function<void(const QString &)> onAccept);
+			std::function<void(const QString &)> onAccept, QBoxLayout *host = nullptr);
 
 	DecoderManager *m_mgr;
 	QPointer<scopy::acq::DataStore> m_store;

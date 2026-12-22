@@ -111,13 +111,14 @@ public:
 	unsigned int maxFPS() const;
 
 	bool isRunning() const;
+	int remainingCycles() const;
 
 	// Reports below this severity are dropped before being built. Default Warning.
 	void setMinReportSeverity(AcquisitionError::Severity sev);
 	AcquisitionError::Severity minReportSeverity() const;
 
-	// Run until stop(); or for exactly `count` cycles. Ignored while a run is still
-	// alive, including its teardown tail.
+	// Run until stop(); or for exactly `count` cycles that wrote data. A running loop given single()
+	// stops after `count` cycles begun after the call; run() is ignored while running.
 	void run();
 	void single(unsigned int count = 1);
 	// Asks every block to unblock (Block::requestStop), then joins the worker.
@@ -187,6 +188,7 @@ private:
 	std::atomic<Mode> m_mode{Mode::Triggered};
 	std::atomic<AcquisitionError::Severity> m_minSeverity{AcquisitionError::Severity::Warning};
 	std::atomic<int> m_acqCount{0};
+	std::atomic<int> m_cyclesDone{0};
 	std::atomic<std::size_t> m_bufferSize{1024};
 	std::atomic<unsigned int> m_maxFPS{0};
 

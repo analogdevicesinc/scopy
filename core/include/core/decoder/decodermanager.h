@@ -27,10 +27,13 @@
 #include <QMap>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QString>
 
 #include <core/acq_engine/datakey.h>
 #include <core/decoder/idecoderbackend.h>
+
+class QTimer;
 
 namespace scopy {
 namespace acq {
@@ -90,10 +93,10 @@ public:
 	// Safe while engine is running.
 	void removeDecoder(const QString &uid);
 
-	// Returns the new stage index (>=1) or -1. Engine must be stopped.
+	// Returns the new stage index (>=1) or -1. Pauses a running engine.
 	int pushStage(const QString &uid, const QString &decoderId);
 
-	// Remove stages index >= fromIndex (fromIndex >= 1). Engine must be stopped.
+	// Remove stages index >= fromIndex (fromIndex >= 1). Pauses a running engine.
 	void popStagesFrom(const QString &uid, int fromIndex);
 
 	// Safe while the engine is running: takes effect on the next cycle. The stack depth
@@ -122,6 +125,7 @@ Q_SIGNALS:
 	// then has to resolve back to this; emitting the key is that resolution done once, here,
 	// where it is already in hand. Fires alongside them, never instead of them.
 	void outKeyAdded(const scopy::acq::DataKey &key);
+	void redecoded(const QString &uid);
 
 	// Output keys that no longer exist — popped stages, or every stage of a removed decoder.
 	// The keys travel in the signal because by the time it fires they are already off the
@@ -132,6 +136,8 @@ private:
 	QString createDecoder(const QString &decoderId, const DecoderConfig &cfg,
 			      std::unique_ptr<IDecoderBackend> backend, scopy::acq::DataKey annotationSource);
 	void claimWindowDepth(const DecoderInstance &d);
+	void redecodePending();
+	void restartEngine(int remainingCycles);
 
 	// QPointer, not raw: both are children of the instrument widget, which the plugin deletes
 	// in deleteInstrument(), while this manager is a child of the controller and destroyed
@@ -149,6 +155,9 @@ private:
 	int m_windowSize{0};
 
 	DecoderLogger *m_logger{nullptr};
+
+	QTimer *m_redecodeTimer{nullptr};
+	QSet<QString> m_pendingRedecode;
 };
 
 } // namespace decoder
