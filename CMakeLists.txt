@@ -91,7 +91,8 @@ qt_add_resources(SCOPY_RESOURCES ${WHATS_NEW_RESOURCES})
 
 include(ScopyAbout)
 configure_about(./resources/about)
-file(GLOB SCOPY_RESOURCE_FILES gui/res/resources.qrc resources/aboutpage.qrc)
+file(GLOB SCOPY_RESOURCE_FILES gui/res/resources.qrc)
+list(APPEND SCOPY_RESOURCE_FILES ${SCOPY_ABOUT_QRC})
 find_file(SCOPY_ICON_ICO icon.ico PATHS ${CMAKE_SOURCE_DIR}/gui/res)
 message(STATUS "SCOPY_RESOURCE_FILES: " ${SCOPY_RESOURCE_FILES})
 
@@ -264,13 +265,15 @@ if(${QT_VERSION_MAJOR} GREATER_EQUAL 6)
 		math(EXPR SCOPY_ANDROID_VERSION_CODE
 		     "${PROJECT_VERSION_MAJOR} * 10000 + ${PROJECT_VERSION_MINOR} * 100 + ${PROJECT_VERSION_PATCH}"
 		)
-		# min 28 is a hard floor in Qt 6.8's androiddeployqt; target 34 is its default and stays within what the
-		# bundled Android Gradle Plugin supports.
+		# min 28 is a hard floor in Qt 6.12's androiddeployqt; target 37 is its default and stays within what
+		# the bundled Android Gradle Plugin supports. Legacy packaging extracts the libs to nativeLibraryDir,
+		# where the plugins find their dependencies.
 		set_target_properties(
 			${PROJECT_NAME}
 			PROPERTIES QT_ANDROID_PACKAGE_SOURCE_DIR ${SCOPY_ANDROID_PACKAGE_DIR}
 				   QT_ANDROID_MIN_SDK_VERSION 28
-				   QT_ANDROID_TARGET_SDK_VERSION 34
+				   QT_ANDROID_TARGET_SDK_VERSION 37
+				   QT_ANDROID_LEGACY_PACKAGING ON
 				   QT_ANDROID_PACKAGE_NAME "org.adi.scopy"
 				   QT_ANDROID_VERSION_NAME "${SCOPY_VERSION}"
 				   QT_ANDROID_VERSION_CODE "${SCOPY_ANDROID_VERSION_CODE}"
@@ -471,3 +474,6 @@ set(CPACK_ARCHIVE_COMPONENT_INSTALL ON)
 set(CPACK_SET_DESTDIR ON)
 set(CPACK_COMPONENTS_ALL ${SCOPY_PDK})
 include(CPack)
+
+# Last, so every dependency has been looked up: write the versions Scopy was built with into the build info page
+configure_build_info()

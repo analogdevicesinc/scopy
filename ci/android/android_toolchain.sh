@@ -15,6 +15,14 @@ SRC_SCRIPT=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
 
 [ "$CI_SCRIPT" == "ON" ] && SRC_DIR=$GITHUB_WORKSPACE
 
+# Shared Qt and Qt-dependent library versions. docker build has no repo, so create_docker_image.sh
+# copies versions.sh next to this script.
+if [ -f "$SRC_DIR/ci/versions.sh" ]; then
+	source "$SRC_DIR/ci/versions.sh"
+else
+	source "$SRC_SCRIPT/versions.sh"
+fi
+
 ############### DEPENDENCIES ###############
 # Pins track ci/ubuntu/ubuntu_build_process.sh so Android does not silently
 # diverge from the desktop builds. Only the deps the slim build actually needs
@@ -36,18 +44,14 @@ LIBAD9166_BRANCH=libad9166-iio-v0
 LIBM2K_BRANCH=libiio-v1
 LIBM2K_V0_BRANCH=main
 QWT_BRANCH=qwt-multiaxes-rebased-qt6
-ECM_BRANCH=v6.8.0
-KARCHIVE_BRANCH=v6.8.0
-QCORO_BRANCH=v0.13.0
-KDDOCK_BRANCH=2.2
 GENALYZER_BRANCH=main
 FFTW_VERSION=3.3.8
 FFTW_SHA256=6113262f6e92c5bd474f2875fa1b01054c4ad5040f6b0da7c03c98821d9ae303
 
 ############### ANDROID CONFIGURATION ###############
-# NDK r26b is what Qt 6.8 documents and what Qt's own doc examples use.
-NDK_VERSION=${NDK_VERSION:-26.1.10909125}
-# Qt 6.8's androiddeployqt hard-floors minSdkVersion at 28; build the deps for the
+# NDK r30 is what Qt 6.12 documents and what Qt's own CI uses.
+NDK_VERSION=${NDK_VERSION:-30.0.16248370}
+# Qt's androiddeployqt hard-floors minSdkVersion at 28; build the deps for the
 # same level so they load on every device the APK targets.
 API=${API:-28}
 HOST_ARCH=${HOST_ARCH:-linux-x86_64}
@@ -75,9 +79,10 @@ export ANDROID_NDK=$ANDROID_NDK_ROOT
 ############### ANDROID SDK COMPONENTS ###############
 # One platform and one build-tools revision only; androiddeployqt always picks the highest.
 # ANDROID_SDK_PLATFORM must match QT_ANDROID_TARGET_SDK_VERSION in CMakeLists.txt.
-ANDROID_SDK_PLATFORM=${ANDROID_SDK_PLATFORM:-34}
-ANDROID_SDK_BUILD_TOOLS=${ANDROID_SDK_BUILD_TOOLS:-34.0.0}
-ANDROID_CMDLINE_TOOLS=${ANDROID_CMDLINE_TOOLS:-11076708}
+# Same platform, build-tools and cmdline-tools as Qt 6.12's own CI; API 37 ships only as android-37.0.
+ANDROID_SDK_PLATFORM=${ANDROID_SDK_PLATFORM:-37.0}
+ANDROID_SDK_BUILD_TOOLS=${ANDROID_SDK_BUILD_TOOLS:-37.0.0}
+ANDROID_CMDLINE_TOOLS=${ANDROID_CMDLINE_TOOLS:-13114758}
 SDKMANAGER=$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager
 
 TOOLCHAIN=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/$HOST_ARCH
@@ -86,7 +91,6 @@ SYSROOT=$TOOLCHAIN/sysroot
 CMAKE_TOOLCHAIN_FILE=$ANDROID_NDK_ROOT/build/cmake/android.toolchain.cmake
 
 ############### QT ###############
-QT_VERSION=${QT_VERSION:-6.8.3}
 QT_INSTALL_LOCATION=${QT_INSTALL_LOCATION:-/opt/Qt}
 QT_ANDROID=${QT_ANDROID:-$QT_INSTALL_LOCATION/$QT_VERSION/android_${ABI//-/_}}
 # Cross-building Qt needs host moc/rcc/uic/androiddeployqt; Qt's CMake reads this
@@ -206,10 +210,10 @@ set_configure_opts() {
 }
 
 # androiddeployqt always selects the HIGHEST installed SDK platform and build-tools
-# and offers no override (not even from CMake). Qt 6.8.3 ships Android Gradle Plugin
-# 8.6.0, which supports compileSdk up to 35, so an SDK containing android-36 or
+# and offers no override (not even from CMake). Qt 6.12.1 ships Android Gradle Plugin
+# 9.2.1, which supports compileSdk up to 37, so an SDK containing android-38 or
 # newer makes Gradle fail late with an opaque AGP error. Catch it here instead.
-MAX_SUPPORTED_SDK_PLATFORM=${MAX_SUPPORTED_SDK_PLATFORM:-35}
+MAX_SUPPORTED_SDK_PLATFORM=${MAX_SUPPORTED_SDK_PLATFORM:-37}
 
 check_sdk_platforms() {
 	local dir=$ANDROID_SDK_ROOT/platforms
@@ -219,7 +223,8 @@ check_sdk_platforms() {
 	}
 
 	local highest
-	highest=$(ls -1 "$dir" | sed -n 's/^android-\([0-9]\+\)$/\1/p' | sort -n | tail -1)
+	# Newer platforms carry a minor (android-37.0); compare the API level only.
+	highest=$(ls -1 "$dir" | sed -n 's/^android-\([0-9]\+\)\(\.[0-9]\+\)\?$/\1/p' | sort -n | tail -1)
 	[ -n "$highest" ] || {
 		echo "ERROR: no android-<N> platform found in $dir" >&2
 		return 1
@@ -243,7 +248,7 @@ check_sdk_platforms() {
 		         for d in ndk platform-tools cmdline-tools licenses emulator; do
 		           ln -sfn "$ANDROID_SDK_ROOT/\$d" "\$ALT/\$d"
 		         done
-		         P=android-$MAX_SUPPORTED_SDK_PLATFORM
+		         P=android-$ANDROID_SDK_PLATFORM
 		         ln -sfn "$ANDROID_SDK_ROOT/platforms/\$P" "\$ALT/platforms/\$P"
 		         ln -sfn "$ANDROID_SDK_ROOT/build-tools/<rev>" "\$ALT/build-tools/<rev>"
 		         export ANDROID_SDK_ROOT=\$ALT

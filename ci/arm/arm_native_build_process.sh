@@ -9,6 +9,14 @@ SRC_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && cd ../../ && 
 
 SRC_SCRIPT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" &>/dev/null && pwd)
 
+# Shared Qt and Qt-dependent library versions. docker build has no repo, so
+# create_docker_image_qt6.sh copies versions.sh next to this script.
+if [ -f "$SRC_DIR/ci/versions.sh" ]; then
+	source "$SRC_DIR/ci/versions.sh"
+else
+	source "$SRC_SCRIPT/versions.sh"
+fi
+
 MACHINE_ARCH=$(uname -m)
 if [ "$MACHINE_ARCH" == "aarch64" ]; then
 	ARCH_SUFFIX=arm64
@@ -34,17 +42,13 @@ LIBM2K_V0_BRANCH=main
 QWT_BRANCH=qwt-multiaxes-updated
 LIBTINYIIOD_BRANCH=master
 IIOEMU_BRANCH=main
-KDDOCK_BRANCH=2.2
-ECM_BRANCH=v6.8.0
-KARCHIVE_BRANCH=v6.8.0
 GENALYZER_BRANCH=main
-QCORO_BRANCH=v0.13.0
 LIBSIGROKDECODE_BRANCH=master
 LIBSIGROK_BRANCH=master
 SIGROKCLI_BRANCH=master
 
 STAGING_AREA=$SRC_SCRIPT/staging
-QT_INSTALL_PREFIX=/opt/Qt/6.8.3/gcc_${ARCH_SUFFIX}
+QT_INSTALL_PREFIX=/opt/Qt/$QT_VERSION/gcc_${ARCH_SUFFIX}
 QT=$QT_INSTALL_PREFIX
 QMAKE_BIN=$QT/bin/qmake6
 JOBS=-j$(nproc)
@@ -65,7 +69,7 @@ APP_DESKTOP=$SRC_SCRIPT/../general/scopy.desktop
 APP_SQUASHFS=$SRC_SCRIPT/scopy.squashfs
 RUNTIME_ARM=$SRC_SCRIPT/runtime-$ARCHITECTURE
 
-QT_DOWNLOAD_LINK=https://download.qt.io/archive/qt/6.8/6.8.3/single/qt-everywhere-src-6.8.3.tar.xz
+QT_DOWNLOAD_LINK=https://download.qt.io/archive/qt/$QT_VERSION_MM/$QT_VERSION/single/qt-everywhere-src-$QT_VERSION.tar.xz
 
 STAGING_AREA_DEPS=/usr/local
 export LD_LIBRARY_PATH=$QT/lib:$LD_LIBRARY_PATH:
@@ -194,7 +198,9 @@ configure_qt6() {
 		-eglfs \
 		-xcb \
 		-reduce-exports \
+		-skip qt3d \
 		-skip qtandroidextras \
+		-skip qtcanvaspainter \
 		-skip qtcharts \
 		-skip qtdatavis3d \
 		-skip qtdoc \
@@ -202,6 +208,7 @@ configure_qt6() {
 		-skip qtlocation \
 		-skip qtlottie \
 		-skip qtnetworkauth \
+		-skip qtopenapi \
 		-skip qtquick3d \
 		-skip qtgraphs \
 		-skip qtquick3dphysics \
@@ -211,6 +218,7 @@ configure_qt6() {
 		-skip qtremoteobjects \
 		-skip qtsensors \
 		-skip qtspeech \
+		-skip qttasktree \
 		-skip qttranslations \
 		-skip qtvirtualkeyboard \
 		-skip qtwebchannel \
@@ -468,7 +476,7 @@ build_karchive() {
 	echo "### Building karchive - version $KARCHIVE_BRANCH"
 	export CMAKE_PREFIX_PATH=$STAGING_AREA_DEPS/share/ECM/cmake:$CMAKE_PREFIX_PATH
 	pushd $STAGING_AREA/karchive
-	CURRENT_BUILD_CMAKE_OPTS="-DBUILD_TESTING=OFF"
+	CURRENT_BUILD_CMAKE_OPTS="-DBUILD_TESTING=OFF -DWITH_OPENSSL=OFF"
 	build_with_cmake $1
 	popd
 }

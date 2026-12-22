@@ -33,34 +33,44 @@ DEBUG_FOLDER=$ARTIFACT_FOLDER/debug-$ARCH
 EMU_BUILD_FOLDER=$WORKDIR/iio-emu/build
 DRIVER_FOLDER=$DEST_FOLDER/drivers
 
+# Download $1 into the current folder. swdownloads.analog.com sometimes answers 403 to CI
+# runners, so retry transient errors, and stop the script if the file still can't be fetched.
+download_file() {
+	local url=$1
+	local file=$(basename $url)
+	wget --tries=5 --waitretry=15 --retry-on-http-error=403,429,500,502,503,504 -O $file $url \
+		|| { rm -f $file; echo "ERROR: download failed: $url"; exit 1; }
+}
+
 download_tools() {
 	mkdir -p $STAGING_AREA
-	pacman -Qs mingw-w64-x86_64-wget2 > /dev/null || pacman -S --noconfirm mingw-w64-x86_64-wget2
+	# wget2 is no longer packaged for MINGW64; the MSYS wget does the same job here.
+	pacman -Q wget > /dev/null || pacman -S --noconfirm wget
 
 	pushd $STAGING_AREA
 	if [ ! -f windres.exe ]; then
-		wget2 http://swdownloads.analog.com/cse/build/windres.exe.gz
-		gunzip windres.exe.gz
+		download_file https://swdownloads.analog.com/cse/build/windres.exe.gz
+		gunzip windres.exe.gz || exit 1
 	fi
 
 	if [ ! -f dpinst.zip ]; then
-		wget2 http://swdownloads.analog.com/cse/m1k/drivers/dpinst.zip
-		unzip "dpinst.zip"
+		download_file https://swdownloads.analog.com/cse/m1k/drivers/dpinst.zip
+		unzip "dpinst.zip" || exit 1
 	fi
 
 	if [ ! -f dfu-util.zip ]; then
-		wget2 http://swdownloads.analog.com/cse/m1k/drivers/dfu-util.zip
-		unzip "dfu-util.zip"
+		download_file https://swdownloads.analog.com/cse/m1k/drivers/dfu-util.zip
+		unzip "dfu-util.zip" || exit 1
 	fi
 
 	if [ ! -f cv2pdb-dlls.zip ]; then
-		wget2 https://swdownloads.analog.com/cse/scopydeps/cv2pdb-dlls.zip
-		unzip "cv2pdb-dlls.zip"
+		download_file https://swdownloads.analog.com/cse/scopydeps/cv2pdb-dlls.zip
+		unzip "cv2pdb-dlls.zip" || exit 1
 	fi
 
 	if [ ! -f wdf-coinstaller.zip ]; then
-		wget2 http://swdownloads.analog.com/cse/m1k/drivers/wdf-coinstaller.zip
-		unzip "wdf-coinstaller.zip"
+		download_file https://swdownloads.analog.com/cse/m1k/drivers/wdf-coinstaller.zip
+		unzip "wdf-coinstaller.zip" || exit 1
 	fi
 	popd
 }
@@ -165,6 +175,7 @@ deploy_app(){
 		--no-quick-import \
 		--opengl \
 		--printsupport \
+		--concurrent \
 		$DEST_FOLDER/Scopy.exe
 
 	# Manually copy the missing dynamic Qt6 libraries
@@ -188,9 +199,6 @@ deploy_app(){
 	mkdir -p $DEST_FOLDER/lib
 	cp -r $STAGING_DIR/lib/python3.* $DEST_FOLDER/lib/
 	rm -vfr $(find $DEST_FOLDER -name "*.dll.a" -type f)
-
-	cp -vr  $QT/plugins/renderers $DEST_FOLDER/
-	cp -vr  $QT/plugins/sceneparsers $DEST_FOLDER/
 
 	pushd $STAGING_DIR/bin
 	source $SRC_FOLDER/ci/windows/mingw_dll_deps
@@ -266,7 +274,9 @@ move_tools(){
 }
 
 run_workflow(){
-	[ "$CI_SCRIPT" == "ON" ] && move_tools || download_tools
+	# Not "&& move_tools || download_tools": bash ignores set -e inside functions called from such a
+	# list, so a failed download would not stop the script.
+	if [ "$CI_SCRIPT" == "ON" ]; then move_tools; else download_tools; fi
 	build_scopy
 	if [ "$SCOPY_LIBIIO_VERSION" == "0" ]; then
 		build_iio-emu
