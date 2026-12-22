@@ -630,7 +630,7 @@ ACCESS_TO_SPACE = {'R/W': 'R/W', 'R': 'R', 'W': 'W', 'RW': 'R/W', 'RO': 'R', 'WO
 
 
 def _uid(*parts):
-    return hashlib.sha1('|'.join(str(p) for p in parts).encode('utf-8')).hexdigest()
+    return hashlib.sha256('|'.join(str(p) for p in parts).encode('utf-8')).hexdigest()
 
 
 class _Uids:
