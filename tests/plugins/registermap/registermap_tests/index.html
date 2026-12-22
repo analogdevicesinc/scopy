@@ -553,8 +553,9 @@ Content on this topic
 <li><p>Select a register address “0x2” using address picker</p></li>
 <li><p>Read current value of the register</p></li>
 <li><dl class="simple">
-<dt>Change the value to 0xtest</dt><dd><ul class="simple">
-<li><p><strong>Expected result:</strong> The value “0x00” is displayed in the <strong>Value</strong> field</p></li>
+<dt>Change the value to 0xtest and press <strong>Write</strong></dt><dd><ul class="simple">
+<li><p><strong>Expected result:</strong> The status bar shows: Register map: “0xtest” is not a hex
+value, write skipped</p></li>
 <li><p><strong>Actual result:</strong></p></li>
 </ul>
 </dd>
@@ -563,6 +564,19 @@ Content on this topic
 </ol>
 </dd>
 </dl>
+<blockquote>
+<div><ol class="arabic simple" start="5">
+<li><dl class="simple">
+<dt>Press <strong>Read</strong></dt><dd><ul class="simple">
+<li><p><strong>Expected result:</strong> The value read in step 3 is displayed in the <strong>Value</strong> field
+(the register was not written)</p></li>
+<li><p><strong>Actual result:</strong></p></li>
+</ul>
+</dd>
+</dl>
+</li>
+</ol>
+</div></blockquote>
 <p><strong>Tested OS:</strong></p>
 <p><strong>Comments:</strong></p>
 <p><strong>Result:</strong> PASS/FAIL</p>
@@ -1629,7 +1643,7 @@ the register map table</p></li>
 <p><strong>Result:</strong> PASS/FAIL</p>
 </section>
 <section id="test-29-custom-xml-file">
-<h3>Test 29 : Custom XML file<a class="headerlink" href="#test-29-custom-xml-file" title="Link to this heading"></a></h3>
+<span id="tst-regmap-custom-xml-file"></span><h3>Test 29 : Custom XML file<a class="headerlink" href="#test-29-custom-xml-file" title="Link to this heading"></a></h3>
 <p><strong>UID:</strong> TST.REGMAP.CUSTOM_XML_FILE</p>
 <p><strong>RBP:</strong> P3</p>
 <p><strong>Description:</strong> Verify that the user can use a custom XML file.</p>
@@ -1673,6 +1687,7 @@ the register map table</p></li>
 <span class="w">        </span><span class="nt">&lt;Option&gt;</span>
 <span class="w">            </span><span class="nt">&lt;Description&gt;</span>1<span class="w"> </span>=<span class="w"> </span>LSB<span class="w"> </span>first<span class="nt">&lt;/Description&gt;</span>
 <span class="w">            </span><span class="nt">&lt;Value&gt;</span>1<span class="nt">&lt;/Value&gt;</span>
+<span class="w">        </span><span class="nt">&lt;/Option&gt;</span>
 <span class="w">        </span><span class="nt">&lt;/Options&gt;</span>
 <span class="w">        </span><span class="nt">&lt;BitOffset&gt;</span>0<span class="nt">&lt;/BitOffset&gt;</span>
 <span class="w">        </span><span class="nt">&lt;RegOffset&gt;</span>6<span class="nt">&lt;/RegOffset&gt;</span>
@@ -1694,6 +1709,7 @@ the register map table</p></li>
 <span class="w">        </span><span class="nt">&lt;Option&gt;</span>
 <span class="w">            </span><span class="nt">&lt;Description&gt;</span>1<span class="w"> </span>=<span class="w"> </span>SDIO<span class="w"> </span>-<span class="w"> </span>bidirectional<span class="w"> </span>input/output<span class="nt">&lt;/Description&gt;</span>
 <span class="w">            </span><span class="nt">&lt;Value&gt;</span>1<span class="nt">&lt;/Value&gt;</span>
+<span class="w">        </span><span class="nt">&lt;/Option&gt;</span>
 <span class="w">        </span><span class="nt">&lt;/Options&gt;</span>
 <span class="w">        </span><span class="nt">&lt;BitOffset&gt;</span>0<span class="nt">&lt;/BitOffset&gt;</span>
 <span class="w">        </span><span class="nt">&lt;RegOffset&gt;</span>7<span class="nt">&lt;/RegOffset&gt;</span>
@@ -1724,8 +1740,9 @@ the register map table</p></li>
 <blockquote>
 <div><ol class="arabic simple" start="6">
 <li><p>Close Scopy</p></li>
-<li><p>Copy the XML file where you have installed Scopy in the
-“plugins/xmls” folder</p></li>
+<li><p>Save the XML file as “ad9963.xml” and copy it to the Register Map folder
+“&lt;packages folder&gt;/generic-plugins/plugins/regmap/resources/regmap-xml/”
+(see <a class="reference internal" href="../../../../plugins/registermap/registermap/#xml-file-location"><span class="std std-ref">Where the XML files are</span></a>)</p></li>
 <li><p>Open Scopy</p></li>
 <li><p>Enable the M2k.Emu with the “Register Map” plugin enabled</p></li>
 <li><p>Connect to the M2k.Emu</p></li>

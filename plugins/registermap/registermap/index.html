@@ -101,6 +101,7 @@
 <li><a class="reference internal" href="#settings">Settings</a></li>
 <li><a class="reference internal" href="#tutorial">Tutorial</a></li>
 <li><a class="reference internal" href="#xml-file-format">XML file format</a></li>
+<li><a class="reference internal" href="#where-the-xml-files-are">Where the XML files are</a></li>
 <li><a class="reference internal" href="#preferences">Preferences</a></li>
 </ul>
 </li>
@@ -480,10 +481,38 @@ be restarted from tool Preferences.</p>
 </dd>
 </dl>
 <img alt="https://raw.githubusercontent.com/analogdevicesinc/scopy/doc_resources/resources/registermap/regmap5.PNG" class="align-center" src="https://raw.githubusercontent.com/analogdevicesinc/scopy/doc_resources/resources/registermap/regmap5.PNG" />
+</section>
+<section id="where-the-xml-files-are">
+<span id="xml-file-location"></span><h2>Where the XML files are<a class="headerlink" href="#where-the-xml-files-are" title="Link to this heading"></a></h2>
+<p>The Register Map looks for XML files in every “regmap-xml” folder of the
+installed Scopy packages. A device gets the table of the XML file whose name
+contains the device name (for example “ad9361-phy.xml” for “ad9361-phy”).</p>
+<blockquote>
+<div><ul class="simple">
+<li><p><strong>Register Map XML files</strong>: they are in the “regmap-xml” folder of the
+Register Map plugin and are always part of Scopy.</p></li>
+<li><p><strong>Package XML files</strong>: a package can add its own XML files in its
+“regmap-xml” folder. They are available only while that package is
+installed.</p></li>
+</ul>
+</div></blockquote>
+<p>The packages are in the Scopy packages folder:</p>
+<blockquote>
+<div><ul class="simple">
+<li><p>Windows: “&lt;Scopy install folder&gt;/packages”</p></li>
+<li><p>macOS: “Scopy.app/Contents/Resources/packages”</p></li>
+<li><p>Linux AppImage: “usr/lib/scopy/packages” inside the AppImage</p></li>
+</ul>
+</div></blockquote>
+<p>Packages installed from the Package Manager are in the folder set in
+Preferences, “Packages location”.</p>
 <div class="admonition tip">
 <p class="admonition-title">Tip</p>
-<p>User can create it’s own .xml file for any device and add it to where scopy
-is build in “/plugins/regmap/xmls/” to be able to see the register map table</p>
+<p>You can add a new .xml file for a device that has no register map table:
+place it in the Register Map folder
+“&lt;packages folder&gt;/generic-plugins/plugins/regmap/resources/regmap-xml/”.
+A file is found only inside a package folder (one that has a MANIFEST.json);
+a “regmap-xml” folder on its own is not searched.</p>
 </div>
 </section>
 <section id="preferences">
