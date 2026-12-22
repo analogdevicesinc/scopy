@@ -66,8 +66,6 @@ file(
 file(GLOB HEADER_LIST include/${SCOPY_MODULE}/*.h include/${SCOPY_MODULE}/*.hpp)
 file(GLOB UI_LIST ui/*.ui)
 
-qt_add_resources(PROJECT_RESOURCES resources/resources.qrc)
-
 if(ENABLE_TESTING)
 	add_subdirectory(test)
 endif()
@@ -97,7 +95,13 @@ configure_file(
 )
 set(SRC_LIST ${SRC_LIST} ${CMAKE_CURRENT_SOURCE_DIR}/include/${SCOPY_MODULE}/scopy-${SCOPY_MODULE}_config.h)
 
-add_library(${PROJECT_NAME} SHARED ${PROJECT_SOURCES} ${PROJECT_RESOURCES})
+scopy_add_plugin(
+	${PROJECT_NAME}
+	SOURCES
+	${PROJECT_SOURCES}
+	QRC
+	resources/resources.qrc
+)
 
 generate_export_header(
 	${PROJECT_NAME} EXPORT_FILE_NAME ${CMAKE_CURRENT_SOURCE_DIR}/include/${SCOPY_MODULE}/${PROJECT_NAME}_export.h

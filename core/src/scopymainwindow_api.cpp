@@ -25,6 +25,7 @@
 #include "qapplication.h"
 #include <pkg-manager/pkgmanager.h>
 #include <pluginbase/scopyjs.h>
+#include "pluginrepository.h"
 #include <QButtonGroup>
 #include <QPixmap>
 #include <QPushButton>
@@ -585,10 +586,7 @@ QStringList ScopyMainWindow_API::listFiles(const QStringList &dirFilter, const Q
 	return pathList;
 }
 
-QString ScopyMainWindow_API::findPkgName(const QString &filePath)
-{
-	return PkgManager::reverseSearch(filePath).baseName();
-}
+QString ScopyMainWindow_API::findPkgName(const QString &filePath) { return PluginRepository::packageName(filePath); }
 
 void ScopyMainWindow_API::screenshot(const QString &path)
 {

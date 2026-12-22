@@ -31,6 +31,19 @@ find_package(Qt${QT_VERSION_MAJOR} COMPONENTS Test REQUIRED)
 
 function(SETUP_SCOPY_TESTS)
 	foreach(_testname ${ARGN})
+		# The pluginloader test opens the plugin's .so file, which a static plugin doesn't have.
+		if(_testname STREQUAL "pluginloader" AND COMMAND scopy_plugin_is_static)
+			get_filename_component(_plugin_dir ${CMAKE_CURRENT_SOURCE_DIR}/.. ABSOLUTE)
+			get_filename_component(_plugin ${_plugin_dir} NAME)
+			scopy_plugin_is_static(${_plugin} _is_static)
+			if(_is_static)
+				message(
+					STATUS
+						"Skipping ${PROJECT_NAME}_test_pluginloader (static plugin, no library file to load)"
+				)
+				continue()
+			endif()
+		endif()
 		set(_test_target ${PROJECT_NAME}_test_${_testname})
 		add_executable(${_test_target} tst_${_testname}.cpp)
 		add_test(NAME ${_test_target} COMMAND ${_test_target})

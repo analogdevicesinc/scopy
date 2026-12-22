@@ -33,11 +33,27 @@
 #include <QJsonDocument>
 #include <QLibrary>
 #include <QLoggingCategory>
+#include <QPluginLoader>
 #include <QtGlobal>
 
 Q_LOGGING_CATEGORY(CAT_PLUGINREPOSTIORY, "PluginRepository");
 
 using namespace scopy;
+
+static QMap<QString, QString> &staticPluginPackages()
+{
+	static QMap<QString, QString> packages;
+	return packages;
+}
+
+static bool isShadowedByStaticPlugin(const QString &file)
+{
+	if(staticPluginPackages().isEmpty() || !QLibrary::isLibrary(file)) {
+		return false;
+	}
+	const QString className = QPluginLoader(file).metaData().value("className").toString();
+	return !className.isEmpty() && staticPluginPackages().contains(className);
+}
 
 PluginRepository *PluginRepository::pinstance_{nullptr};
 
@@ -80,7 +96,20 @@ void PluginRepository::_init(QString location)
 			pluginMetaFilePath = p.absoluteFilePath();
 			continue;
 		}
+		if(isShadowedByStaticPlugin(p.absoluteFilePath())) {
+			qWarning(CAT_PLUGINREPOSTIORY)
+				<< "Skipping" << p.absoluteFilePath() << ": the plugin is linked statically";
+			continue;
+		}
 		pluginFiles.append(p.absoluteFilePath());
+	}
+
+	// Plugins linked into the executable have no file: list them as "static:<class name>".
+	// See PluginManager::loadPlugin().
+	for(QObject *inst : QPluginLoader::staticInstances()) {
+		if(qobject_cast<Plugin *>(inst)) { // the list also holds Qt's own static plugins
+			pluginFiles.append(QString("static:%1").arg(inst->metaObject()->className()));
+		}
 	}
 
 	if(!pluginMetaFilePath.isEmpty()) {
@@ -167,6 +196,23 @@ Plugin *PluginRepository::getCompatiblePluginByName(const QString &param, const 
 		}
 	}
 	return nullptr;
+}
+
+void PluginRepository::registerStaticPluginPackage(const QString &pluginClass, const QString &packageName)
+{
+	staticPluginPackages().insert(pluginClass, packageName);
+}
+
+bool PluginRepository::isStatic(const QString &pluginFile) { return pluginFile.startsWith("static:"); }
+
+QString PluginRepository::packageName(const QString &pluginFile)
+{
+	const QString staticPrefix("static:");
+	if(pluginFile.startsWith(staticPrefix)) {
+		const QString className = pluginFile.mid(staticPrefix.size()).section("::", -1);
+		return staticPluginPackages().value(className);
+	}
+	return PkgManager::reverseSearch(pluginFile).baseName();
 }
 
 #include "moc_pluginrepository.cpp"
