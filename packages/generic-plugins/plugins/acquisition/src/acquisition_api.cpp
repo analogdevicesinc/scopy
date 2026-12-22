@@ -37,6 +37,7 @@
 #include <QTimer>
 #include <cerrno>
 #include <cmath>
+#include <core/acq_engine/blockregistry.h>
 #include <core/decoder/decodermanager.h>
 #include <core/decoder/decoderpanel.h>
 #include <pluginbase/scopyjs.h>
@@ -143,21 +144,10 @@ bool Acquisition_API::requireStopped(const QString &fn, AcqInstrumentController 
 
 Block *Acquisition_API::block(const QString &name) const
 {
+	// The controller's view, not the engine's: while running, the engine's lists catch up with
+	// an add or a remove only at the next cycle boundary.
 	AcqInstrumentController *c = ctrl();
-	if(!c) {
-		return nullptr;
-	}
-	for(SourceBlock *b : c->ui()->engine()->sources()) {
-		if(b->name() == name) {
-			return b;
-		}
-	}
-	for(ProcessorBlock *b : c->ui()->engine()->processors()) {
-		if(b->name() == name) {
-			return b;
-		}
-	}
-	return nullptr;
+	return c ? c->findBlock(name) : nullptr;
 }
 
 AcqPlot *Acquisition_API::plot(int uuid) const
@@ -372,8 +362,10 @@ QStringList Acquisition_API::getSources()
 {
 	QStringList out;
 	if(AcqInstrumentController *c = ctrl()) {
-		for(SourceBlock *b : c->ui()->engine()->sources()) {
-			out.append(b->name());
+		for(Block *b : c->blocks()) {
+			if(qobject_cast<SourceBlock *>(b)) {
+				out.append(b->name());
+			}
 		}
 	}
 	return out;
@@ -383,11 +375,54 @@ QStringList Acquisition_API::getProcessors()
 {
 	QStringList out;
 	if(AcqInstrumentController *c = ctrl()) {
-		for(ProcessorBlock *b : c->ui()->engine()->processors()) {
-			out.append(b->name());
+		for(Block *b : c->blocks()) {
+			if(qobject_cast<ProcessorBlock *>(b)) {
+				out.append(b->name());
+			}
 		}
 	}
 	return out;
+}
+
+QVariantList Acquisition_API::getBlockTypes()
+{
+	QVariantList out;
+	for(const BlockType &t : BlockRegistry::instance().all()) {
+		out.append(QVariantMap{
+			{"id", t.id},
+			{"kind", t.kind == BlockType::Source ? QStringLiteral("source") : QStringLiteral("processor")},
+			{"maxInstances", t.maxInstances},
+			{"atInit", t.atInit}});
+	}
+	return out;
+}
+
+QString Acquisition_API::addBlock(const QString &type, const QString &name)
+{
+	AcqInstrumentController *c = requireCtrl(__func__);
+	if(!c) {
+		return {};
+	}
+	const AcqInstrumentController::BlockResult r = c->addBlock(type, name);
+	if(r.err) {
+		fail(__func__, r.err, r.msg);
+		return {};
+	}
+	return r.name;
+}
+
+bool Acquisition_API::removeBlock(const QString &name)
+{
+	AcqInstrumentController *c = requireCtrl(__func__);
+	if(!c) {
+		return false;
+	}
+	const AcqInstrumentController::BlockResult r = c->removeBlock(name);
+	if(r.err) {
+		fail(__func__, r.err, r.msg);
+		return false;
+	}
+	return true;
 }
 
 QVariantMap Acquisition_API::getBlockInfo(const QString &name)

@@ -95,10 +95,25 @@ public:
 	Q_INVOKABLE int getBufferSize();
 
 	// --- pipeline
-	/// Names of the source blocks (one per IIO device), usable as `block`/`source` args.
+	/// Names of the source blocks (e.g. "dc", "file", "snapshot"), in creation order, usable as
+	/// `block`/`source` args.
 	Q_INVOKABLE QStringList getSources();
-	/// Names of the processor blocks (e.g. "genalyzer-fft", "trigger"), usable as `block` args.
+	/// Names of the processor blocks (e.g. "genalyzer-fft", "trigger"), then the decoders, usable
+	/// as `block` args.
 	Q_INVOKABLE QStringList getProcessors();
+	/// Block types addBlock() can build: [{id, kind ("source"|"processor"), maxInstances (0 = no
+	/// limit), atInit (built when the device connects)}].
+	Q_INVOKABLE QVariantList getBlockTypes();
+	/// Add a block of a type from getBlockTypes(); returns its name. Empty name = the type id, then
+	/// "<id>-2", "<id>-3"... Allowed while running. Throws EINVAL (unknown type, '_' in the name),
+	/// EEXIST (name taken), EBUSY (that name, or a copy keeping the type at maxInstances, is still
+	/// being removed: retry after the next cycle), ENOSPC (maxInstances reached) or ENODEV (the
+	/// device has no such source).
+	Q_INVOKABLE QString addBlock(const QString &type, const QString &name = "");
+	/// Remove a block with its rail row, plot channels and stored keys. Allowed while running: the
+	/// keys go once the engine lets go of the block. Throws ENOENT (no such block) or EINVAL (a
+	/// decoder, use removeDecoder(); or the FFT and trigger, which cannot be removed yet).
+	Q_INVOKABLE bool removeBlock(const QString &name);
 	/// A block's state: {enabled, visible (its rail row is shown), source(bool), in[] (watched input
 	/// keys), out[] (keys it writes)};
 	/// sources also list channels[] (the enabled channel ids).
