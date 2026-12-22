@@ -67,6 +67,20 @@ quint64 literal(const QDomElement &element, const QString &tag, quint64 fallback
 	return value.value_or(fallback);
 }
 
+// nullopt when the tag is missing, empty or not a number: the bitfield then has no default
+std::optional<quint64> optionalLiteral(const QDomElement &element, const QString &tag)
+{
+	const QDomElement child = element.firstChildElement(tag);
+	if(child.isNull() || child.text().trimmed().isEmpty()) {
+		return std::nullopt;
+	}
+	const std::optional<quint64> value = SpaceTemplateParser::parseLiteral(child.text());
+	if(!value) {
+		qWarning(CAT_REGMAP) << "Not a number in <" + tag + ">:" << child.text();
+	}
+	return value;
+}
+
 quint64 mask(quint64 width) { return width >= 64 ? ~quint64(0) : (quint64(1) << width) - 1; }
 } // namespace
 
@@ -246,7 +260,7 @@ BitFieldModel *SpaceTemplateParser::parseBitField(const QDomElement &bitField, c
 	const quint64 bitOffset = literal(ref, "BitOffset", 0);
 	const quint64 regOffset = literal(ref, "RegOffset", 0);
 	const quint64 sliceWidth = literal(ref, "SliceWidth", fieldWidth);
-	quint64 defaultValue = literal(bitField, "DefaultValue", 0);
+	std::optional<quint64> defaultValue = optionalLiteral(bitField, "DefaultValue");
 
 	QString name = childText(bitField, "Name");
 	quint64 width = fieldWidth;
@@ -254,7 +268,9 @@ BitFieldModel *SpaceTemplateParser::parseBitField(const QDomElement &bitField, c
 		// one slice of a split field: shown as its own bitfield
 		name += QString("[%1:%2]").arg(bitOffset + sliceWidth - 1).arg(bitOffset);
 		width = sliceWidth;
-		defaultValue = (defaultValue >> bitOffset) & mask(sliceWidth);
+		if(defaultValue) {
+			defaultValue = (*defaultValue >> bitOffset) & mask(sliceWidth);
+		}
 	}
 
 	QString description = cleanText(childText(bitField, "Description"));
@@ -279,8 +295,9 @@ BitFieldModel *SpaceTemplateParser::parseBitField(const QDomElement &bitField, c
 
 	const QString access = childText(bitField, "Access");
 	const QString visibility = childText(bitField, "Visibility");
-	return new BitFieldModel(name, access.isEmpty() ? "R/W" : access, static_cast<uint32_t>(defaultValue),
-				 description, visibility.isEmpty() ? "Public" : visibility, static_cast<int>(width),
-				 notes, static_cast<int>(bitOffset), static_cast<int>(regOffset),
-				 static_cast<int>(sliceWidth), options);
+	return new BitFieldModel(
+		name, access.isEmpty() ? "R/W" : access,
+		defaultValue ? std::optional<uint32_t>(static_cast<uint32_t>(*defaultValue)) : std::nullopt,
+		description, visibility.isEmpty() ? "Public" : visibility, static_cast<int>(width), notes,
+		static_cast<int>(bitOffset), static_cast<int>(regOffset), static_cast<int>(sliceWidth), options);
 }
