@@ -379,6 +379,8 @@ QWidget *DcSource::createSettingsWidget(QWidget *parent)
 static const bool s_dcRegistered = scopy::acq::BlockRegistry::instance().add({
 	.id = QStringLiteral("dc"),
 	.kind = scopy::acq::BlockType::Source,
+	// Two copies would both open the device's buffers. Untested; raise after a Pluto test.
+	.maxInstances = 1,
 	.atInit = true,
 	.make = [](const scopy::acq::BlockArgs &a) -> scopy::acq::Block * {
 		return new DcSource(a.ctx, a.name, a.engine);

@@ -50,12 +50,16 @@
 #include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
+#include <QLoggingCategory>
 #include <QMap>
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cerrno>
 #include <memory>
 #include <vector>
+
+Q_LOGGING_CATEGORY(CAT_ACQ_CONTROLLER, "AcqInstrumentController")
 
 using namespace scopy;
 using namespace scopy::adc;
@@ -84,6 +88,7 @@ const QString kFFTSourceId = QStringLiteral("genalyzer");
 const QString kFFTChannelId = QStringLiteral("spectrum");
 
 // addChannelGroup() returns the existing group for a repeat title.
+const QString kSourcesGroup = QStringLiteral("Sources");
 const QString kProcessorsGroup = QStringLiteral("Processors");
 
 const QColor kAnalysisPanelColor(0x4a, 0xb8, 0xff);
@@ -101,6 +106,10 @@ AcqInstrumentController::AcqInstrumentController(ToolMenuEntry *tme, QObject *pa
 AcqInstrumentController::~AcqInstrumentController()
 {
 	stop();
+	// The engine below may report its last removals while the instrument is half
+	// destroyed. The store goes with it, so there is nothing left to purge.
+	disconnect(m_reapConn);
+	m_dying.clear();
 	// The instrument first (it holds the engine and the decoder panel); the decoder members
 	// then go in reverse declaration order.
 	delete m_ui;
@@ -112,13 +121,21 @@ void AcqInstrumentController::init(scopy::component::Context *ctx)
 		return;
 	}
 	m_initialized = true;
+	m_ctx = ctx;
+	// Queued from the worker, direct from stop(): either way after the engine's lists change.
+	m_reapConn = connect(m_ui->engine(), &scopy::acq::AcquisitionEngine::blocksChanged, this,
+			     &AcqInstrumentController::reapDying);
 
-	// Order matters: blocks before plots (the plots point at their keys), plots before the
-	// trigger and decoders (both use the plot window), the analysis panel last (it sits
-	// beside the center widget setupPlots() installs).
-	setupBlocks(ctx);
-	setupProcessors();
+	// Order matters: the block groups first, so the rail reads them before the Plots group
+	// the plot manager adds; plots before the blocks (block hooks, the trigger and the
+	// decoders use them); the analysis panel last (it sits beside the center widget
+	// setupPlots() installs).
+	m_ui->shell()->addChannelGroup(kSourcesGroup);
+	m_ui->shell()->addChannelGroup(kProcessorsGroup);
 	setupPlots();
+	registerOps();
+	setupBlocks();
+	setupProcessors();
 	setupTrigger();
 	setupDecoders();
 	setupAnalysisPanel();
@@ -146,24 +163,17 @@ void AcqInstrumentController::init(scopy::component::Context *ctx)
 	});
 }
 
-void AcqInstrumentController::setupBlocks(scopy::component::Context *ctx)
+void AcqInstrumentController::setupBlocks()
 {
-	scopy::acq::AcquisitionEngine *engine = m_ui->engine();
-	MenuSectionCollapseWidget *sources = m_ui->shell()->addChannelGroup("Sources");
-
 	for(const scopy::acq::BlockType &type : scopy::acq::BlockRegistry::instance().all()) {
-		if(type.kind != scopy::acq::BlockType::Source || !type.atInit) {
+		if(!type.atInit) {
 			continue;
 		}
-		// Built to be asked: each source decides whether its device is in the context.
-		std::unique_ptr<scopy::acq::Block> block(type.make({.ctx = ctx, .engine = engine, .name = type.id}));
-		auto *src = qobject_cast<scopy::acq::SourceBlock *>(block.get());
-		if(!src || !src->isAvailable()) {
-			continue;
+		// ENODEV is the usual answer: a source whose device is not in this context.
+		const BlockResult r = addBlock(type.id);
+		if(r.err && r.err != ENODEV) {
+			qWarning(CAT_ACQ_CONTROLLER) << "Block" << type.id << "not built:" << r.msg;
 		}
-		addBlockRow(sources, src, src->id(), src->id().toUpper(), src->id());
-		// The engine owns it from here.
-		engine->addSource(static_cast<scopy::acq::SourceBlock *>(block.release()));
 	}
 }
 
@@ -201,7 +211,7 @@ MenuControlButton *AcqInstrumentController::addBlockRow(MenuSectionCollapseWidge
 
 MenuControlButton *AcqInstrumentController::addBlockRow(MenuSectionCollapseWidget *group, scopy::acq::Block *block,
 							const QString &label, const QString &pageTitle,
-							const QString &menuId)
+							const QString &menuId, const QString &type)
 {
 	if(!block) {
 		return nullptr;
@@ -216,38 +226,88 @@ MenuControlButton *AcqInstrumentController::addBlockRow(MenuSectionCollapseWidge
 	chk->setChecked(block->isEnabled());
 	connect(chk, &QAbstractButton::toggled, block, &scopy::acq::Block::setEnabled);
 	connect(block, &scopy::acq::Block::enabledChanged, chk, &QCheckBox::setChecked);
-	m_rows.insert(block->name(), {group, row, menuId});
+	m_blocks.append(
+		{.name = block->name(), .type = type, .block = block, .group = group, .row = row, .menuId = menuId});
 	return row;
 }
 
-bool AcqInstrumentController::hasBlockRow(const QString &blockName) const { return m_rows.contains(blockName); }
+int AcqInstrumentController::indexOfBlock(const QString &name) const
+{
+	for(int i = 0; i < m_blocks.size(); ++i) {
+		if(m_blocks[i].name == name) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+scopy::acq::Block *AcqInstrumentController::findBlock(const QString &name) const
+{
+	const int i = indexOfBlock(name);
+	if(i >= 0) {
+		return m_blocks[i].block;
+	}
+	// The engine lists a removed block until its next cycle boundary.
+	if(m_dying.contains(name) || !m_ui) {
+		return nullptr;
+	}
+	// Decoders: the decoder manager adds them to the engine itself.
+	for(scopy::acq::ProcessorBlock *p : m_ui->engine()->processors()) {
+		if(p->name() == name) {
+			return p;
+		}
+	}
+	return nullptr;
+}
+
+QList<scopy::acq::Block *> AcqInstrumentController::blocks() const
+{
+	QList<scopy::acq::Block *> out;
+	for(const LiveBlock &lb : m_blocks) {
+		if(lb.block) {
+			out.append(lb.block);
+		}
+	}
+	if(!m_ui) {
+		return out;
+	}
+	// Decoders, the engine processors with no rail row of their own.
+	for(scopy::acq::ProcessorBlock *p : m_ui->engine()->processors()) {
+		if(indexOfBlock(p->name()) < 0 && !m_dying.contains(p->name())) {
+			out.append(p);
+		}
+	}
+	return out;
+}
+
+bool AcqInstrumentController::hasBlockRow(const QString &blockName) const { return indexOfBlock(blockName) >= 0; }
 
 bool AcqInstrumentController::isBlockVisible(const QString &blockName) const
 {
-	auto it = m_rows.constFind(blockName);
-	if(it == m_rows.constEnd() || !it->row) {
+	const int i = indexOfBlock(blockName);
+	if(i < 0 || !m_blocks[i].row) {
 		return false;
 	}
-	return !it->row->isHidden();
+	return !m_blocks[i].row->isHidden();
 }
 
 bool AcqInstrumentController::setBlockVisible(const QString &blockName, bool visible)
 {
-	auto it = m_rows.find(blockName);
-	if(it == m_rows.end() || !it->row) {
+	const int i = indexOfBlock(blockName);
+	if(i < 0 || !m_blocks[i].row) {
 		return false;
 	}
-	it->row->setVisible(visible);
-	updateGroupVisibility(it->group);
+	m_blocks[i].row->setVisible(visible);
+	updateGroupVisibility(m_blocks[i].group);
 	return true;
 }
 
 void AcqInstrumentController::showAllBlockRows()
 {
-	for(BlockRow &row : m_rows) {
-		if(row.row) {
-			row.row->setVisible(true);
-			updateGroupVisibility(row.group);
+	for(LiveBlock &lb : m_blocks) {
+		if(lb.row) {
+			lb.row->setVisible(true);
+			updateGroupVisibility(lb.group);
 		}
 	}
 }
@@ -269,6 +329,192 @@ void AcqInstrumentController::updateGroupVisibility(MenuSectionCollapseWidget *g
 	group->setVisible(anyShown);
 }
 
+AcqInstrumentController::BlockResult AcqInstrumentController::addBlock(const QString &type, const QString &name)
+{
+	const scopy::acq::BlockType *t = scopy::acq::BlockRegistry::instance().find(type);
+	if(!t) {
+		return {.err = EINVAL, .msg = QString("unknown block type '%1', see acq.getBlockTypes()").arg(type)};
+	}
+	// A block's keys are built from its name, and '_' separates a key's parts.
+	if(name.contains('_')) {
+		return {.err = EINVAL, .msg = QString("block name '%1' contains '_', the key separator").arg(name)};
+	}
+
+	// A copy still being removed counts: the engine runs it until the next cycle boundary.
+	// If only such copies fill the limit, the answer is "soon", not "never".
+	int live = 0;
+	int dying = 0;
+	for(const LiveBlock &lb : std::as_const(m_blocks)) {
+		live += lb.type == type;
+	}
+	for(const DyingBlock &d : std::as_const(m_dying)) {
+		dying += d.type == type;
+	}
+	if(t->maxInstances > 0 && live >= t->maxInstances) {
+		return {.err = ENOSPC,
+			.msg = QString("'%1' allows %2 block(s) at a time").arg(type).arg(t->maxInstances)};
+	}
+	if(t->maxInstances > 0 && live + dying >= t->maxInstances) {
+		return {.err = EBUSY,
+			.msg = QString("a '%1' block is still being removed, try again shortly").arg(type)};
+	}
+
+	QString n = name;
+	if(n.isEmpty()) {
+		n = type;
+		for(int i = 2; findBlock(n) || m_dying.contains(n); ++i) {
+			n = QString("%1-%2").arg(type).arg(i);
+		}
+	} else if(m_dying.contains(n)) {
+		return {.err = EBUSY, .msg = QString("block '%1' is still being removed, try again later").arg(n)};
+	} else if(findBlock(n)) {
+		return {.err = EEXIST, .msg = QString("a block named '%1' already exists").arg(n)};
+	}
+
+	scopy::acq::AcquisitionEngine *engine = m_ui->engine();
+	// Built to be asked: a source decides whether its device is in the context.
+	std::unique_ptr<scopy::acq::Block> block(t->make({.ctx = m_ctx, .engine = engine, .name = n}));
+	auto *src = qobject_cast<scopy::acq::SourceBlock *>(block.get());
+	auto *proc = qobject_cast<scopy::acq::ProcessorBlock *>(block.get());
+	if(!src && !proc) {
+		return {.err = EINVAL, .msg = QString("type '%1' built no block").arg(type)};
+	}
+	if(src && !src->isAvailable()) {
+		return {.err = ENODEV, .msg = QString("no device for '%1' in this context").arg(type)};
+	}
+
+	// Only the copy named after the type wears the type's label: two copies never read the same.
+	const QString label = (n == t->id && !t->label.isEmpty()) ? t->label : n;
+	MenuSectionCollapseWidget *group = m_ui->shell()->addChannelGroup(src ? kSourcesGroup : kProcessorsGroup);
+	if(!addBlockRow(group, block.get(), label, label.toUpper(), QStringLiteral("block:") + n, type)) {
+		return {.err = EIO, .msg = QString("no rail row for '%1'").arg(n)};
+	}
+	updateGroupVisibility(group);
+
+	// The engine owns it from here.
+	block.release();
+	if(src) {
+		engine->addSource(src);
+	} else {
+		engine->addProcessor(proc);
+	}
+
+	LiveBlock &lb = m_blocks.last();
+	auto ops = m_ops.constFind(type);
+	if(ops != m_ops.constEnd() && ops->wire) {
+		ops->wire(lb.block, lb);
+	}
+	return {.name = n};
+}
+
+AcqInstrumentController::BlockResult AcqInstrumentController::removeBlock(const QString &name)
+{
+	const int i = indexOfBlock(name);
+	if(i < 0) {
+		if(findBlock(name)) {
+			return {.err = EINVAL, .msg = QString("'%1' is a decoder, use acq.removeDecoder()").arg(name)};
+		}
+		return {.err = ENOENT,
+			.msg = QString("no block '%1', see acq.getSources() / acq.getProcessors()").arg(name)};
+	}
+	if(m_blocks[i].type.isEmpty()) {
+		return {.err = EINVAL, .msg = QString("block '%1' cannot be removed yet").arg(name)};
+	}
+
+	LiveBlock lb = m_blocks.takeAt(i);
+	for(const QMetaObject::Connection &c : std::as_const(lb.conns)) {
+		disconnect(c);
+	}
+	// Taken now: the block may be gone by the time its keys are purged.
+	const QList<scopy::acq::DataKey> keys = lb.block ? lb.block->outputKeys() : QList<scopy::acq::DataKey>();
+	m_plots->removeChannelsFor(keys);
+	m_ui->shell()->removeChannelRow(lb.group.data(), lb.row.data(), lb.menuId, /*deletePage=*/true);
+	updateGroupVisibility(lb.group.data());
+
+	if(!lb.block) {
+		purgeStore(name, keys);
+		return {.name = name};
+	}
+	// The engine deletes it once its worker has let go of it.
+	scopy::acq::AcquisitionEngine *engine = m_ui->engine();
+	bool dropped;
+	if(auto *src = qobject_cast<scopy::acq::SourceBlock *>(lb.block.data())) {
+		engine->removeSource(src);
+		dropped = !engine->sources().contains(src);
+	} else {
+		auto *proc = qobject_cast<scopy::acq::ProcessorBlock *>(lb.block.data());
+		engine->removeProcessor(proc);
+		dropped = !engine->processors().contains(proc);
+	}
+
+	// Stopped, the engine drops it at once and no cycle can write its keys again. Running,
+	// it keeps it until the next cycle boundary, so the keys wait for reapDying().
+	if(dropped) {
+		purgeStore(name, keys);
+	} else {
+		m_dying.insert(name, {.type = lb.type, .block = lb.block, .keys = keys});
+	}
+	return {.name = name};
+}
+
+void AcqInstrumentController::purgeStore(const QString &name, const QList<scopy::acq::DataKey> &keys)
+{
+	if(!m_ui) {
+		return;
+	}
+	// As DecoderManager::removeDecoder() does: depth claims first, then the data.
+	scopy::acq::DataStore *store = m_ui->store();
+	store->releaseClaimant(name);
+	for(const scopy::acq::DataKey &k : keys) {
+		store->remove(k);
+	}
+}
+
+void AcqInstrumentController::reapDying()
+{
+	if(m_dying.isEmpty() || !m_ui) {
+		return;
+	}
+	const QList<scopy::acq::SourceBlock *> sources = m_ui->engine()->sources();
+	const QList<scopy::acq::ProcessorBlock *> procs = m_ui->engine()->processors();
+	auto held = [&](const scopy::acq::Block *b) {
+		return std::any_of(sources.begin(), sources.end(),
+				   [b](const scopy::acq::Block *s) { return s == b; }) ||
+			std::any_of(procs.begin(), procs.end(), [b](const scopy::acq::Block *p) { return p == b; });
+	};
+
+	// Out of every engine list means the worker cannot reach it again. Purged after the
+	// walk: the store's keysChanged() reaches other code, which must not see a half-walked
+	// m_dying.
+	QList<std::pair<QString, QList<scopy::acq::DataKey>>> reaped;
+	for(auto it = m_dying.begin(); it != m_dying.end();) {
+		if(it->block && held(it->block)) {
+			++it;
+			continue;
+		}
+		reaped.append({it.key(), it->keys});
+		it = m_dying.erase(it);
+	}
+	for(const auto &[name, keys] : reaped) {
+		purgeStore(name, keys);
+	}
+}
+
+void AcqInstrumentController::registerOps()
+{
+	// A file is published outside any cycle, so it draws with the engine stopped.
+	m_ops.insert(QStringLiteral("file"), {.wire = [this](scopy::acq::Block *b, LiveBlock &lb) {
+			     auto *src = qobject_cast<FileSourceBlock *>(b);
+			     if(!src) {
+				     return;
+			     }
+			     lb.conns << connect(src, &FileSourceBlock::published, m_plots, [this]() {
+				     m_plots->onCycleComplete();
+				     m_plots->replot();
+			     });
+		     }});
+}
+
 void AcqInstrumentController::setupPlots()
 {
 	scopy::acq::AcquisitionEngine *engine = m_ui->engine();
@@ -286,16 +532,6 @@ void AcqInstrumentController::setupPlots()
 	});
 	connect(m_ui, &AcqInstrument::started, m_plots, &AcqPlotManager::onStarted);
 	connect(m_ui, &AcqInstrument::stopped, m_plots, &AcqPlotManager::onStopped);
-
-	// A file is published outside any cycle, so it draws with the engine stopped.
-	for(scopy::acq::SourceBlock *src : engine->sources()) {
-		if(auto *fileSrc = qobject_cast<FileSourceBlock *>(src)) {
-			connect(fileSrc, &FileSourceBlock::published, m_plots, [this]() {
-				m_plots->onCycleComplete();
-				m_plots->replot();
-			});
-		}
-	}
 
 	// How much history is drawn, independent of how much arrives per cycle.
 	gui::MenuSpinbox *plotSpin = new gui::MenuSpinbox("Plot window", m_plots->plotSize(), "samples", 16, 1 << 20,

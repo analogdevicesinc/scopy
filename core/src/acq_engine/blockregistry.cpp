@@ -54,6 +54,12 @@ bool BlockRegistry::add(BlockType t)
 	return true;
 }
 
+const BlockType *BlockRegistry::find(const QString &id) const
+{
+	auto it = m_types.constFind(id);
+	return it == m_types.constEnd() ? nullptr : &it.value();
+}
+
 QList<BlockType> BlockRegistry::all() const { return m_types.values(); }
 
 } // namespace acq

@@ -67,6 +67,12 @@ struct BlockType
 	// Stable type id. The copy built when the instrument opens is named after it.
 	QString id;
 	Kind kind = Source;
+	// Rail text of the copy named after the id; empty = the name. Other copies always
+	// show their own name, so two copies never read the same. The page title is the
+	// rail text upper-cased.
+	QString label;
+	// How many copies may exist at once; 0 = no limit.
+	int maxInstances = 0;
 	// Built when the instrument opens.
 	bool atInit = false;
 	std::function<Block *(const BlockArgs &)> make;
@@ -101,6 +107,9 @@ public:
 	// Returns whether it was taken, so the caller can be a static initializer. Rejects an
 	// empty id, an id already taken and an empty factory, with a warning.
 	bool add(BlockType t);
+
+	// Null for an unknown id. Valid for the program's life: types are never removed.
+	const BlockType *find(const QString &id) const;
 
 	// Sorted by id, so the order does not depend on which library loaded first.
 	QList<BlockType> all() const;
