@@ -14,6 +14,8 @@ QT_PATH=$QT/bin
 QMAKE_BIN=$QT_PATH/qmake6
 
 export PATH="${QT_PATH}:$PATH"
+# Qt 6.12 minimum; applies to the dependency builds and to Scopy
+export MACOSX_DEPLOYMENT_TARGET=14.4
 export LD_LIBRARY_PATH="$LD_LIBRARY_PATH;$STAGING_AREA_DEPS;$STAGING_AREA_DEPS/lib"
 
 LIBSERIALPORT_BRANCH=master
