@@ -38,6 +38,7 @@ class XmlTemplateParser : public IRegisterMapTemplateParser
 public:
 	QString id() const override;
 	QStringList fileSuffixes() const override;
+	QString resourceDir() const override;
 	bool parse(const QString &path, RegisterMapTemplate *registerMapTemplate) override;
 	// "0x1F" is hex, "31" is decimal
 	std::optional<uint32_t> toNumber(const QString &text) const override;
