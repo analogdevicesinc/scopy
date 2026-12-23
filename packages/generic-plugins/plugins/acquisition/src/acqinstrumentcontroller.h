@@ -44,7 +44,6 @@ class MenuSectionCollapseWidget;
 
 namespace acq {
 class Block;
-class GenalyzerFFTProcessor;
 class TriggerMarker;
 class TriggerProcessor;
 class TriggerProcessorWidget;
@@ -65,8 +64,8 @@ class AcqInstrument;
 class AcqPlotManager;
 
 // Composition root for one AcqInstrument: builds its blocks, plots, trigger and decoders
-// and wires them together. Sources come from scopy::acq::BlockRegistry, so which ones appear
-// is decided by the opened context.
+// and wires them together. Sources and the FFT come from scopy::acq::BlockRegistry; which
+// sources appear is decided by the opened context.
 class AcqInstrumentController : public QObject
 {
 	Q_OBJECT
@@ -114,8 +113,8 @@ public:
 
 	// Undoes addBlock(): hooks, rail row and page, plot channels, engine, store keys. The
 	// keys go at once if the engine dropped the block at once, else once it drops it.
-	// ENOENT: no such block. EINVAL: a decoder, or a block built by hand (the FFT and the
-	// trigger, for now): neither has a registry type to rebuild it from.
+	// ENOENT: no such block. EINVAL: a decoder, or the trigger (built by hand, for now):
+	// neither has a registry type to rebuild it from.
 	BlockResult removeBlock(const QString &name);
 
 	// A block by name, decoders included. Null for a block being removed.
@@ -125,7 +124,6 @@ public:
 
 private:
 	void setupBlocks();
-	void setupProcessors();
 	void setupPlots();
 	void setupTrigger();
 	void setupDecoders();
@@ -175,6 +173,9 @@ private:
 	struct BlockOps
 	{
 		std::function<void(scopy::acq::Block *, LiveBlock &)> wire;
+		// Undoes what disconnecting LiveBlock::conns does not. Runs before that, with the
+		// block still alive.
+		std::function<void(scopy::acq::Block *, LiveBlock &)> unwire;
 	};
 	QHash<QString, BlockOps> m_ops;
 	void registerOps();
@@ -186,7 +187,6 @@ private:
 	bool m_initialized{false};
 
 	// Blocks are parented to the engine; everything else here to the instrument or this.
-	scopy::acq::GenalyzerFFTProcessor *m_fftProc{nullptr};
 	scopy::acq::TriggerProcessor *m_trigProc{nullptr};
 
 	QPointer<AcqPlotManager> m_plots;

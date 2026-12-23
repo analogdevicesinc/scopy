@@ -23,6 +23,7 @@
 
 #include "acquisitionengine.h"
 #include "acquisitionerror.h"
+#include "blockregistry.h"
 #include "datastore.h"
 #include "genalyzerinputsettings.h"
 #include "genalyzersettings.h"
@@ -62,9 +63,9 @@ static MetatypeRegistrar s_metatypeRegistrar;
 // Construction / destruction
 // ---------------------------------------------------------------------------
 
-GenalyzerFFTProcessor::GenalyzerFFTProcessor(const DataKey &outputKey, const DataKey &freqKey, int nfft,
-					     double sampleRate, GnWindow window, QObject *parent)
-	: ProcessorBlock("genalyzer-fft", parent)
+GenalyzerFFTProcessor::GenalyzerFFTProcessor(const QString &name, const DataKey &outputKey, const DataKey &freqKey,
+					     int nfft, double sampleRate, GnWindow window, QObject *parent)
+	: ProcessorBlock(name, parent)
 	, m_outputKey(outputKey)
 	, m_freqKey(freqKey)
 	, m_nfft(nfft)
@@ -877,6 +878,27 @@ void GenalyzerFFTProcessor::process(DataStore *store)
 		Q_EMIT nfftChanged(nfft);
 	}
 }
+
+// One copy: the output keys below are fixed, so a second FFT would write the same streams.
+static const bool s_genalyzerFftRegistered = BlockRegistry::instance().add({
+	.id = QStringLiteral("genalyzer-fft"),
+	.kind = BlockType::Processor,
+	.label = QStringLiteral("FFT"),
+	.maxInstances = 1,
+	.atInit = true,
+	.make = [](const BlockArgs &a) -> Block * {
+		const QString source = QStringLiteral("genalyzer");
+		const QString channel = QStringLiteral("spectrum");
+		// No inputs: the reader picks them in the block's own settings panel. The rate
+		// holds until an input declares one, see process().
+		auto *fft = new GenalyzerFFTProcessor(
+			a.name, DataKey::withStage(source, channel, QStringLiteral("fft")),
+			DataKey::withStage(source, channel, QStringLiteral("freq")),
+			static_cast<int>(a.engine->bufferSize()), 2.4e6, GnWindowHann, a.engine);
+		fft->setAveragingStore(a.engine->store());
+		return fft;
+	},
+});
 
 } // namespace acq
 } // namespace scopy

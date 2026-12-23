@@ -112,7 +112,7 @@ public:
 	Q_INVOKABLE QString addBlock(const QString &type, const QString &name = "");
 	/// Remove a block with its rail row, plot channels and stored keys. Allowed while running: the
 	/// keys go once the engine lets go of the block. Throws ENOENT (no such block) or EINVAL (a
-	/// decoder, use removeDecoder(); or the FFT and trigger, which cannot be removed yet).
+	/// decoder, use removeDecoder(); or the trigger, which cannot be removed yet).
 	Q_INVOKABLE bool removeBlock(const QString &name);
 	/// A block's state: {enabled, visible (its rail row is shown), source(bool), in[] (watched input
 	/// keys), out[] (keys it writes)};

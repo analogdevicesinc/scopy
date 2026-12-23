@@ -75,7 +75,7 @@ public:
 	// over the two below wherever the host would otherwise have to guess which
 	// streams are the FFT's inputs — it has no guess to make, and the block says
 	// so on the rail instead of silently never running.
-	explicit GenalyzerFFTProcessor(const DataKey &outputKey, const DataKey &freqKey, int nfft,
+	explicit GenalyzerFFTProcessor(const QString &name, const DataKey &outputKey, const DataKey &freqKey, int nfft,
 				       double sampleRate = 2.4e6, GnWindow window = GnWindowHann,
 				       QObject *parent = nullptr);
 

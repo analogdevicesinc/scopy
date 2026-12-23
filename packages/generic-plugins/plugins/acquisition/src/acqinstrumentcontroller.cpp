@@ -80,13 +80,6 @@ QWidget *widgetPage(InstrumentTemplate *it, QWidget *body, const QString &title)
 	return page;
 }
 
-// The FFT's rate until its input declares one (see GenalyzerFFTProcessor::process()).
-constexpr double kFFTSampleRate = 2.4e6;
-
-// The FFT's output keys, fixed for its life: plot channels are created against them.
-const QString kFFTSourceId = QStringLiteral("genalyzer");
-const QString kFFTChannelId = QStringLiteral("spectrum");
-
 // addChannelGroup() returns the existing group for a repeat title.
 const QString kSourcesGroup = QStringLiteral("Sources");
 const QString kProcessorsGroup = QStringLiteral("Processors");
@@ -127,18 +120,17 @@ void AcqInstrumentController::init(scopy::component::Context *ctx)
 			     &AcqInstrumentController::reapDying);
 
 	// Order matters: the block groups first, so the rail reads them before the Plots group
-	// the plot manager adds; plots before the blocks (block hooks, the trigger and the
-	// decoders use them); the analysis panel last (it sits beside the center widget
-	// setupPlots() installs).
+	// the plot manager adds; then the plots and the analysis panel (it sits beside the center
+	// widget setupPlots() installs); the blocks after both, since their hooks, the trigger and
+	// the decoders use them.
 	m_ui->shell()->addChannelGroup(kSourcesGroup);
 	m_ui->shell()->addChannelGroup(kProcessorsGroup);
 	setupPlots();
+	setupAnalysisPanel();
 	registerOps();
 	setupBlocks();
-	setupProcessors();
 	setupTrigger();
 	setupDecoders();
-	setupAnalysisPanel();
 
 	connect(m_ui->shell()->singleBtn(), &QAbstractButton::toggled, this, [this](bool checked) {
 		if(checked) {
@@ -175,22 +167,6 @@ void AcqInstrumentController::setupBlocks()
 			qWarning(CAT_ACQ_CONTROLLER) << "Block" << type.id << "not built:" << r.msg;
 		}
 	}
-}
-
-void AcqInstrumentController::setupProcessors()
-{
-	scopy::acq::AcquisitionEngine *engine = m_ui->engine();
-	MenuSectionCollapseWidget *procs = m_ui->shell()->addChannelGroup(kProcessorsGroup);
-
-	// No inputs: the reader picks them in the block's own settings panel.
-	m_fftProc = new scopy::acq::GenalyzerFFTProcessor(
-		scopy::acq::DataKey::withStage(kFFTSourceId, kFFTChannelId, "fft"),
-		scopy::acq::DataKey::withStage(kFFTSourceId, kFFTChannelId, "freq"),
-		static_cast<int>(engine->bufferSize()), kFFTSampleRate, GnWindowHann, engine);
-	m_fftProc->setAveragingStore(m_ui->store());
-	engine->addProcessor(m_fftProc);
-
-	addBlockRow(procs, m_fftProc, QStringLiteral("FFT"), QStringLiteral("GENALYZER FFT"), QStringLiteral("fft"));
 }
 
 MenuControlButton *AcqInstrumentController::addBlockRow(MenuSectionCollapseWidget *group, QWidget *body,
@@ -422,6 +398,10 @@ AcqInstrumentController::BlockResult AcqInstrumentController::removeBlock(const 
 	}
 
 	LiveBlock lb = m_blocks.takeAt(i);
+	auto ops = m_ops.constFind(lb.type);
+	if(lb.block && ops != m_ops.constEnd() && ops->unwire) {
+		ops->unwire(lb.block, lb);
+	}
 	for(const QMetaObject::Connection &c : std::as_const(lb.conns)) {
 		disconnect(c);
 	}
@@ -513,6 +493,64 @@ void AcqInstrumentController::registerOps()
 				     m_plots->replot();
 			     });
 		     }});
+
+	// The FFT's analysis panel. Queued, since results come from the worker; a call already queued
+	// still runs after a disconnect, so each slot first checks that its block is still the live one.
+	BlockOps fftOps;
+	fftOps.wire = [this](scopy::acq::Block *b, LiveBlock &lb) {
+		auto *fft = qobject_cast<scopy::acq::GenalyzerFFTProcessor *>(b);
+		if(!fft || !m_genalyzerPanel) {
+			return;
+		}
+		const QString name = lb.name;
+		const QString channelName = fft->outputKey().toString();
+		lb.conns << connect(
+			fft, &scopy::acq::GenalyzerFFTProcessor::analysisReady, this,
+			[this, b, name, channelName](const scopy::acq::GenalyzerResultsSnapshot &snap) {
+				if(!m_genalyzerPanel || findBlock(name) != b) {
+					return;
+				}
+				// GenalyzerPanel takes genalyzer's raw char** / double* arrays.
+				const int n = snap.keys.size();
+				std::vector<QByteArray> keyBytes;
+				keyBytes.reserve(n);
+				std::vector<char *> keyPtrs;
+				keyPtrs.reserve(n);
+				for(const QString &k : snap.keys) {
+					keyBytes.emplace_back(k.toUtf8());
+					keyPtrs.push_back(keyBytes.back().data());
+				}
+				std::vector<double> values(snap.values.begin(), snap.values.end());
+				m_genalyzerPanel->updateResults(channelName, kAnalysisPanelColor,
+								static_cast<size_t>(n),
+								keyPtrs.empty() ? nullptr : keyPtrs.data(),
+								values.empty() ? nullptr : values.data());
+			},
+			Qt::QueuedConnection);
+		// Cleared, not just hidden, so the next enable does not flash stale values.
+		lb.conns << connect(
+			fft, &scopy::acq::GenalyzerFFTProcessor::analysisEnabledChanged, this,
+			[this, b, name](bool en) {
+				if(!m_genalyzerPanel || findBlock(name) != b) {
+					return;
+				}
+				if(!en) {
+					m_genalyzerPanel->clear();
+				}
+				m_genalyzerPanel->setVisible(en);
+			},
+			Qt::QueuedConnection);
+		m_genalyzerPanel->setVisible(fft->config().enabled);
+	};
+	fftOps.unwire = [this](scopy::acq::Block *b, LiveBlock &) {
+		auto *fft = qobject_cast<scopy::acq::GenalyzerFFTProcessor *>(b);
+		if(!fft || !m_genalyzerPanel) {
+			return;
+		}
+		m_genalyzerPanel->clearChannel(fft->outputKey().toString());
+		m_genalyzerPanel->setVisible(false);
+	};
+	m_ops.insert(QStringLiteral("genalyzer-fft"), fftOps);
 }
 
 void AcqInstrumentController::setupPlots()
@@ -697,49 +735,11 @@ void AcqInstrumentController::setupAnalysisPanel()
 {
 	InstrumentTemplate *it = m_ui->shell();
 
-	// Beside the plot rather than in the right menu: it annotates the spectrum.
+	// Beside the plot rather than in the right menu: it annotates the spectrum. Hidden until
+	// a block's hooks show it.
 	m_genalyzerPanel = new GenalyzerPanel(it);
 	it->addToSlot(PS_RIGHT, m_genalyzerPanel);
-	m_genalyzerPanel->setVisible(m_fftProc->config().enabled);
-
-	const QString channelName = m_fftProc->outputKey().toString();
-
-	connect(
-		m_fftProc, &scopy::acq::GenalyzerFFTProcessor::analysisReady, this,
-		[this, channelName](const scopy::acq::GenalyzerResultsSnapshot &snap) {
-			if(!m_genalyzerPanel) {
-				return;
-			}
-			// GenalyzerPanel takes genalyzer's raw char** / double* arrays.
-			const int n = snap.keys.size();
-			std::vector<QByteArray> keyBytes;
-			keyBytes.reserve(n);
-			std::vector<char *> keyPtrs;
-			keyPtrs.reserve(n);
-			for(const QString &k : snap.keys) {
-				keyBytes.emplace_back(k.toUtf8());
-				keyPtrs.push_back(keyBytes.back().data());
-			}
-			std::vector<double> values(snap.values.begin(), snap.values.end());
-			m_genalyzerPanel->updateResults(channelName, kAnalysisPanelColor, static_cast<size_t>(n),
-							keyPtrs.empty() ? nullptr : keyPtrs.data(),
-							values.empty() ? nullptr : values.data());
-		},
-		Qt::QueuedConnection);
-
-	// Cleared, not just hidden, so the next enable does not flash stale values.
-	connect(
-		m_fftProc, &scopy::acq::GenalyzerFFTProcessor::analysisEnabledChanged, this,
-		[this](bool en) {
-			if(!m_genalyzerPanel) {
-				return;
-			}
-			if(!en) {
-				m_genalyzerPanel->clear();
-			}
-			m_genalyzerPanel->setVisible(en);
-		},
-		Qt::QueuedConnection);
+	m_genalyzerPanel->setVisible(false);
 }
 
 void AcqInstrumentController::single()
