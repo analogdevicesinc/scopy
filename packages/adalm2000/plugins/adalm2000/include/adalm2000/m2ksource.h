@@ -89,6 +89,7 @@ public:
 
 	void set(QObject *node, const char *attr, const QString &value, Apply apply = Write);
 	QString value(QObject *node, const char *attr) const;
+	void resend(QObject *node, const char *attr, Apply apply = Write);
 	void setKernelBuffers(Input in, unsigned n);
 	void setAnalogUnit(Unit unit) { m_unit = unit; }
 	void setAutoTrigger(Input in, int timeoutMs, const QList<Setting> &untriggered);

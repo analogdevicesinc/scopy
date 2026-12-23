@@ -908,8 +908,8 @@ QWidget *M2kOscController::buildTracePage(Trace *t)
 	if(t->kind == Kind::Channel) {
 		const int ch = m_traces.indexOf(t);
 		auto *input = m_ui->shell()->createMenuSection(tr("INPUT"), SO_DEV);
-		m_probeUi[ch] =
-			spin(tr("Probe"), probe(ch), QStringLiteral("x"), 1e-3, 1e4, gui::MenuSpinbox::IS_125, input);
+		m_probeUi[ch] = spin(tr("Probe attenuation"), probe(ch), QStringLiteral("x"), 1e-3, 1e4,
+				     gui::MenuSpinbox::IS_125, input);
 		m_probeUi[ch]->setScalingEnabled(false);
 		m_couplingUi[ch] = new CustomSwitch(tr("DC"), tr("AC"), input);
 		m_couplingUi[ch]->setChecked(true);
@@ -1464,7 +1464,18 @@ void M2kOscController::applyXRange()
 	const double sr = m_sweep.sampleRate;
 	const bool streaming = isStreaming();
 	const double t0 = streaming ? 0.0 : m_dragDelay / sr;
-	m_traces[0]->curve->xAxis()->setInterval(t0, t0 + m_sweep.plotWindow / sr);
+	const double span = m_sweep.plotWindow / sr;
+	auto *x = m_traces[0]->curve->xAxis();
+	const bool sameWindow = std::abs(span - m_xSpan) < 1e-12;
+	const bool zoomed = sameWindow && x->max() - x->min() < span * (1.0 - 1e-6);
+	if(zoomed) {
+		const double shift = t0 - m_xT0;
+		x->setInterval(x->min() + shift, x->max() + shift);
+	} else {
+		x->setInterval(t0, t0 + span);
+	}
+	m_xT0 = t0;
+	m_xSpan = span;
 	m_timeHandle->handle()->setVisible(m_trigger.enabled && !streaming);
 	m_timeHandle->setPositionSilent(0.0);
 	applyGate();
@@ -1493,14 +1504,23 @@ void M2kOscController::applyVertical(Trace *t)
 
 void M2kOscController::applyHardware()
 {
+	bool changed = false;
 	for(int ch = 0; ch < CHANNELS; ++ch) {
 		const Trace *t = m_traces[ch];
 		const double p = probe(ch);
 		const double reach = (std::abs(t->position) + t->voltsPerDiv * kDivsY / 2) / p;
 		m_lowRange[ch] = reach <= kLowRangeSpan / 2;
-		m_source->set(input(ch), "range", QLatin1String(m_lowRange[ch] ? PLUS_2_5V : PLUS_25V),
-			      M2kSource::Restart);
-		m_source->set(input(ch), "vertical_offset", number(t->position / p), M2kSource::Restart);
+		const QString range = QLatin1String(m_lowRange[ch] ? PLUS_2_5V : PLUS_25V);
+		const QString offset = number(t->position / p);
+		changed |= m_source->value(input(ch), "range") != range ||
+			m_source->value(input(ch), "vertical_offset") != offset;
+		m_source->set(input(ch), "range", range, M2kSource::Restart);
+		m_source->set(input(ch), "vertical_offset", offset, M2kSource::Restart);
+	}
+	if(changed) {
+		for(int ch = 0; ch < CHANNELS; ++ch) {
+			m_source->resend(input(ch), "trigger_level", M2kSource::Restart);
+		}
 	}
 	applyTriggerLimits();
 }

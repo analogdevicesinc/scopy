@@ -121,6 +121,20 @@ void M2kSource::set(QObject *node, const char *attr, const QString &value, Apply
 	}
 }
 
+void M2kSource::resend(QObject *node, const char *attr, Apply apply)
+{
+	QString current;
+	{
+		QMutexLocker lock(&m_mutex);
+		const int i = indexOf(node, attr);
+		if(i < 0) {
+			return;
+		}
+		current = m_entries.takeAt(i).setting.value;
+	}
+	set(node, attr, current, apply);
+}
+
 void M2kSource::markFailed(const Setting &s)
 {
 	QMutexLocker lock(&m_mutex);

@@ -323,6 +323,8 @@ private:
 	sweep::Sweep m_sweep;
 	int m_shownDelay{0};
 	int m_dragDelay{0};
+	double m_xT0{0.0};
+	double m_xSpan{0.0};
 	QPointer<HorizontalSettings> m_horizontal;
 	MenuOnOffSwitch *m_allYAxes{nullptr};
 

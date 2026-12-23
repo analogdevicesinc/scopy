@@ -136,6 +136,9 @@ M2kLogicView::M2kLogicView(M2kSource *source, scopy::adc::AcqInstrument *ui, con
 			args.xKey = scopy::acq::AcquisitionEngine::indexRampKey();
 		}
 		args.info = m_ui->engine()->streamInfo(args.key).value_or(scopy::acq::StreamInfo{});
+		if(m_embedded) {
+			args.info.colorIndex = M2kSource::ANALOG_CHANNELS + pin;
+		}
 		args.uid = m_uid++;
 		m_dio[pin] = new scopy::adc::AcqDigitalChannel(args);
 		m_dio[pin]->setName(args.info.label);
