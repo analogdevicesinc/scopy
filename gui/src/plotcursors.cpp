@@ -37,10 +37,13 @@ PlotCursors::~PlotCursors() {}
 
 void PlotCursors::initUI()
 {
-	m_yCursors.first = new PlotAxisHandle(m_plot, m_plot->yAxis());
-	m_yCursors.second = new PlotAxisHandle(m_plot, m_plot->yAxis());
-	m_xCursors.first = new PlotAxisHandle(m_plot, m_plot->xAxis());
-	m_xCursors.second = new PlotAxisHandle(m_plot, m_plot->xAxis());
+	PlotChannel *selected = m_plot->selectedChannel();
+	PlotAxis *xAxis = selected ? selected->xAxis() : m_plot->xAxis();
+	PlotAxis *yAxis = selected ? selected->yAxis() : m_plot->yAxis();
+	m_yCursors.first = new PlotAxisHandle(m_plot, yAxis);
+	m_yCursors.second = new PlotAxisHandle(m_plot, yAxis);
+	m_xCursors.first = new PlotAxisHandle(m_plot, xAxis);
+	m_xCursors.second = new PlotAxisHandle(m_plot, xAxis);
 	m_xCursors.first->setPosition(0);
 	m_xCursors.second->setPosition(0);
 	m_yCursors.first->setPosition(0);
@@ -78,7 +81,7 @@ void PlotCursors::connectSignals()
 	});
 	connect(m_plot, &PlotWidget::channelSelected, this, [this](PlotChannel *ch) {
 		PlotAxis *xAxis = m_plot->xAxis();
-		PlotAxis *yAxis = m_plot->xAxis();
+		PlotAxis *yAxis = m_plot->yAxis();
 
 		if(ch != nullptr) {
 			xAxis = ch->xAxis();

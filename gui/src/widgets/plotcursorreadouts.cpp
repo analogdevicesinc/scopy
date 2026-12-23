@@ -26,6 +26,10 @@ using namespace scopy;
 
 PlotCursorReadouts::PlotCursorReadouts(QWidget *parent)
 	: QWidget(parent)
+	, y1(0)
+	, y2(0)
+	, x1(0)
+	, x2(0)
 	, xFormatter(nullptr)
 	, yFormatter(nullptr)
 	, xUnit("")
@@ -64,16 +68,17 @@ void PlotCursorReadouts::update()
 {
 	const uint precision = 3;
 
-	if(yFormatter && !xUnit.isEmpty()) {
-		x1_val->setText(yFormatter->format(x1, xUnit, precision));
-		x2_val->setText(yFormatter->format(x2, xUnit, precision));
-		deltaX_val->setText(yFormatter->format(x2 - x1, xUnit, precision));
-		invDeltaX_val->setText(yFormatter->format(1 / (x2 - x1), xUnit, precision));
+	const QString invUnit = xUnit == "s" ? "Hz" : (xUnit == "Hz" ? "s" : xUnit + "^-1");
+	if(xFormatter && !xUnit.isEmpty()) {
+		x1_val->setText(xFormatter->format(x1, xUnit, precision));
+		x2_val->setText(xFormatter->format(x2, xUnit, precision));
+		deltaX_val->setText(xFormatter->format(x2 - x1, xUnit, precision));
+		invDeltaX_val->setText(xFormatter->format(1 / (x2 - x1), invUnit, precision));
 	} else {
 		x1_val->setText(QString::number(x1, 'g', precision) + " " + xUnit);
 		x2_val->setText(QString::number(x2, 'g', precision) + " " + xUnit);
 		deltaX_val->setText(QString::number(x2 - x1, 'g', precision) + " " + xUnit);
-		invDeltaX_val->setText(QString::number(1 / (x2 - x1), 'g', precision) + " " + xUnit);
+		invDeltaX_val->setText(QString::number(1 / (x2 - x1), 'g', precision) + " " + invUnit);
 	}
 
 	if(yFormatter && !yUnit.isEmpty()) {
@@ -172,7 +177,7 @@ void PlotCursorReadouts::setXUnits(QString unit)
 
 void PlotCursorReadouts::setXFormatter(PrefixFormatter *formatter)
 {
-	yFormatter = formatter;
+	xFormatter = formatter;
 	update();
 }
 
